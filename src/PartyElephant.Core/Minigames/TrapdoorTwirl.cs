@@ -30,6 +30,35 @@ public sealed record TrapdoorFrame(int T, float Ri, float Ro, int W, int Wn, str
 /// 5 airborne (flung by a closing flap; Y above 0).</param>
 public readonly record struct TrapPlayer(int Id, float X, float Y, float Z, float R, int S);
 
+/// <summary>
+/// Phone view of Trapdoor Twirl (PROTOCOL "Phone views", message `view`): the whole stage, the same for every phone and for the
+/// browser TV view (spectators), so a phone can redraw the TV screen. Sampled about 10–15 times a second (see
+/// <see cref="TrapdoorTwirl.ViewEveryTicks"/>), integers to keep it small (≈ 0.25 KB + 5 numbers per player).
+/// </summary>
+/// <param name="N">Sim tick of this sample (the message's `k` may be a few ticks later: interpolate on N).</param>
+/// <param name="W">Current wave, 1-based.</param>
+/// <param name="Ph">Phase: 0 sweep, 1 count, 2 drop, 3 rest.</param>
+/// <param name="Cd">Countdown left in centiseconds during the count, else 0.</param>
+/// <param name="A">Angle of the first danger sector's centre (mrad, 0..2π·1000).</param>
+/// <param name="Av">Sector angular velocity (mrad/s, signed).</param>
+/// <param name="Aa">Angular acceleration (mrad/s², signed; non-zero while braking).</param>
+/// <param name="Sk">Number of sectors (1 or 2).</param>
+/// <param name="Sw">Sector width (mrad).</param>
+/// <param name="Fa">Flap open angle (mrad, 0 shut … 1571 hanging down).</param>
+/// <param name="P">Five integers per player, in <paramref name="Ids"/> order: x, z, y (cm, sim axes: the ring in x/z, y up), facing yaw
+/// atan2(vz, vx) (mrad), state (TrapPlayer.S: 0 stand, 1 walk, 2 fall, 3 out, 4 on a tilted flap, 5 airborne).</param>
+/// <param name="Ev">Recent events (TrapdoorFrame's kinds plus shove / shoved; each stays 20 ticks, dedupe by t + k + p); null when none.</param>
+/// <param name="Win">Once the round is over: the winners' player ids.</param>
+/// <param name="Ids">Full messages only: the player ids, the order of <paramref name="P"/>.</param>
+/// <param name="Sl">Full messages only: the players' slots (MinigamePlayer.Slot), same order.</param>
+/// <param name="Ri">Full only: pillar radius (m).</param>
+/// <param name="Ro">Full only: outer floor radius (m).</param>
+/// <param name="Wn">Full only: wave cap.</param>
+/// <param name="Pr">Full only: 1 in practice.</param>
+public sealed record TrapdoorView(int N, int W, int Ph, int Cd, int A, int Av, int Aa, int Sk, int Sw, int Fa, int[] P,
+    FrameEvent[]? Ev = null, int[]? Win = null, int[]? Ids = null, int[]? Sl = null, float? Ri = null, float? Ro = null, int? Wn = null,
+    int? Pr = null);
+
 public sealed class TrapdoorTwirl : SimBase
 {
     public const string Id = "trapdoor";
@@ -598,6 +627,56 @@ public sealed class TrapdoorTwirl : SimBase
         return new TrapdoorFrame(TickNo, PillarRadius, R2(_ro), _wave + 1, WaveCap, ph, cd, R3(_angle),
             R3(av), R3(aa), k, R3(w), R2(DoorsOpen), R3(FlapAngle), pl, RecentEvents());
     }
+
+    /// <summary>A new phone view sample is taken at most this often (ticks): 4 → 15 a second at the direct channel's 33 ms polls,
+    /// 10 a second at the relay's 50 ms. Between samples the same object is returned, so the host skips the unchanged body.</summary>
+    public const int ViewEveryTicks = 4;
+    private TrapdoorView? _view;
+    private Phase _viewPhase;
+    private bool _viewFinished;
+
+    /// <summary>
+    /// The whole stage for a phone or the TV view (<see cref="TrapdoorView"/>); the same for every caller, also for an id that is not
+    /// playing (a spectator). A new sample at most every <see cref="ViewEveryTicks"/> ticks, at once when the phase changes or the round ends.
+    /// </summary>
+    public override object? PhoneView(int playerId, bool full)
+    {
+        if (N == 0) return null;
+        if (_view is null || TickNo - _view.N >= ViewEveryTicks || TickNo < _view.N || _phase != _viewPhase || IsFinished != _viewFinished)
+        {
+            _view = BuildView();
+            _viewPhase = _phase;
+            _viewFinished = IsFinished;
+        }
+        if (!full) return _view;
+        var ids = new int[N]; var sl = new int[N];
+        for (int i = 0; i < N; i++) { ids[i] = P[i].PlayerId; sl[i] = P[i].Slot; }
+        return _view with { Ids = ids, Sl = sl, Ri = PillarRadius, Ro = R2(_ro), Wn = WaveCap, Pr = Practice ? 1 : 0 };
+    }
+
+    private TrapdoorView BuildView()
+    {
+        var p = new int[N * 5];
+        for (int i = 0; i < N; i++)
+        {
+            int s = _st[i] == St.Fall ? 2 : Gone[i] || _st[i] == St.Out ? 3 : _st[i] == St.Air ? 5
+                : OnTiltedFlap(i) ? 4 : _vel[i].LengthSquared() > 0.25f ? 1 : 0;
+            p[i * 5] = Cm(_pos[i].X); p[i * 5 + 1] = Cm(_pos[i].Y); p[i * 5 + 2] = Cm(_y[i]);
+            p[i * 5 + 3] = Mil(WrapAngle(_yaw[i])); p[i * 5 + 4] = s;
+        }
+        var (k, w) = CurrentCoverage();
+        var (av, aa) = SpinState();
+        int ph = _phase switch { Phase.Sweep => 0, Phase.Count => 1, Phase.Drop => 2, _ => 3 };
+        int cd = _phase == Phase.Count ? (int)MathF.Round((_phaseLen - _phaseTicks) * Dt * 100) : 0;
+        float a = _angle % MathF.Tau; if (a < 0) a += MathF.Tau;
+        var ev = RecentEvents();
+        int[]? win = IsFinished ? Results.Where(r => r.Place == 1).Select(r => r.PlayerId).ToArray() : null;
+        return new TrapdoorView(TickNo, _wave + 1, ph, cd, Mil(a), Mil(av), Mil(aa), k, Mil(w), Mil(FlapAngle), p,
+            ev.Length > 0 ? ev : null, win);
+    }
+
+    private static int Cm(float v) => (int)MathF.Round(v * 100f);
+    private static int Mil(float v) => (int)MathF.Round(v * 1000f);
 
     public override PhoneFeedback PhoneFeedback(int playerId)
     {
