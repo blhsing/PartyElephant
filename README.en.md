@@ -280,8 +280,8 @@ simpler, untextured cars and lighter avatars that keep their faces, and on High 
 Low models too. Basic draws boxy karts with blob drivers.
 
 <p align="center">
-  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone: the 3D chase view on the textured road beside a frozen lake, a rival and a rolling snowball just ahead, an item box on the road, name labels, the talent and two item slots with their 3D icons (Tow Hook, Golden Bell, Mistletoe Magnet)">
-  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone in the textured arena: a snow bank and a big stack of wrapped gifts, rivals with their balloons and balloon dots ahead, the radar ring, the closing-zone timer, an item box, and the talent and item slots with their 3D icons">
+  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone at High graphics: the 3D chase view on a textured, banked bend lined with lamp posts and firs, two orbiting snowballs round the own kart, rivals ahead with name labels, Santa's sleigh team in the sky, and the talent and two item slots with their 3D icons (Tow Hook, Snowball Trio, Bauble Shield)">
+  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone at High graphics: the own kart with its glossy balloons inside a pink Group Hug ring with hearts, rivals with name labels by the Christmas tree, rows of item boxes and a train tunnel, the Snowballs and Hugged status chips, the closing-zone timer, and the talent and item slots with their 3D icons">
 </p>
 
 In Jingle Rally the phone draws the same critters and items as the TV (from the phone test pages in `web/test/`):
@@ -304,7 +304,7 @@ shows who it is waiting for (see the pause screen above), and phones and TV coun
 </p>
 
 *The kart screenshots come from the real phone page in a headless browser at 844×390 (landscape), racing against 11
-bots on a local development server with Touch steering and High graphics.*
+bots on a local development server with Touch steering, High graphics (1024 px textures) and Native resolution at 2x pixel density.*
 
 Item effects on the phone, from the Jingle Pop item harness (`web/test/pop-items-shots.mjs`) in the outdoor arena on High:
 
