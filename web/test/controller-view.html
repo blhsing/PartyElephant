@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>controller screen (phone)</title>
+<!-- Dev harness (web/test/models-serve.mjs; checked by web/test/controller-landscape-test.mjs, shot by web/test/controller-shots.mjs): the
+     phone's play screen (screens-game.js playScreen) of a controller minigame in the practice phase (or ?phase=playing), as in the
+     laptop + TV mode. No game and no server.
+     ?game=glide|trapdoor|bumper|sizzle  ?glide=tilt|stick  ?phase=practice|playing  ?lang=en|zh-TW  ?rules=1 (let the rules sheet open)
+     ?motion=1 (start the motion sensors: the test feeds them through DevTools)  ?overlay=1 (also: the bare controllerOverlay, transparent,
+     over a striped stand-in for a game view; no play screen)
+     window.__ctl = { ready, screen (playScreen() or null), ctl (the controller), inputs (the last sample() results, newest last),
+     axis, button (the overlay's onAxis / onButton callbacks) }. -->
+<link rel="stylesheet" href="/css/app.css">
+<body>
+<header id="hdr" class="hdr plain"></header>
+<main id="screen"></main>
+<div id="pause" class="veil pause" hidden></div>
+<div id="link" class="veil link" hidden></div>
+<div id="sheets"></div>
+<div id="flash" aria-hidden="true"></div>
+<div id="confetti" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const C = (globalThis.__ctl = { ready: false, screen: null, ctl: null });
+const base = await import('/js/base.js');
+await base.loadI18n(); base.setLang(q.get('lang') || 'en');
+const id = q.get('game') || 'trapdoor';
+// the rules sheet stays shut unless asked for (it opens by itself on a fresh phone)
+base.savePrefs({ seenRules: q.get('rules') ? {} : { [id]: true }, glideCtl: q.get('glide') === 'stick' ? 'stick' : 'tilt' });
+const sensors = await import('/js/sensors.js');
+if (q.get('motion')) await sensors.requestMotion();
+const { S } = await import('/js/store.js');
+const CONTROLS = { sizzle: 'PanFlick', glide: 'Tilt', trapdoor: 'StickDash', bumper: 'StickDash' };
+const NAMES = { sizzle: ['Sizzle Cube', '滋滋方塊'], glide: ['Glide Academy', '滑翔學院'], trapdoor: ['Trapdoor Twirl', '活板門'], bumper: ['Bumper Bash', '碰碰球'] };
+const mg = { id, nameEn: NAMES[id][0], nameZh: NAMES[id][1], controls: CONTROLS[id] || 'Stick', rulesKey: `mg.${id}.rules` };
+const me = { id: 1, name: 'Ada', avatarId: 'f-cute-03', slot: 0, joinSeq: 0, playing: true, left: false, ready: false, points: 12, rank: 2 };
+const phase = q.get('phase') || 'practice';
+S.playerId = 1; S.registered = true; S.welcomed = true; S.phase = phase; S.you = me; S.link = 'direct'; S.room = 'TEST';
+S.st = { phase, round: 2, rounds: 4, playing: true, minigame: mg, players: [me], phaseEndsIn: null };
+S.rulesShownFor = q.get('rules') ? null : id + ':2';
+const FB = { glide: { state: 'flying', lives: 3, hint: 'mg.glide.hint' }, trapdoor: { state: 'alive', progress: 1, hint: 'mg.trapdoor.hint' }, bumper: { state: 'dashReady', progress: 1, hint: 'mg.bumper.hint' }, sizzle: { state: 'cooking', progress: 0.33, level: 0.4, hint: 'mg.sizzle.hintWait' } };
+S.fb = FB[id] || {};
+const keep = (fn) => { const out = []; C.inputs = out; setInterval(() => { try { out.push(fn()); if (out.length > 400) out.splice(0, 200); } catch (e) { out.push({ err: String(e) }); } }, 16); };
+if (q.get('overlay')) {
+  // the bare reusable controls over a stand-in game view (the planned online mode)
+  const { controllerOverlay } = await import('/js/controlleroverlay.js');
+  const kind = id === 'glide' ? 'glide' : id === 'trapdoor' ? 'shove' : id === 'bumper' ? 'stickdash' : 'stick';
+  const view = document.createElement('div');
+  view.style.cssText = 'position:fixed;inset:0;background:repeating-linear-gradient(45deg,#2b6a4f 0 40px,#337a5c 40px 80px)';
+  C.axis = [0, 0]; C.button = false;
+  const ov = controllerOverlay(kind, { onAxis: (x, y) => { C.axis = [x, y]; }, onButton: (b) => { C.button = b; } });
+  view.append(ov.el);
+  document.getElementById('screen').replaceChildren(view);
+  C.ctl = ov;
+  keep(() => ov.sample());
+} else {
+  const game = await import('/js/screens-game.js');
+  const scr = game.playScreen();
+  document.getElementById('screen').replaceChildren(scr.el);
+  document.body.dataset.screen = 'play';
+  scr.update();
+  scr.onFb(S.fb);
+  C.screen = scr; C.ctl = scr.ctl;
+  setInterval(() => { try { scr.update(); } catch (e) { console.error(e); } }, 100);
+  keep(() => scr.ctl.sample());
+  const app = await import('/js/screens-game.js');
+  const hdr = app.makeHeader(document.getElementById('hdr')); hdr.update();
+}
+C.ready = true;
+</script>
+</body>
+</html>

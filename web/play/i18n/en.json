@@ -231,6 +231,7 @@
   "ctl.shove": "SHOVE",
   "ctl.airborne": "Airborne!",
   "ctl.recenter": "Re-centre",
+  "ctl.turnUpright": "Hold your phone upright to cook",
   "ctl.tiltHint": "Tilt your phone to steer",
   "ctl.tiltTouchHint": "Drag on the dial to steer",
   "glide.choose": "How do you want to fly?",
