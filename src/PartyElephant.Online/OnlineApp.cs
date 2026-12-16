@@ -53,6 +53,15 @@ public static class OnlineApp
         services.TryAddSingleton<IDirectoryClient, DirectoryClient>();
         services.AddSingleton<TmcAuth>();
         services.AddSingleton<SignInThrottle>();
+        // the online hosts (Hosts/ project); Hosts:Enabled=false runs without them (tests)
+        if (!string.Equals(builder.Configuration["Hosts:Enabled"], "false", StringComparison.OrdinalIgnoreCase))
+        {
+            services.TryAddSingleton<PartyElephant.Online.Hosts.IOnlineHosts>(sp => new PartyElephant.Online.Hosts.OnlineHosts(
+                PartyElephant.Online.Hosts.HostsOptions.From(k => sp.GetRequiredService<IConfiguration>()[k],
+                    sp.GetRequiredService<IOptions<OnlineOptions>>().Value.ResolveDataDir()),
+                history: sp.GetRequiredService<PlayerStore>()));
+            services.TryAddSingleton<IHostsBridge>(sp => new OnlineHostsBridge(sp.GetRequiredService<PartyElephant.Online.Hosts.IOnlineHosts>()));
+        }
         services.TryAddSingleton<IHostsBridge, NullHostsBridge>();
         services.AddSingleton<OnlineGameHost>();
         services.AddHostedService(sp => sp.GetRequiredService<OnlineGameHost>());

@@ -4,8 +4,9 @@ namespace PartyElephant.Online.Hosting;
 
 /// <summary>A host line for phones and the TV view (contract: <c>{t:'say', seat:'pbp'|'col', clip, text, ms, lang}</c>).
 /// <see cref="Clip"/> is served at <c>/api/online/speech/{clip}.ogg</c> (null: caption only). <see cref="Lang"/> (<c>zh-TW</c> |
-/// <c>en</c>; null = everyone): only listeners with that language get the line.</summary>
-public sealed record SayLine(string Seat, string? Clip, string Text, int Ms, string? Lang = null);
+/// <c>en</c>; null = everyone): only listeners with that language get the line. <see cref="Cut"/>: the line cuts the one
+/// playing (clients stop it).</summary>
+public sealed record SayLine(string Seat, string? Clip, string Text, int Ms, string? Lang = null, bool Cut = false);
 
 /// <summary>What the game host gives the hosts bridge.</summary>
 public interface IHostsBridgeContext
@@ -30,8 +31,12 @@ public interface IHostsBridge
     void OnEvent(SessionEvent e, Session session);
     /// <summary>After each publish of the loop (~60/s while ticking): the current frame is <c>session.CurrentFrame()</c>.</summary>
     void OnTick(Session session, long nowMs);
-    /// <summary>The admin switches (online settings <c>voiceEnabled</c> / <c>writerEnabled</c>); also at startup.</summary>
-    void Configure(bool voiceEnabled, bool writerEnabled);
+    /// <summary>A round was scored (<see cref="Session.RoundFinished"/>).</summary>
+    void OnRoundFinished(RoundRecord round, Session session) { }
+    /// <summary>A rotation ended (<see cref="Session.RotationFinished"/>).</summary>
+    void OnRotationFinished(RotationRecord rotation, Session session) { }
+    /// <summary>The admin switches (online settings <c>voiceEnabled</c> / <c>writerEnabled</c> / <c>hostLanguages</c>); also at startup.</summary>
+    void Configure(bool voiceEnabled, bool writerEnabled, IReadOnlyList<string>? languages = null);
     /// <summary>A cached clip (Opus in Ogg) for <c>GET /api/online/speech/{clipId}.ogg</c>; null = not found.</summary>
     Task<Stream?> OpenClipAsync(string clipId, CancellationToken ct);
     /// <summary>Health lines for the admin (TTS, the writer, ...): name → status object.</summary>
@@ -44,7 +49,7 @@ public sealed class NullHostsBridge : IHostsBridge
     public void Attach(IHostsBridgeContext context) { }
     public void OnEvent(SessionEvent e, Session session) { }
     public void OnTick(Session session, long nowMs) { }
-    public void Configure(bool voiceEnabled, bool writerEnabled) { }
+    public void Configure(bool voiceEnabled, bool writerEnabled, IReadOnlyList<string>? languages = null) { }
     public Task<Stream?> OpenClipAsync(string clipId, CancellationToken ct) => Task.FromResult<Stream?>(null);
     public Task<IReadOnlyDictionary<string, object?>> HealthAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyDictionary<string, object?>>(new Dictionary<string, object?> { ["hosts"] = new { ok = true, status = "none" } });

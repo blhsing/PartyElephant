@@ -21,13 +21,19 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
   </ItemGroup>
 
-  <!-- Hosts/ is the hosts helper's own library (PartyElephant.Online.Hosts); its adapter registers an IHostsBridge.
-       Without it the game host runs with NullHostsBridge. -->
+  <!-- Hosts/ is the hosts helper's own library (PartyElephant.Online.Hosts), fed through Hosting/OnlineHostsBridge. -->
   <ItemGroup>
     <Compile Remove="Hosts/**" />
     <Content Remove="Hosts/**" />
     <None Remove="Hosts/**" />
-    <ProjectReference Include="Hosts\PartyElephant.Online.Hosts.csproj" Condition="Exists('Hosts\PartyElephant.Online.Hosts.csproj')" />
+    <EmbeddedResource Remove="Hosts/**" />
+    <ProjectReference Include="Hosts\PartyElephant.Online.Hosts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- data\ beside the binary: the hosts' voices and trivia (game/data) and the bots' avatars (data/avatars.json). -->
+    <Content Include="..\..\game\data\voices.json;..\..\game\data\evergreen.json;..\..\data\avatars.json" Link="data\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

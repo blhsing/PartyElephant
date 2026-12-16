@@ -74,6 +74,7 @@ public sealed class TestServer : IAsyncDisposable
                 ["Online:Fresh"] = "true",
                 ["Cookie:Key"] = "test-cookie-key",
                 ["Host:Key"] = HostKey,
+                ["Hosts:Enabled"] = "false",
             });
             b.Services.AddSingleton<IDirectoryClient>(fake);
             b.Logging.ClearProviders();
@@ -205,14 +206,14 @@ public sealed class RecordingLink : IOnlineLink
 /// <summary>An OnlineGameHost without the web server, driven by Step().</summary>
 public static class HostFactory
 {
-    public static (OnlineGameHost Host, PlayerStore Store, string DataDir) Create(string? onlineSettingsJson = null, bool requireAuth = true)
+    public static (OnlineGameHost Host, PlayerStore Store, string DataDir) Create(string? onlineSettingsJson = null, bool requireAuth = true, IHostsBridge? bridge = null)
     {
         var dir = TestPaths.NewDataDir();
         if (onlineSettingsJson is not null) File.WriteAllText(Path.Combine(dir, "online-settings.json"), onlineSettingsJson);
         var options = Options.Create(new OnlineOptions { DataDir = dir, RunLoop = false, Fresh = true, RequireTmcAuth = requireAuth, Seed = 1234 });
         var data = new OnlineDataStore(dir);
         var store = new PlayerStore(data.DatabasePath);
-        var host = new OnlineGameHost(options, data, store, new NullHostsBridge(), NullLogger<OnlineGameHost>.Instance);
+        var host = new OnlineGameHost(options, data, store, bridge ?? new NullHostsBridge(), NullLogger<OnlineGameHost>.Instance);
         return (host, store, dir);
     }
 }

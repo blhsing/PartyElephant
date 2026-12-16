@@ -57,7 +57,7 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
         Session = CreateInitialSession();
         HookSession(Session);
         _hosts.Attach(this);
-        _hosts.Configure(Settings.VoiceEnabled, Settings.WriterEnabled);
+        _hosts.Configure(Settings.VoiceEnabled, Settings.WriterEnabled, Settings.HostLanguages);
         lifetime?.ApplicationStopping.Register(() => CloseAllConnections("shutdown"));
         _ = Task.Run(StoreWorker);
     }
@@ -317,6 +317,13 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
 
     private void OnRoundFinished(RoundRecord r)
     {
+        try { _hosts.OnRoundFinished(r, Session); }
+        catch (Exception ex) { _log.LogWarning(ex, "hosts round failed"); }
+        RecordRound(r);
+    }
+
+    private void RecordRound(RoundRecord r)
+    {
         var people = r.Participants.Where(p => !p.IsBot && !p.Filler)
             .Select(p => PlayerStore.EmployeeIdOfKey(p.PlayerKey) is { } id ? new RoundEntry(id, p.Place, p.Points) : null)
             .Where(x => x is not null).Select(x => x!).ToList();
@@ -329,6 +336,13 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
     }
 
     private void OnRotationFinished(RotationRecord r)
+    {
+        try { _hosts.OnRotationFinished(r, Session); }
+        catch (Exception ex) { _log.LogWarning(ex, "hosts rotation failed"); }
+        RecordRotation(r);
+    }
+
+    private void RecordRotation(RotationRecord r)
     {
         var people = r.Ranking.Where(p => !p.IsBot && !p.Filler)
             .Select(p => PlayerStore.EmployeeIdOfKey(p.PlayerKey) is { } id ? new RotationEntry(id, p.Place, p.Points, p.RoundsPlayed) : null)
@@ -351,7 +365,7 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
             if (session.Settings.RallyLaps != s.RallyLaps) session.ChangeSettings(session.Settings with { RallyLaps = s.RallyLaps });
             return true;
         });
-        _hosts.Configure(s.VoiceEnabled, s.WriterEnabled);
+        _hosts.Configure(s.VoiceEnabled, s.WriterEnabled, s.HostLanguages);
         return s;
     }
 

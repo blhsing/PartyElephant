@@ -44,7 +44,7 @@ public sealed record PlayerSummary(string EmployeeId, int Rounds, int Wins, int 
 /// with their preferences and ban flag, every recorded round (online and party) and every finished rotation. Bots are
 /// never recorded (callers pass people only). Thread-safe (a connection per call, pooled).
 /// </summary>
-public sealed class PlayerStore
+public sealed class PlayerStore : Hosts.IHostsHistory
 {
     private readonly string _cs;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -320,6 +320,53 @@ public sealed class PlayerStore
             }
         }
         return new(employeeId, rounds, wins, podiums, points, rotations, rotationWins, best, games, last);
+    }
+
+    /// <summary>
+    /// The hosts' view of a player's record (<see cref="Hosts.IHostsHistory"/>): finished rotations online count as games (wins,
+    /// podiums, best place and its field, best points), and so do party games (by their rounds' game id, best round place).
+    /// Null for anyone not signed in with a TMC key or with nothing recorded.
+    /// </summary>
+    public Task<Core.Broadcast.PlayerRecord?> RecordAsync(string playerKey, string name, CancellationToken ct)
+    {
+        if (EmployeeIdOfKey(playerKey) is not { } id) return Task.FromResult<Core.Broadcast.PlayerRecord?>(null);
+        return Task.Run(() => HostsRecord(id, name), ct);
+    }
+
+    internal Core.Broadcast.PlayerRecord? HostsRecord(string employeeId, string name)
+    {
+        using var c = Open();
+        int games = 0, wins = 0, podiums = 0, best = 0, bestField = 0, bestPoints = 0;
+        DateTimeOffset last = default;
+        void Take(int place, int field, int points, string at)
+        {
+            games++;
+            if (place == 1 && field >= 2) wins++;
+            if (place <= 3 && field >= 3) podiums++;
+            if (best == 0 || place < best || (place == best && field > bestField)) { best = place; bestField = field; }
+            bestPoints = Math.Max(bestPoints, points);
+            var t = ParseIso(at);
+            if (t > last) last = t;
+        }
+        using (var cmd = Cmd(c, """
+            SELECT rr.place, r.field, rr.points, r.finished_at FROM rotation_results rr JOIN rotations r ON r.id = rr.rotation_id
+            WHERE rr.employee_id = $id
+            """, ("$id", employeeId)))
+        using (var r = cmd.ExecuteReader())
+            while (r.Read()) Take(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetString(3));
+        using (var cmd = Cmd(c, """
+            SELECT MIN(place), MAX(field), SUM(points), MAX(at) FROM rounds WHERE employee_id = $id AND source = 'party' GROUP BY game_id
+            """, ("$id", employeeId)))
+        using (var r = cmd.ExecuteReader())
+            while (r.Read()) Take(r.GetInt32(0), r.GetInt32(1), r.GetInt32(2), r.GetString(3));
+        if (games == 0) return null;
+        var avatar = GetPrefs(employeeId).Avatar;
+        return new Core.Broadcast.PlayerRecord
+        {
+            Name = name, GamesPlayed = games, Wins = wins, Podiums = podiums, BestRank = best, BestRankField = bestField,
+            BestPoints = bestPoints, LastSeen = last,
+            Avatars = avatar is null ? new() : new() { [avatar] = games },
+        };
     }
 
     public (int Players, int Rounds, int Rotations) Counts()

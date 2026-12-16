@@ -19,6 +19,8 @@ public sealed record OnlineSettings
     public int RallyLaps { get; init; } = 3;
     public bool WriterEnabled { get; init; }
     public bool VoiceEnabled { get; init; } = true;
+    /// <summary>The hosts' commentary languages (<c>zh-TW</c>, <c>en</c>; each a pair of hosts and its own speech); null = zh-TW.</summary>
+    public string[]? HostLanguages { get; init; }
 
     public PerpetualOptions ToPerpetual() => new()
     {
@@ -40,6 +42,7 @@ public sealed record OnlineSettings
             PodiumSeconds = p.PodiumSeconds,
             Minigames = p.Minigames?.ToArray(),
             RallyLaps = Math.Clamp(RallyLaps, 1, 9),
+            HostLanguages = HostLanguages?.Where(l => l is "zh-TW" or "en").Distinct().ToArray() is { Length: > 0 } langs ? langs : null,
         };
     }
 }

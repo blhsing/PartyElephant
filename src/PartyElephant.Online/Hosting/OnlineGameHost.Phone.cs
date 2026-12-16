@@ -182,7 +182,7 @@ public sealed partial class OnlineGameHost
     public void Say(SayLine line) => Post(() =>
     {
         if (!Settings.VoiceEnabled && line.Clip is not null) line = line with { Clip = null };
-        var json = Json(new { t = "say", seat = line.Seat, clip = line.Clip, text = line.Text, ms = line.Ms, lang = line.Lang });
+        var json = Json(new { t = "say", seat = line.Seat, clip = line.Clip, text = line.Text, ms = line.Ms, lang = line.Lang, cut = line.Cut ? true : (bool?)null });
         foreach (var c in _conns.Values)
         {
             if (c.PlayerId is null && !c.IsTvFeed) continue;
