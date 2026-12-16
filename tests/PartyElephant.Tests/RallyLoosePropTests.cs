@@ -24,9 +24,8 @@ public class RallyLoosePropTests(ITestOutputHelper output)
 
     private static int LogIndex(JingleRally g) => Array.FindIndex(g.Loose.Items, p => p.Kind == RallyLooseKind.Log);
 
-    /// <summary>The hit speed: 14 m/s at the arena pace the props were tuned at, in rally terms (the rally karts and gravity run JingleRally.SpeedScale
-    /// and its square times faster, so the same hit throws a prop the same distance).</summary>
-    private const float HitSpeed = 14f * JingleRally.SpeedScale;
+    /// <summary>The hit speed of these tests (m/s): a kart at a good pace.</summary>
+    private const float HitSpeed = 14f;
 
     /// <summary>Puts the kart <paramref name="back"/> m from the prop's centre on its piece's road, aimed at the prop (plus <paramref name="aimOff"/> m
     /// sideways), at <paramref name="speed"/>.</summary>

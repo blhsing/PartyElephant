@@ -765,8 +765,8 @@ public sealed class RallyTrackModel
                 slope[k] = Math.Clamp(slope[k], -0.45f, 0.45f);
             }
             float pull = JingleRally.Gravity * JingleRally.SlopePull;
-            float AccelAt(int k) => Math.Clamp(aAccel - pull * slope[k], aAccel * 0.3f, aAccel * 2f);
-            float BrakeAt(int k) => Math.Clamp(aBrake + pull * slope[k], aBrake * 0.375f, aBrake * 1.6f);
+            float AccelAt(int k) => Math.Clamp(aAccel - pull * slope[k], 2f, aAccel * 2f);
+            float BrakeAt(int k) => Math.Clamp(aBrake + pull * slope[k], 6f, aBrake * 1.6f);
             if (IsOpen)
             {
                 for (int round = 0; round < 3; round++)

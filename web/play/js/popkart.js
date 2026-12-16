@@ -21,7 +21,6 @@ export const CARRY = { step: 0.25, tolerance: 0.02, steps: 40 };
 export const P = {
   gravity: 22, shakeGravity: 0.35, shakeGrip: 0.5, shakePull: 2.5, kartRadius: 0.85, gremlinRadius: 0.5, gremlinTop: 27,
   brakeDecel: 24, reverseAccel: 10, reverseMax: 9, yawResponse: 14, driftMinSpeed: 10, driftEndSpeed: 7, invulnTicks: 90, popSpinTicks: 30,
-  tyreGrip: 18, boostAccel: 22,     // JinglePop.TyreGrip, BoostAccel (the rally karts have their own, rallykart.js K)
 };
 const mk = (id, sp, ac, ha, we, dr, off) => ({ id, top: [22, 24, 26, 28, 30][sp - 1], acc: [9.5, 11.5, 13.5, 16, 18.5][ac - 1], yaw: [1.9, 2.1, 2.3, 2.5, 2.7][ha - 1], grip: [0.84, 0.92, 1, 1.09, 1.18][ha - 1],
   driftRate: [0.6, 0.8, 1, 1.4, 2.2][dr - 1], ignore: [0, 0.15, 0.3, 0.55, 1][off - 1], mass: [0.7, 0.85, 1, 1.25, 1.6][we - 1], iceGrip: 1 });
@@ -411,7 +410,7 @@ export class PopKartSim {
       else {
         if (acc || boosting) {
           const r = Math.min(1, Math.max(0, vf / topNow));
-          const a = vf < 0 ? car.acc * 1.2 : (car.acc + (boosting ? P.boostAccel * boostStr : 0)) * (1 - r * r);
+          const a = vf < 0 ? car.acc * 1.2 : (car.acc + (boosting ? K.boostAccel * boostStr : 0)) * (1 - r * r);
           vf += Math.max(0, a) * dt;
         } else if (br) {
           if (vf > 0.5) vf = Math.max(0, vf - P.brakeDecel * dt);
@@ -425,7 +424,7 @@ export class PopKartSim {
         if (vf > topNow) vf -= (vf - topNow) * Math.min(1, 2.4 * dt);
         vf = stripStepSpeed(this, vf, topBase, dt);
         const ramp = Math.min(1, Math.max(0, Math.abs(vf) / 5));
-        const aGrip = gripS * P.tyreGrip * car.grip;
+        const aGrip = gripS * K.tyreGrip * car.grip;
         let yawMax = Math.min(car.yaw * ramp, 1.3 * aGrip / Math.max(Math.abs(vf), 5));
         yawMax = Math.max(yawMax, 0.3 * car.yaw * ramp);
         const target = this.turnTicks > 0 ? Math.PI / 0.4 : this.spinTicks > 0 ? this.spinRate : this.steer * yawMax * (vf < -0.5 ? -1 : 1);
@@ -451,7 +450,7 @@ export class PopKartSim {
       if (this.shakeTicks > 0) this._pull(dt * 0.5);
     }
     // yaw from kart contacts (the tyres take it out)
-    if (!grem) this.psi += this.body.yawStep(dt, gripS * P.tyreGrip * car.grip, this.grounded);
+    if (!grem) this.psi += this.body.yawStep(dt, gripS * K.tyreGrip * car.grip, this.grounded);
 
     // move: a step or a slope too steep to drive up is a wall (never lifted onto it), then the glass rim (the solids, the raised ground and the
     // landmarks are scenery bodies in _collide)
@@ -539,14 +538,14 @@ export class PopKartSim {
     let v = Math.hypot(this.vx, this.vz);
     let psiV = v > 1 ? Math.atan2(this.vx, -this.vz) : this.psi;
     const dir = this.driftDir, sIn = this.steer * dir, kf = 0.75 + 0.45 * sIn;
-    const aDrift = (0.5 + 0.5 * gripS) * P.tyreGrip * car.grip;
+    const aDrift = (0.5 + 0.5 * gripS) * K.tyreGrip * car.grip;
     const wv = dir * kf * Math.min(1.35 * aDrift / Math.max(v, 6), car.yaw * 1.1);
     psiV += wv * dt;
     const beta = dir * (0.28 + 0.26 * (0.5 + 0.5 * sIn)), oldPsi = this.psi;
     this.psi += wrapAngle(psiV + beta - this.psi) * Math.min(1, 9 * dt);
     this.om = wrapAngle(this.psi - oldPsi) / dt;
     const topD = topNow * 0.97;
-    if (acc || boosting) { const r = Math.min(1, Math.max(0, v / topD)); v += Math.max(0, (car.acc + (boosting ? P.boostAccel * boostStr : 0)) * 0.8 * (1 - r * r)) * dt; }
+    if (acc || boosting) { const r = Math.min(1, Math.max(0, v / topD)); v += Math.max(0, (car.acc + (boosting ? K.boostAccel * boostStr : 0)) * 0.8 * (1 - r * r)) * dt; }
     v -= 1.2 * dt + pull * dt;
     if (v > topD) v -= (v - topD) * Math.min(1, 2.4 * dt);
     v = stripStepSpeed(this, v, topBase, dt);

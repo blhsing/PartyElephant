@@ -4,9 +4,9 @@ namespace PartyElephant.Core.Minigames;
 
 /// <summary>
 /// What the kart pick shows about a car (the stat bars and its pros and cons), DERIVED from the numbers the physics uses (RallyCar), never
-/// hand-written: each bar is the car's physics value of that game placed back on the 1..5 stat table ("effective stat": Jingle Rally's
-/// acceleration includes RallyAccScale, so the Comet Sled's slow start and the Snowplow's push show), clamped to 0.5..5.5. Two trait rows
-/// appear only where a car differs from the norm: ice grip (Pop: IceGrip; Rally: RallyIceGrip) and jump height (JumpLift, Rally only).
+/// hand-written: each bar is the car's physics value placed back on the 1..5 stat table ("effective stat"; both games run the same speed and
+/// acceleration tables), clamped to 0.5..5.5. Two trait rows appear only where a car differs from the norm: ice grip (IceGrip) and jump
+/// height (JumpLift, Rally only).
 /// Pros and cons are the biggest gains and losses against the Dasher (the all-3 car) in "stat steps"; the phone and the TV word them from
 /// i18n templates (<c>pick.car.pro.&lt;trait&gt;</c>, <c>pick.car.con.&lt;trait&gt;</c>).
 /// The phone reads the same sheets from web/play/data/cars.json, which a test keeps equal to <see cref="Json"/>.
@@ -27,13 +27,13 @@ public static class RallyCarSheet
     public static Sheet For(RallyCar c, string game)
     {
         bool rally = game == "rally";
-        float speed = rally ? Place(RallyCar.RallyTopSpeed, c.RallyTop) : Place(RallyCar.TopSpeed, c.Top);
-        float accel = rally ? Place(RallyCar.RallyAcceleration, c.RallyAcc) : Place(RallyCar.Acceleration, c.Acc);
+        float speed = Place(RallyCar.TopSpeed, c.Top);
+        float accel = Place(RallyCar.Acceleration, c.Acc);
         float handling = Place(RallyCar.YawRate, c.Yaw);
         float weight = Place(RallyCar.Mass, c.Weight_);
         float drift = Place(RallyCar.DriftRate, c.DriftCharge);
         float offroad = Place(RallyCar.OffRoadIgnore, c.Ignore);
-        float ice = rally ? c.RallyIceGrip : c.IceGrip;
+        float ice = c.IceGrip;
         float jump = rally ? c.JumpLift : 1f;
         var bars = new[] { speed, accel, handling, weight, drift, offroad }.Select(v => MathF.Round(Math.Clamp(v, 0.5f, 5.5f), 1)).ToArray();
         // gains and losses in stat steps against the Dasher (3 everywhere): ice 0.1 of grip = 1 step, jump 0.05 of lift = 1 step

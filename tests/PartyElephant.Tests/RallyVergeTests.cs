@@ -11,8 +11,6 @@ public class RallyVergeTests
     private readonly ITestOutputHelper _out;
     public RallyVergeTests(ITestOutputHelper output) => _out = output;
 
-    /// <summary>Rally pace: test speeds below are the old Jingle Pop pace times this.</summary>
-    private const float S = JingleRally.SpeedScale;
     private static RallyTrack Toy => ToylandCircuitData.Load();
     /// <summary>The track without boost pads, for physics runs on the Gift Wrap Straight.</summary>
     private static RallyTrack Flat => Toy with { SurfaceZones = Toy.SurfaceZones.Where(z => z.Surface != RallySurface.Boost).ToArray() };
@@ -143,17 +141,17 @@ public class RallyVergeTests
         var m = rig.M;
         float rel = StraightRel(m);
         var road = new Rig(Flat);
-        road.Place(rel, 0f, 24f * S); road.Hand(180);
+        road.Place(rel, 0f, 24f); road.Hand(180);
         float roadSpeed = road.K.Speed;
-        rig.Place(rel, 13f, 24f * S);                       // 3 m beyond the road edge, 5 m short of the end of the verge
+        rig.Place(rel, 13f, 24f);                       // 3 m beyond the road edge, 5 m short of the end of the verge
         var speeds = new List<float>();
         rig.Hand(60 * 4, each: () => speeds.Add(rig.K.Speed));
         var k = rig.K;
         _out.WriteLine($"road after 3 s {roadSpeed:F1} m/s; verge speed after 1 s {speeds[59]:F1}, 2 s {speeds[119]:F1}, 4 s {k.Speed:F1}; D={k.D:F1}");
         Assert.Equal(RallySurface.Verge, k.Surface);
-        Assert.True(speeds[59] < 18.5f * S, "strong drag: the speed falls fast");
-        Assert.InRange(k.Speed, 6f * S, 0.7f * roadSpeed);              // slower than the road by far, but never a dead stop
-        Assert.True(speeds.Skip(120).All(v => v > 6f * S), "never a dead stop");
+        Assert.True(speeds[59] < 18.5f, "strong drag: the speed falls fast");
+        Assert.InRange(k.Speed, 6f, 0.7f * roadSpeed);              // slower than the road by far, but never a dead stop
+        Assert.True(speeds.Skip(120).All(v => v > 6f), "never a dead stop");
         Assert.DoesNotContain(rig.Events, e => e.K is "crash" or "fell");
         Assert.Equal("drive", k.State);
         Assert.True(MathF.Abs(k.D - 13f) < 1f, "there is no wall: the kart keeps its line on the verge");
@@ -161,7 +159,7 @@ public class RallyVergeTests
         float Turn(float d)
         {
             var r = new Rig(Flat);
-            r.Place(rel, d, 14f * S);
+            r.Place(rel, d, 14f);
             r.Hand(20, steer: 0f);
             float h0 = r.K.Heading;
             r.Hand(30, steer: 1f);
@@ -201,10 +199,10 @@ public class RallyVergeTests
     {
         var rig = new Rig(Flat, mirrored: true);
         float rel = StraightRel(rig.M);
-        rig.Place(rel, -13f, 22f * S);
+        rig.Place(rel, -13f, 22f);
         rig.Hand(60 * 3);
         Assert.Equal(RallySurface.Verge, rig.K.Surface);
-        Assert.InRange(rig.K.Speed, 6f * S, 17f * S);
+        Assert.InRange(rig.K.Speed, 6f, 17f);
         Assert.DoesNotContain(rig.Events, e => e.K is "crash" or "fell");
         // the avalanche drop is on the left in the mirror: a kart pushed over it falls, over the verge side it does not
         var m = rig.M;
@@ -223,9 +221,9 @@ public class RallyVergeTests
         var t = Flat with { VergeMaxDistance = limit, Sections = Toy.Sections.Select(s => s with { VergeLimit = null }).ToArray() };
         var rig = new Rig(t, obstacles: false);           // the verge itself (the roadside trunks would stop the kart first)
         var m = rig.M;
-        rig.Place(StraightRel(m), 8f, 20f * S, 0.6f);          // a shallow angle off the road, towards the right
+        rig.Place(StraightRel(m), 8f, 20f, 0.6f);          // a shallow angle off the road, towards the right
         float maxD = 0; float dAtFall = float.NaN;
-        rig.Hand(60 * 5, each: () =>     // 5 s: after the trip the kart drives straight on, and at rally pace it would reach the next bend
+        rig.Hand(60 * 9, each: () =>
         {
             var k = rig.K;
             if (k.State == "drive") maxD = MathF.Max(maxD, k.D);
@@ -242,7 +240,7 @@ public class RallyVergeTests
         Assert.True(MathF.Abs(rig.K.D) < 6f && rig.K.Grounded);
         // inside the limit nothing happens
         var calm = new Rig(t, obstacles: false);
-        calm.Place(StraightRel(calm.M), limit - 2.5f, 22f * S);
+        calm.Place(StraightRel(calm.M), limit - 2.5f, 22f);
         calm.Hand(60 * 3);
         Assert.DoesNotContain(calm.Events, e => e.K == "fell");
     }
@@ -297,13 +295,12 @@ public class RallyVergeTests
         var pa = md.PositionAt(sA, 0); var pb = md.PositionAt(sB, 0);
         float want = MathF.Atan2(pb.X - pa.X, -(pb.Z - pa.Z));
         float tangent = MathF.Atan2(pa.Tx, -pa.Tz);
-        d.G.DebugPlace(d.P.PlayerId, md.RelToStart(sA), 0f, 20f * S, RallyTrackModel.Wrap(want - tangent));
+        d.G.DebugPlace(d.P.PlayerId, md.RelToStart(sA), 0f, 20f, RallyTrackModel.Wrap(want - tangent));
         float start = d.K.Progress, maxJump = 0, prev = start, minDist = float.MaxValue;
-        d.Hand(60 * 6 * 10 / 18, each:      // as far as six seconds went at the old pace
-             () => { minDist = MathF.Min(minDist, MathF.Sqrt((d.K.X - pb.X) * (d.K.X - pb.X) + (d.K.Z - pb.Z) * (d.K.Z - pb.Z))); maxJump = MathF.Max(maxJump, MathF.Abs(d.K.Progress - prev)); prev = d.K.Progress; });
+        d.Hand(60 * 6, each: () => { minDist = MathF.Min(minDist, MathF.Sqrt((d.K.X - pb.X) * (d.K.X - pb.X) + (d.K.Z - pb.Z) * (d.K.Z - pb.Z))); maxJump = MathF.Max(maxJump, MathF.Abs(d.K.Progress - prev)); prev = d.K.Progress; });
         float dist = MathF.Sqrt((d.K.X - pb.X) * (d.K.X - pb.X) + (d.K.Z - pb.Z) * (d.K.Z - pb.Z));
         _out.WriteLine($"cross-country: progress {d.K.Progress - start:F1} m (the other road is {md.RelToStart(sB) - md.RelToStart(sA):F0} m ahead), largest step {maxJump:F2} m, closest approach {minDist:F1} m, now {dist:F0} m away, state {d.K.State}");
-        Assert.True(maxJump < 3f * 24f * S / 60f + 3f, "progress never jumps");
+        Assert.True(maxJump < 3f * 24f / 60f + 3f, "progress never jumps");
         Assert.True(minDist < 6f, "the kart really did reach the other road");
         Assert.True(d.K.Progress - start < 20f, "the shortcut is not credited");
     }
@@ -500,8 +497,8 @@ public class RallyVergeTests
         g.Start(players, 4, true);
         float rel = StraightRel(g.Model);
         g.DebugGhost(players[0].PlayerId, 0); g.DebugGhost(players[1].PlayerId, 0);
-        g.DebugPlace(players[0].PlayerId, rel, 12f, 12f * S);
-        g.DebugPlace(players[1].PlayerId, rel - 1.2f, 12f, 17f * S);       // right behind it and faster
+        g.DebugPlace(players[0].PlayerId, rel, 12f, 12f);
+        g.DebugPlace(players[1].PlayerId, rel - 1.2f, 12f, 17f);       // right behind it and faster
         var inputs = new Dictionary<int, PlayerInput>();
         bool bumped = false;
         for (int t = 0; t < 120; t++)

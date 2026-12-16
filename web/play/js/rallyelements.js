@@ -43,7 +43,7 @@ export function buildElement(m, e, index) {
   rt.life = v('life', 1.6); rt.respawn = v('respawn', 1);   // gift box: JingleRally.GiftRespawnSeconds
   rt.strength = v('boost', kind === 'launchPad' ? 0.5 : 0.9);
   rt.seconds = v('boostSec', kind === 'boostRing' ? 1.2 : 0.8);
-  rt.vy = v('vy', 18); rt.height = v('height', 3); rt.clear = v('clear', 1.6);
+  rt.vy = v('vy', 10); rt.height = v('height', 3); rt.clear = v('clear', 1.6);
   rt.baseAngle = v('baseAngle', kind === 'swingArm' ? Math.PI / 2 : 0);
   rt.side = v('side', 1) >= 0 ? 1 : -1;
   rt.thick = v('thick', kind === 'swingArm' ? 1.1 : 0.6);
@@ -136,8 +136,8 @@ export function stripStepSpeed(k, vf, top, dt) {
   return vf;
 }
 /** SpeedStrips.Effect.Touch: the kart is on a strip this tick. Returns true for a new effect when the event cooldown allows (the `strip` event). */
-export function stripTouch(k, mult, speedScale = 1) {
-  const glow = Math.trunc((mult > 1 ? STRIP.boostGlow : STRIP.slowGlow) / speedScale);     // SpeedStrips.Touch: the same stretch of road at rally speed
+export function stripTouch(k, mult) {
+  const glow = mult > 1 ? STRIP.boostGlow : STRIP.slowGlow;
   const fresh = k.stripTicks <= 0 || (k.stripMult > 1) !== (mult > 1);
   if (k.stripTicks > 0 && k.stripMult < 1 && mult > 1) return false;          // slow beats boost while it lasts
   if (fresh || (mult > 1 ? mult > k.stripMult : mult < k.stripMult)) k.stripMult = mult;

@@ -69,7 +69,6 @@ var oldToyland = Path.Combine(dataDir, "toyland.json");
 if (File.Exists(oldToyland)) File.Delete(oldToyland);
 
 const int A = 1, B = 2;
-const float Sc = JingleRally.SpeedScale;      // scripted launches: the old arcs at rally speed
 var suites = new List<object>();
 
 object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = false, bool strips = false)
@@ -367,7 +366,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
         scenarios.Add(Drive($"tunnel_jamb_{bi}", "cometsled", M.RelToStart(bore.S0) - 18f, half - 2f, 20, 0.3f, [(40, 0f, A), (50, 0.5f, A), (40, 0f, A)]));
     }
     // Santa's gifts: one taken, the next too soon after it (3 s cooldown), a later one taken again, one beside the line missed
-    scenarios.Add(Auto("santa_gifts", "dasher", OnRoad(R0, 0, 18), 600, gifts: [(100, 0f), (150, 0.4f), (445, -0.3f), (475, 4.5f)]));
+    scenarios.Add(Auto("santa_gifts", "dasher", OnRoad(R0, 0, 18), 600, gifts: [(100, 0f), (150, 0.4f), (330, -0.5f), (420, 4.5f)]));
     scenarios.Add(Auto("santa_gifts_fast", "cometsled", OnRoad(R0, 0, 26), 300, gifts: [(60, 1f), (240, -1f)]));
     if (openSec is not null) scenarios.Add(Drive("open_edge", "dasher", RelOf(openSec.U0) + 20f, 0, 22, 0, [(100, 0.15f, A), (200, 0f, A)]));
     if (rampOne is not null)
@@ -433,10 +432,10 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             scenarios.Add(Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}", "dasher", OnRoad(rel, aimD * 0.5f, 20), e.Kind == RallyElementKind.Icicle ? 250 : 330, aimD: aimD));
             if (e.Critter is { } cr)
             {
-                // critters: every start distance up to 144 m further back; the drives kept are from the middle of a run of hits (or of misses), so
+                // critters: every start distance up to 80 m further back; the drives kept are from the middle of a run of hits (or of misses), so
                 // a graze (a few cm decide) is not one of them: the port must hit the same beings on the same tick
                 var runs = new List<(int Off, bool Hit, object Sc)>();
-                for (int off = 1; off <= 144; off++)
+                for (int off = 1; off <= 80; off++)
                 {
                     var sc = Auto($"el_{grp.Key}{(c == 0 ? "" : "_" + c)}_o{off}", "gingersnap", OnRoad(StartBefore(e.S0, 45f + off), aimD * 0.5f, 20), 330, aimD: aimD);
                     runs.Add((off, lastAutoDrops > 0, sc));
@@ -508,7 +507,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             }
             else
             {
-                scenarios.Add(Auto($"strip_{id}_fast", "cometsled", OnRoad(StartBefore(e.S0, 35f), aimD, 48), Math.Min(tk, 150), aimD: aimD, stride: 2, withEv: true));     // 2.5 s: at 48 m/s it is far past the strip by then
+                scenarios.Add(Auto($"strip_{id}_fast", "cometsled", OnRoad(StartBefore(e.S0, 35f), aimD * 0.5f, 27), tk, aimD: aimD, stride: 2, withEv: true));
                 scenarios.Add(Auto($"strip_{id}_plow", "snowplow", OnRoad(StartBefore(e.S0, 50f), aimD * 0.5f, 20), tk, aimD: aimD, stride: 2, withEv: true));
             }
             scenarios.Add(Drive($"strip_{id}_against", "dasher", M.RelToStart(e.S1) + 6f, aimD, 12, MathF.PI, [(60 + (int)(len * 4f), 0f, A)], withEv: true, stride: 2));
@@ -517,7 +516,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             scenarios.Add(Auto($"strip_{id}_air", "dasher", g =>
             {
                 var pl = M.PositionAt(e.S0 - 6f, aimD);
-                g.DebugLaunch(100, pl.X, pl.Y + 0.1f, pl.Z, pl.Tx * 20f * Sc, 6f * Sc, pl.Tz * 20f * Sc);
+                g.DebugLaunch(100, pl.X, pl.Y + 0.1f, pl.Z, pl.Tx * 20f, 6f, pl.Tz * 20f);
             }, tk / 2, aimD: aimD, stride: 2, withEv: true));
         }
 
@@ -525,20 +524,12 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     for (int r = 1; r < P.Length && !labOnly; r++)
     {
         var rp = P[r];
-        // 45 m before the fork; before the launch pad when one throws the karts over a gap right in front of it (the floe: a kart placed in
-        // the pad's flight zone at 20 m/s would drop into the gap)
-        float back = 45f;
-        foreach (var pe in M.Elements.Where(e => e.Kind == RallyElementKind.LaunchPad))
-        {
-            float ahead = rp.FromRel - M.RelToStart(pe.S0);
-            if (ahead > 0f && ahead < 150f) back = MathF.Max(back, ahead + 60f);
-        }
-        float rel = WrapRel(rp.FromRel - back);
+        float rel = WrapRel(rp.FromRel - 45f);
         // through a narrow bore (RallyTunnelRock: its lining is a wall) the autopilot looks less far ahead, so it keeps off the lining in the bends
         // (a scrape along it turns the float32 difference of the first touch into metres by the rejoin)
         float look = probe.Rock.Bores.Any(b => b.Piece == r) ? 5f : 8f;
-        scenarios.Add(Auto("route_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), (int)((rp.Length + 25f + back) / 18f * 60f), route: r, look: look));
-        scenarios.Add(Auto("route_" + rp.RouteId + "_heavy", "snowplow", OnRoad(rel, 0, 18), (int)((rp.Length + 25f + back) / 16f * 60f), route: r));
+        scenarios.Add(Auto("route_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), (int)((rp.Length + 70f) / 18f * 60f), route: r, look: look));
+        scenarios.Add(Auto("route_" + rp.RouteId + "_heavy", "snowplow", OnRoad(rel, 0, 18), (int)((rp.Length + 70f) / 16f * 60f), route: r));
         scenarios.Add(Auto("route_" + rp.RouteId + "_placed", "dasher", OnRoute(rp.RouteId, 3f, 0, 18), (int)((rp.Length + 60f) / 18f * 60f), route: r));
         scenarios.Add(Auto("fork_pass_" + rp.RouteId, "dasher", OnRoad(rel, 0, 20), 330));            // stays on the main road past the fork
         scenarios.Add(Auto("route_" + rp.RouteId + "_late", "dasher", OnRoad(WrapRel(rp.FromRel - 25f), 2.5f, 20), (int)((rp.Length + 70f) / 18f * 60f), route: r));
@@ -555,19 +546,18 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
             scenarios.Add(Auto("tunnel_" + ts.Id + "_jump", "dasher", g =>
             {
                 var pl = M.PositionAt(s0 + (s1 - s0) * 0.3f, 0);
-                g.DebugLaunch(100, pl.X, pl.Y + 0.2f, pl.Z, pl.Tx * 14f * Sc, 21f * Sc, pl.Tz * 14f * Sc);
+                g.DebugLaunch(100, pl.X, pl.Y + 0.2f, pl.Z, pl.Tx * 14f, 21f, pl.Tz * 14f);
             }, 240));
         }
     }
 
-    // ---- a hop on the straight with a trick: brake held in the air, then the flat landing's boost (a launch at 7 m/s up, 25 m/s along the road,
-    //      both times JingleRally.SpeedScale: the same arc at rally speed) ----
+    // ---- a hop on the straight with a trick: brake held in the air, then the flat landing's boost (a launch at 7 m/s up, 25 m/s along the road) ----
     if (!labOnly)
     {
         Action<JingleRally> Hop(float vy) => g =>
         {
             var pl = M.PositionAt(M.WrapS(M.StartS + flatRel + 10f), 0);
-            g.DebugLaunch(100, pl.X, pl.Y + 0.05f, pl.Z, pl.Tx * 25f * Sc, vy * Sc, pl.Tz * 25f * Sc);
+            g.DebugLaunch(100, pl.X, pl.Y + 0.05f, pl.Z, pl.Tx * 25f, vy, pl.Tz * 25f);
         };
         scenarios.Add(Auto("trick_hop", "dasher", Hop(7f), 200, trick: true));
         scenarios.Add(Auto("trick_hop_big", "bigstocking", Hop(7.5f), 200, trick: true));
@@ -594,7 +584,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     duels.Add(Duel("brake_into", "dasher", (R0 + 10, 0, 22, 0), "dasher", (R0 + 12, 0.3f, 4, 0), [(60, 0f, A), (120, 0f, A)], [(180, 0f, 0)]));     // 3 s: an off-centre hit turns the kart, and far beyond the hit 2 mm of rounding in the view decide whether it catches a boost strip
     }
 
-    var cars = RallyCars.All.Select(c => new { id = c.Id, top = c.Top, acc = c.Acc, yaw = c.Yaw, grip = c.Grip, drift = c.DriftCharge, ignore = c.Ignore, ice = c.IceGrip, lift = c.JumpLift, mass = c.Weight_, rallyTop = c.RallyTop, rallyAcc = c.RallyAcc, rallyIce = c.RallyIceGrip }).ToArray();
+    var cars = RallyCars.All.Select(c => new { id = c.Id, top = c.Top, acc = c.Acc, yaw = c.Yaw, grip = c.Grip, drift = c.DriftCharge, ignore = c.Ignore, ice = c.IceGrip, lift = c.JumpLift }).ToArray();
     Console.WriteLine($"{name}: lap {M.Length:F1} m; {P.Length} pieces; {scenarios.Count} scenarios, {duels.Count} duels, {probes.Count} probes, {elemProbes.Count} element probes; straight at rel {R0:F0}");
     return new { name, track = embed ? JsonNode.Parse(PhoneJson(track)) : null, length = M.Length, startS = M.StartS, count = M.Count, straightRel = R0, cars, probes, elemProbes, duels, scenarios };
 }

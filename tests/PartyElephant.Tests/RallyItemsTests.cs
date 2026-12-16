@@ -384,7 +384,7 @@ public class RallyItemsTests
     [Fact]
     public void Bots_pick_up_and_use_items_often_in_a_90_second_race()
     {
-        var (ev, _, _, _) = BotRace(8, 21, 90, new RallyOptions { Laps = 6 });      // at rally pace three laps of the grey box take about 75 s
+        var (ev, _, _, _) = BotRace(8, 21, 90);
         int uses = ev.Count(e => e.K == "itemUse"), picks = ev.Count(e => e.K == "item"), hits = ev.Count(e => e.K == "itemHit");
         var byItem = ev.Where(e => e.K == "itemUse").GroupBy(e => RallyItems.Names[(int)e.V!]).OrderBy(gr => gr.Key).Select(gr => $"{gr.Key}={gr.Count()}");
         _out.WriteLine($"8 bots, 90 s: {picks} pickups, {uses} uses, {hits} hits, {ev.Count(e => e.K == "block")} blocks: {string.Join(", ", byItem)}");
