@@ -52,7 +52,7 @@ function mount(opts) {
   const caption = h('div.tv-caption', { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
   const shell = h('div.tv-shell', { 'data-link': 'connecting' }), toast = h('div.tv-toast', { role: 'status' });
   const wipeEl = h('div.tv-wipe', { 'data-step': 'idle', 'aria-hidden': 'true' }, h('div.tv-wipe-sheet', h('div.tv-wipe-medal', icon('snowflake'))));
-  const panel = h('section.tv-panel#tv-graphics', { role: 'dialog', 'aria-labelledby': 'tv-graphics-title', hidden: true });
+  const panel = h('section.tv-panel', { id: 'tv-graphics', role: 'dialog', 'aria-labelledby': 'tv-graphics-title', hidden: true });
   const r = rng(11);
   const festoon = h('div.tv-festoon', { 'aria-hidden': 'true' }, h('div.tv-garland', ...Array.from({ length: 14 }, (_, i) => h('i.tv-sprig', icon(i % 2 ? 'bauble' : 'mistletoe')))),
     ...Array.from({ length: 24 }, () => h('i.tv-snow', { style: { '--left': (r() * 100).toFixed(1) + '%', '--top': (r() * 100).toFixed(1) + '%', '--size': String(5 + Math.round(r() * 8)), '--delay': (-r() * 6).toFixed(1) + 's' } })));
@@ -113,8 +113,6 @@ function mount(opts) {
     fps.reset();
     if (why === 'step') showToast(t('tv.qualityReduced', { level: t('tv.level.' + gfx.level) }));
   });
-  if (!new URLSearchParams(location.search).has('tvgfx')) setTimeout(() => detectTvGfx().catch((e) => console.warn('[tv] gpu detect', e)), 1200);
-  else { const q = new URLSearchParams(location.search).get('tvgfx'); if (TV_LEVELS.includes(q)) setTvPref(q); }
 
   // ---------------------------------------------------------------- shell: LIVE, brand, mute, graphics
   const voice = createVoice({ clipUrl: (c) => tvApiUrl('api/online/speech/' + encodeURIComponent(c) + '.ogg'), onCaption: showCaption });
@@ -132,6 +130,10 @@ function mount(opts) {
   }
   muteBtn.addEventListener('click', () => { voice.setMuted(!voice.muted); voice.unblock(); paintShell(); });
   addEventListener('pointerdown', () => voice.unblock(), { once: true });
+  // the Admin button (online/adminlink.js): only for a signed-in admin (api/online/auth/me admin: true); a spectator who is not signed in
+  // sees nothing and is never asked to sign in. It sits in the corner cluster beside the gear, never over the picture.
+  import('../online/adminlink.js').then((m) => m.adminButton({ className: 'tv-tool', icon: icon('lock'), label: t('tv.admin'), fetch: opts.adminFetch }))
+    .then((a) => { if (a && !T.destroyed) shell.insertBefore(a, gearBtn); }).catch(() => {});
 
   // ---------------------------------------------------------------- captions
   let capEl = null;
@@ -164,10 +166,10 @@ function mount(opts) {
   const gpuEl = h('p.tv-gpu');
   const lvlBtns = ['auto', ...TV_LEVELS].map((l) => h('button.tv-option', { type: 'button', 'data-level': l, 'aria-pressed': 'false', onclick: () => { setTvPref(l); } }));
   const resBtns = TV_RES.map((r2) => h('button.tv-option', { type: 'button', 'data-scale': r2 === 'auto' ? 'auto' : String(+r2 / 100), 'aria-pressed': 'false', onclick: () => setTvRes(r2) }, r2 === 'auto' ? t('tv.scale.auto') : r2 + '%'));
-  const ultraNote = h('p.tv-setting-note#tv-ultra-note');
-  panel.append(h('header.tv-panel-head', h('h2#tv-graphics-title', t('tv.graphics')), fpsEl), gpuEl,
-    h('section.tv-setting', h('h3#tv-quality-label', t('tv.quality')), h('div.tv-options', { 'data-kind': 'quality', role: 'group', 'aria-labelledby': 'tv-quality-label' }, lvlBtns), ultraNote),
-    h('section.tv-setting', h('h3#tv-scale-label', t('tv.resolution')), h('div.tv-options', { 'data-kind': 'scale', role: 'group', 'aria-labelledby': 'tv-scale-label' }, resBtns)),
+  const ultraNote = h('p.tv-setting-note', { id: 'tv-ultra-note' });
+  panel.append(h('header.tv-panel-head', h('h2', { id: 'tv-graphics-title' }, t('tv.graphics')), fpsEl), gpuEl,
+    h('section.tv-setting', h('h3', { id: 'tv-quality-label' }, t('tv.quality')), h('div.tv-options', { 'data-kind': 'quality', role: 'group', 'aria-labelledby': 'tv-quality-label' }, lvlBtns), ultraNote),
+    h('section.tv-setting', h('h3', { id: 'tv-scale-label' }, t('tv.resolution')), h('div.tv-options', { 'data-kind': 'scale', role: 'group', 'aria-labelledby': 'tv-scale-label' }, resBtns)),
     h('p.tv-panel-note', t('tv.graphicsNote')));
   function paintPanel() {
     const g = tvGfx(), desk = isDesktop(), det = g.detected;
@@ -216,7 +218,7 @@ function mount(opts) {
   }
   function buildGame(game) {
     const g = { kind: 'game', game, view: null, hud: null, el: null };
-    const common = { stage, get gfx() { return gfx; }, avatarOf: (id) => { const p = C.byId(id); return p ? p.avatarId : null; }, slotOf: C.slot, paintOf: C.paint, nameOf: C.nameOf, onEvent: (e) => { if (g.hud) g.hud.onEvent(e); }, onLost: () => console.warn('[tv] WebGL lost') };
+    const common = { stage, get gfx() { return gfx; }, avatarOf: (id) => { const p = C.byId(id); return p ? p.avatarId : null; }, slotOf: C.slot, paintOf: C.paint, nameOf: C.nameOf, onEvent: (e) => { if (g.hud) g.hud.onEvent(e); }, onLost: () => { console.warn('[tv] WebGL lost: rebuilding the view'); setTimeout(() => { if (g.view && !g.dead) g.view.setGfx(gfx); }, 1500); } };
     if (KART_GAMES.includes(game)) {
       g.hud = kartHud(C, game, { standings: () => (g.view ? g.view.standings() : []), get focus() { return g.view && g.view.focus; }, get pose() { return g.view && g.view.pose; }, get laps() { return g.view && g.view.laps; },
         get timeLeft() { return g.view ? g.view.timeLeft : -1; }, get alive() { return g.view ? g.view.alive : 0; }, map: () => (g.view ? g.view.map() : null) });
@@ -341,6 +343,8 @@ function mount(opts) {
   }
   raf = requestAnimationFrame(loop);
   paintShell(); render();
+  // the level: ?tvgfx=<level> (tests), else detected once for this browser and GPU (gfx.js)
+  { const q = new URLSearchParams(location.search).get('tvgfx'); if (TV_LEVELS.includes(q) || q === 'auto') setTvPref(q); else setTimeout(() => detectTvGfx().catch((e) => console.warn('[tv] gpu detect', e)), 1200); }
 
   const handle = {
     root, feed, voice, C,

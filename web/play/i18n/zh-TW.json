@@ -792,5 +792,6 @@
   "tv.host.pbp": "主播",
   "tv.host.col": "球評",
   "tv.voiceBlocked": "點一下畫面就能聽到主播",
-  "tv.exit": "回到遊戲"
+  "tv.exit": "回到遊戲",
+  "tv.admin": "管理後台"
 }

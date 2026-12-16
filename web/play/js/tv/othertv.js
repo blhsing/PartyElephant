@@ -3,8 +3,9 @@
 // and exposes one, it draws the game; until then (or when it fails) the view shows the placeholder scoreboard from the same frames.
 // The spectator entry looked for, in this order: createSpectator(opts) | createSpectatorView(opts) | create<Game>3D({ ...opts, spectator: true })
 // with opts { spectator: true, avatarOf(id), slotOf(id), paintOf(id), nameOf(id), quality: { level, dprCap, detail, models, decision }, pixelRatio(cap) }
-// and returning { el, feed(frameData, tick), destroy(), tags?(), stats?() } (async allowed). It is fed the display frame of its game
-// (GlideFrame / TrapdoorFrame / BumperFrame, PROTOCOL.md) as the feed delivers it.
+// and returning { el, feed(viewMessage), destroy(), stats?() } (async allowed; glide3d.js and bumper3d.js on their branches have this shape).
+// It is fed a phone view from the service's `views` (the camera hint's player, else the first: { t:'view', k, ...view }), as phones get them;
+// the TV frames only feed the scoreboard. Level: { level: 'light'|'low'|'standard'|'high' } (Basic = light, Ultra = high) and models.
 
 const n = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 export const OTHER_GAMES = ['glide', 'trapdoor', 'bumper'];
@@ -42,7 +43,9 @@ export function createOtherTv(opts) {
   async function tryView() {
     if (st.trying || st.view) return;
     st.trying = true;
-    const v = await loadSpectator(game, { avatarOf: opts.avatarOf, slotOf: opts.slotOf, paintOf: opts.paintOf, nameOf: opts.nameOf, quality: { level: gfx.level, ...gfx.opts }, pixelRatio: (cap) => Math.min(globalThis.devicePixelRatio || 1, cap) });
+    const lv = gfx.level === 'basic' ? 'light' : gfx.level === 'ultra' ? 'high' : gfx.level;
+    const v = await loadSpectator(game, { avatarOf: opts.avatarOf, slotOf: opts.slotOf, paintOf: opts.paintOf, nameOf: opts.nameOf, level: lv, models: gfx.level === 'basic' ? 'light' : lv === 'low' ? 'low' : undefined,
+      quality: { level: gfx.level, ...gfx.opts }, pixelRatio: (cap) => Math.min(globalThis.devicePixelRatio || 1, cap), onLost: () => console.warn('[tv ' + game + '] WebGL lost') });
     st.trying = false;
     if (st.destroyed) { if (v) v.destroy(); return; }
     st.view = v;
@@ -53,7 +56,6 @@ export function createOtherTv(opts) {
     game,
     frame(p) {
       const v = parseOtherSpectator(game, p.data);
-      if (st.view) { try { st.view.feed(p.data, p.tick); } catch (e) { console.warn('[tv ' + game + ']', e); } }
       if (!v) return;
       if (v.k < st.lastK - 30) { st.outOrder = []; st.seen.clear(); }
       st.lastK = v.k;
@@ -61,6 +63,12 @@ export function createOtherTv(opts) {
       st.rows = v.rows; st.extra = v;
       for (const e of v.ev) { const key = e.t + ':' + e.k + ':' + e.p; if (st.seen.has(key)) continue; st.seen.add(key); if (opts.onEvent) opts.onEvent(e); }
       if (st.seen.size > 400) st.seen.clear();
+    },
+    /** The service's phone views: one of them (the camera hint's player, else the first) drives the 3D spectator view. */
+    views(p) {
+      if (!st.view || !Array.isArray(p.views) || !p.views.length) return;
+      const v = p.views.find((x) => x && x.id === p.focus) || p.views[0];
+      try { st.view.feed({ ...v, t: 'view', k: v.k ?? p.tick }); } catch (e) { console.warn('[tv ' + game + ']', e); }
     },
     render() { return true; },
     /** Still in first (glide: by lives), then the order out, last out first. */

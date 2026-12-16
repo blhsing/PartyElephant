@@ -78,7 +78,7 @@ export function createRallyTv(opts) {
       r = m.createRally3D({ model, night: st.full.night, sunset: st.full.sunset, models: o.models, decision: o.decision, detail: o.detail, dprCap: o.dprCap,
         fogFar: o.fogScale !== 1 ? Math.round([150, 190, 240][o.detail] * o.fogScale) : undefined, maxOthers: o.maxOthers, adaptive: gfx.res === 'auto',
         pixelRatio: (cap, adaptive) => tvPixelRatio(gfx.res, cap, adaptive), targetMs: 1000 / 50,
-        avatarOf: (id) => opts.avatarOf(id < 0 ? st.focus : id), onLost: () => { if (opts.onLost) opts.onLost(); } });
+        avatarOf: (id) => opts.avatarOf(id < 0 ? st.focus : id), onLost: () => { if (st.renderer === r && opts.onLost) opts.onLost(); } });     // (destroy() loses its own context: not a loss)
     } catch (e) { console.warn('[tv rally] renderer', e); if (opts.onLost) opts.onLost(e); return; }
     st.renderer = r;
     opts.stage.replaceChildren(r.el);

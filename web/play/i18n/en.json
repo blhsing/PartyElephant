@@ -792,5 +792,6 @@
   "tv.host.pbp": "Play-by-play",
   "tv.host.col": "Colour",
   "tv.voiceBlocked": "Click anywhere to hear the hosts",
-  "tv.exit": "Back to the game"
+  "tv.exit": "Back to the game",
+  "tv.admin": "Admin"
 }

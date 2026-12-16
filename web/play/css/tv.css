@@ -3307,3 +3307,17 @@
 html.tv-on body > :not(.tv):not(script):not(style):not(link) {
   visibility: hidden;
 }
+
+/* Glide / Trapdoor / Bumper with their 3D spectator view (js/tv/othertv.js): the picture shows, the scoreboard board steps aside. */
+.tv[data-screen="game"][data-view3d="1"] .tv-stage {
+  visibility: visible;
+  pointer-events: none;
+}
+.tv[data-screen="game"][data-view3d="1"] .tv-score-stage,
+.tv[data-screen="game"][data-view3d="1"] .tv-festoon {
+  visibility: hidden;
+}
+.tv .tv-stage > div {
+  position: absolute;
+  inset: 0;
+}
