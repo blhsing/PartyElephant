@@ -37,6 +37,11 @@ public partial class SettingsPanel : ScrollContainer
     private Action<int> _skillSel = _ => { };
     private Action<int> _todSel = _ => { };
     private GameSettings? _cur;
+    // ---- TMC sign-in (Display page)
+    private CandyToggle _tmcOn = null!;
+    private LineEdit _tmcKey = null!;
+    private CandyButton _tmcSave = null!, _tmcTest = null!;
+    private Label _tmcNote = null!;
 
     private static GameClient Client => GameClient.Instance;
     private static string T(string k) => I18n.T(k);
@@ -320,6 +325,60 @@ public partial class SettingsPanel : ScrollContainer
         _hotspotNote = Kit.Wrap("", 24, Pal.InkSoft);
         dR.AddChild(Kit.H(14, _apply, _hotspotNote));
 
+        BuildTmc(dR);
+    }
+
+    // ------------------------------------------------------------------ TMC sign-in (docs/TMC_LAPTOP_MODE.md)
+
+    /// <summary>The TMC sign-in switch (GameSettings.RequireTmcAuth: also the host's way to turn it off mid-party) and the online host key,
+    /// entered once and kept encrypted by the server (never shown again).</summary>
+    private void BuildTmc(Control col)
+    {
+        col.AddChild(Kit.Spacer(0, 4));
+        col.AddChild(Section(T("settings.tmc"), Pal.Grape, "lock"));
+        _tmcOn = new CandyToggle(false, on => Change(x => x with { RequireTmcAuth = on }));
+        col.AddChild(Row(T("settings.tmcOn"), _tmcOn));
+        col.AddChild(Kit.Wrap(T("settings.tmcOnNote"), 22, Pal.InkSoft));
+        _tmcKey = new LineEdit { MaxLength = 512, Secret = true, PlaceholderText = T("settings.tmcKeyPh"), SelectAllOnFocus = true }.Expand();
+        _tmcKey.TextSubmitted += _ => SaveTmcKey();
+        col.AddChild(Row(T("settings.tmcKey"), _tmcKey));
+        _tmcSave = new CandyButton(T("settings.tmcKeySave"), Candy.Confirm, 24, "save", SaveTmcKey);
+        _tmcTest = new CandyButton(T("settings.tmcKeyTest"), Candy.Neutral, 24, "wifi", TestTmc);
+        _tmcNote = Kit.Wrap("", 22, Pal.InkSoft).Expand();
+        col.AddChild(Kit.H(12, _tmcSave, _tmcTest, _tmcNote));
+    }
+
+    private sealed record OnlineStatusData(bool KeySet, string? KeySource, string? Url, int Pending, string? LastError);
+
+    private void ShowTmcStatus(HostReply r)
+    {
+        if (!IsInstanceValid(_tmcNote) || r.As<OnlineStatusData>() is not { } st) return;
+        var text = st.KeySource == "env" ? T("settings.tmcKeyEnv") : st.KeySet ? T("settings.tmcKeySet") : T("settings.tmcKeyMissing");
+        if (st.Pending > 0) text += " " + T("settings.tmcPending", ("n", st.Pending));
+        _tmcNote.Text = text;
+        _tmcNote.AddThemeColorOverride("font_color", st.KeySet ? Pal.InkSoft : Pal.Berry);
+        _tmcTest.SetDisabled(!st.KeySet);
+    }
+
+    private async void RefreshTmcStatus() => ShowTmcStatus(await Client.Request("onlineStatus"));
+
+    private async void SaveTmcKey()
+    {
+        var key = _tmcKey.Text.Trim();
+        var r = await Client.Request("onlineKey", new { key });
+        if (!IsInstanceValid(_tmcKey)) return;
+        _tmcKey.Text = "";                                   // never kept on screen
+        Notify.Show(r.Ok ? T(key.Length > 0 ? "settings.tmcKeySaved" : "settings.tmcKeyCleared") : T("common.failed"), r.Ok ? NotifyKind.Success : NotifyKind.Error);
+        ShowTmcStatus(r);
+    }
+
+    private async void TestTmc()
+    {
+        _tmcTest.SetDisabled(true);
+        var r = await Client.Request("onlineTest", null, 30);
+        if (!IsInstanceValid(_tmcTest)) return;
+        Notify.Show(T(r.Ok ? "settings.tmcTestOk" : "settings.tmcTestFail"), r.Ok ? NotifyKind.Success : NotifyKind.Error);
+        ShowTmcStatus(r);
     }
 
     // ------------------------------------------------------------------ party setup
@@ -714,5 +773,7 @@ public partial class SettingsPanel : ScrollContainer
         if (first && _modalHost is not null && PartySetupModal.Due(st, SpeechConfigured(st))) CallDeferred(nameof(OpenPartySetup));
         if (first && Args.Value("settings-scroll") is { } sc && int.TryParse(sc, out int px)) _testScroll = px;   // test hook
         HotspotDirty();
+        _tmcOn.SetOn(st.RequireTmcAuth);
+        if (first) RefreshTmcStatus();
     }
 }

@@ -269,7 +269,9 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         _transportSource = transports;
         Network = network;
         _sessionOptions = sessionOptions ?? new SessionOptions();
+        InitTmc(log);
         Session = CreateInitialSession();
+        _lastRequireTmc = Session.Settings.RequireTmcAuth;
         RefreshGiftCropMap();
         Network.StatusChanged += s => Post(() => BroadcastDisplays(NetMessage(s)));
     }
@@ -280,6 +282,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
 
     private Session CreateInitialSession()
     {
+        ApplySettingsSeeds();
         var settings = _data.LoadSettings() ?? new GameSettings();
         Session? s = null;
         if (!_options.Fresh && _data.ReadAutosave() is { } json)
@@ -332,6 +335,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
             var st = Session.Settings;
             _ = RunNetwork("startHotspot", () => Network.StartHotspotAsync(new HotspotConfig(st.HotspotName, st.HotspotPassword), stoppingToken));
         }
+        Outbox.StartIfPending();   // round results left from an earlier run (TMC mode); nothing otherwise
         var tcs = new TaskCompletionSource();
         var thread = new Thread(() =>
         {
@@ -347,6 +351,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
     {
         if (!_shuttingDown) CloseAllConnections("shutdown");
         (Cropper as IDisposable)?.Dispose();
+        Outbox.Dispose();
         await base.StopAsync(cancellationToken);
         try { _data.WriteAutosave(Session.ToJson("autosave")); } catch (Exception ex) { _log.LogWarning(ex, "final autosave failed"); }
     }
@@ -421,6 +426,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         if (Session.TakeFinalFrame() is { } ff && _displays.Count > 0)
             BroadcastDisplays(new { t = "frame", game = ff.MinigameId, tick = ff.Tick, practice = ff.Practice, final = true, data = ff.Data });
         foreach (var e in Session.DrainEvents()) HandleEvent(e);
+        CheckTmcMode();
         if (Session.Settings.RoomCode != _lastRoom)
         {
             _lastRoom = Session.Settings.RoomCode;
@@ -504,6 +510,10 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
                 break;
             case "newGame":
                 Raise(() => GameReset?.Invoke());
+                break;
+            case "roundResults":
+                try { QueueRoundUpload(); }   // TMC players only; nothing otherwise
+                catch (Exception ex) { _log.LogError(ex, "online results not queued"); }
                 break;
         }
     }

@@ -47,6 +47,7 @@
     "hotspotRestartNote": "The hotspot restarts when applied.", "hotspotConfirmTitle": "Restart the hotspot?",
     "hotspotConfirm": "{n} phone(s) are connected. After changing the hotspot name or password every phone has to rejoin. Continue?",
     "hotspotFailed": "Could not change the hotspot settings", "hotspotApplied": "Hotspot settings applied, restarting",
+    "tmc": "TMC sign-in", "tmcOn": "Require sign-in", "tmcOnNote": "Players use their real name and their online profile; round results go to the online ranking. Off: everyone types a name, as usual.", "tmcKey": "Online host key", "tmcKeyPh": "Paste the key once", "tmcKeySave": "Save key", "tmcKeyTest": "Test", "tmcKeySet": "A key is saved (encrypted on this laptop).", "tmcKeyEnv": "The key comes from this computer's environment.", "tmcKeyMissing": "No key saved: phones cannot sign in.", "tmcKeySaved": "Online host key saved", "tmcKeyCleared": "Online host key removed", "tmcTestOk": "The online service answered", "tmcTestFail": "The online service did not answer", "tmcPending": "{n} round result(s) waiting to upload",
     "reset": "Reset to defaults", "resetConfirm": "Reset every setting to its default? (Hotspot name, password and room code are kept.)",
     "hosts": {
       "title": "Live hosts", "playByPlay": "Play-by-play host", "colour": "Colour host", "sample": "Sample",
@@ -202,6 +203,10 @@
   "history": {
     "none": "No finished games yet", "open": "View", "total": "Total", "gifts": "Who got what", "timeLimit": "Ended by the time limit"
   },
+  "tmc": {
+    "problemTitle": "TMC sign-in is not working", "unreachable": "Phones cannot sign in: the online service does not answer.", "hostKey": "Phones cannot sign in: the online service refused this laptop's host key.", "notConfigured": "Phones cannot sign in: no online host key is saved (Settings, Display & sound).",
+    "offHint": "Turn TMC sign-in off so everyone can join with a typed name? (You can turn it back on in Settings.)", "turnOff": "Turn TMC sign-in off", "keepOn": "Keep it on", "turnedOff": "TMC sign-in is off: phones join with a typed name"
+  },
   "toast": {
     "joined": "{name} joined!", "joinedLate": "{name} joined and plays from the next round", "left": "{name} left the game", "kicked": "{name} was kicked",
     "returned": "{name} is back!", "timeUp": "Time is up!", "restored": "Game loaded", "networkError": "Network problem: {error}",
@@ -210,7 +215,7 @@
       "minigames": "minigames", "rounds": "rounds", "timeLimitMinutes": "time limit", "timeLimitMode": "time-up rule", "whiteElephant": "white elephant",
       "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "rallyTimeOfDay": "rally time of day", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "labelStyle": "player labels", "musicOn": "music",
       "musicVolume": "music volume", "sfxOn": "sound", "sfxVolume": "sound volume", "commentaryOn": "live commentary", "commentaryVolume": "live commentary volume", "crowdVolume": "crowd noise volume", "hotspotName": "hotspot name", "hotspotPassword": "hotspot password",
-      "roomCode": "room code", "uplink": "internet source", "display": "display"
+      "roomCode": "room code", "uplink": "internet source", "display": "display", "requireTmcAuth": "TMC sign-in", "tmcAuthSeeded": "TMC sign-in", "onlineServiceUrl": "online service"
     }
   },
   "connecting": { "starting": "Starting the game server", "connecting": "Connecting", "title": "Almost there" },

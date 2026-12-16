@@ -47,6 +47,7 @@
     "hotspotRestartNote": "套用後熱點會重新啟動。", "hotspotConfirmTitle": "重新啟動熱點？",
     "hotspotConfirm": "目前有 {n} 支手機連線中。變更熱點名稱或密碼後，每支手機都必須重新連線。要繼續嗎？",
     "hotspotFailed": "無法變更熱點設定", "hotspotApplied": "熱點設定已套用，正在重新啟動",
+    "tmc": "TMC 登入", "tmcOn": "需要登入", "tmcOnNote": "玩家用本名和線上個人資料加入；每局成績會上傳到線上排行。關閉時照常自己輸入名字。", "tmcKey": "線上主機金鑰", "tmcKeyPh": "貼上金鑰（只要一次）", "tmcKeySave": "儲存金鑰", "tmcKeyTest": "測試", "tmcKeySet": "已儲存金鑰（在這台筆電加密保存）。", "tmcKeyEnv": "金鑰來自這台電腦的環境設定。", "tmcKeyMissing": "還沒有金鑰：手機無法登入。", "tmcKeySaved": "已儲存線上主機金鑰", "tmcKeyCleared": "已移除線上主機金鑰", "tmcTestOk": "線上服務有回應", "tmcTestFail": "線上服務沒有回應", "tmcPending": "還有 {n} 局成績等待上傳",
     "reset": "恢復預設值", "resetConfirm": "要把所有設定恢復成預設值嗎？（熱點名稱、密碼與房間代碼會保留）",
     "hosts": {
       "title": "現場主播", "playByPlay": "實況播報員", "colour": "評論員", "sample": "試聽",
@@ -202,6 +203,10 @@
   "history": {
     "none": "還沒有完成的遊戲", "open": "查看", "total": "總分", "gifts": "禮物去向", "timeLimit": "因時間限制結束"
   },
+  "tmc": {
+    "problemTitle": "TMC 登入無法使用", "unreachable": "手機無法登入：線上服務沒有回應。", "hostKey": "手機無法登入：線上服務拒絕了這台筆電的主機金鑰。", "notConfigured": "手機無法登入：還沒有儲存線上主機金鑰（設定 › 畫面與聲音）。",
+    "offHint": "要關閉 TMC 登入，讓大家輸入名字加入嗎？（之後可以在設定裡再打開。）", "turnOff": "關閉 TMC 登入", "keepOn": "保持開啟", "turnedOff": "TMC 登入已關閉：手機改為輸入名字加入"
+  },
   "toast": {
     "joined": "{name} 加入了！", "joinedLate": "{name} 加入了，下一回合上場", "left": "{name} 離開了遊戲", "kicked": "{name} 被踢出遊戲",
     "returned": "{name} 回來了！", "timeUp": "時間到！", "restored": "已讀取遊戲", "networkError": "網路問題：{error}",
@@ -210,7 +215,7 @@
       "minigames": "小遊戲", "rounds": "回合數", "timeLimitMinutes": "時間限制", "timeLimitMode": "時間到的處理", "whiteElephant": "交換禮物",
       "rallyLaps": "飆車圈數", "rallySplitScreen": "飆車分割畫面", "rallyTimeOfDay": "飆車時段", "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "labelStyle": "頭上標籤", "musicOn": "音樂",
       "musicVolume": "音樂音量", "sfxOn": "音效", "sfxVolume": "音效音量", "commentaryOn": "現場轉播", "commentaryVolume": "現場轉播音量", "crowdVolume": "觀眾聲音量", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼",
-      "roomCode": "房間代碼", "uplink": "網路來源", "display": "畫面"
+      "roomCode": "房間代碼", "uplink": "網路來源", "display": "畫面", "requireTmcAuth": "TMC 登入", "tmcAuthSeeded": "TMC 登入", "onlineServiceUrl": "線上服務"
     }
   },
   "connecting": { "starting": "正在啟動遊戲伺服器", "connecting": "連線中", "title": "馬上就好" },

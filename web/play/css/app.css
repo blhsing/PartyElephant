@@ -218,6 +218,20 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .field-msg.ok { color: var(--pine-d); opacity: 1; }
 .field-msg.ok .ic { background: var(--pine); border-radius: 50%; padding: 3px; }
 .field-msg.tooLong { color: var(--berry); opacity: 1; }
+/* TMC sign-in (tmcsignin.js, docs/TMC_LAPTOP_MODE.md) */
+.tmc-card { text-align: left; }
+.tmc-text { font-size: 15.5px; font-weight: 600; line-height: 1.35; margin: 2px 0 10px; }
+.tmc-form { display: flex; flex-direction: column; gap: 6px; }
+.tmc-label { font-weight: 700; font-size: 15px; margin-top: 4px; }
+.tmc-form .name-input { height: 52px; font-size: 19px; font-family: inherit; }
+.tmc-form .btn { margin-top: 4px; }
+.tmc-msg.service { align-items: flex-start; }
+.tmc-fine { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+.tmc-fine .ic { width: 16px; height: 16px; flex: none; }
+.tmc-name { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 0 6px; }
+.tmc-name .ic { width: 24px; height: 24px; opacity: .7; flex: none; }
+.tmc-name .name { font: 600 24px var(--font-name); }
+.tmc-name-note { margin-left: auto; font-size: 13.5px; opacity: .7; font-weight: 600; }
 /* name length: remaining room (display-width budget, PLAN §3) */
 .room-meter { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 13px; font-weight: 600; color: var(--ink); opacity: .7; }
 .room-meter[hidden] { display: none; }

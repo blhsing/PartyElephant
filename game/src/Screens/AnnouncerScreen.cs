@@ -46,6 +46,9 @@ public partial class AnnouncerScreen : PeScreen
     }
 
     private readonly HashSet<string> _photoProblems = new();
+    /// <summary>TMC sign-in problem kind → when the host last answered the "turn it off?" question (asked again after 10 minutes).</summary>
+    private readonly Dictionary<string, double> _tmcAsked = new();
+    private Modal? _tmcModal;
 
     // the "copied" toast comes from Screenshot once the picture is on the clipboard (one toast, after the capture)
 
@@ -72,6 +75,24 @@ public partial class AnnouncerScreen : PeScreen
                 // auto-crop could not run (no model / failed): photos stay uncropped; say it once per problem
                 string pk = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("problem", out var pv) && pv.ValueKind == JsonValueKind.String ? pv.GetString() ?? "" : "";
                 if (pk.Length > 0 && _photoProblems.Add(pk)) Show(I18n.Has(pk) ? T(pk) : T("photo.crop.failed"), NotifyKind.Warning);
+                break;
+            }
+            case "tmcProblem":
+            {
+                // TMC mode: phones cannot sign in (service down, host key refused or missing). Say so, and offer the host the switch back to
+                // typed names right here (the same setting as Settings, Display & sound).
+                string kind = data.ValueKind == JsonValueKind.Object && data.TryGetProperty("kind", out var kv) && kv.ValueKind == JsonValueKind.String ? kv.GetString() ?? "" : "";
+                string key = "tmc." + (kind is "hostKey" or "notConfigured" ? kind : "unreachable");
+                Show(T(key), NotifyKind.Error);
+                double now = Time.GetTicksMsec() / 1000.0;
+                if (!s.Settings.RequireTmcAuth || (_tmcModal is not null && IsInstanceValid(_tmcModal))) break;
+                if (_tmcAsked.TryGetValue(kind, out var at) && now - at < 600) break;
+                _tmcAsked[kind] = now;
+                _tmcModal = Modal.Confirm(this, T("tmc.problemTitle"), T(key) + "\n\n" + T("tmc.offHint"), T("tmc.turnOff"), async () =>
+                {
+                    var r = await GameClient.Instance.ChangeSettings(x => x with { RequireTmcAuth = false });
+                    Show(r.Ok ? T("tmc.turnedOff") : T("common.failed"), r.Ok ? NotifyKind.Success : NotifyKind.Error);
+                }, Candy.Danger, T("tmc.keepOn"), "lock");
                 break;
             }
             case "networkError":

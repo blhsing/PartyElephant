@@ -3,6 +3,7 @@ import { h, t, env, prefs, savePrefs, nameKey, cleanName, getLang, PUBLIC_URL, n
 import { btn, icon, avatarTile, avatars, avatarName, sheet, toast, toyTitle, garland, pao, tag, slotMarker } from './widgets.js';
 import { S, send, changed, players, slotOf, avatarTaken } from './store.js';
 import { play } from './fx.js';
+import { tmcSigninForm } from './tmcsignin.js';
 
 /** The game's name in the phone's language only (never both side by side). */
 const heroTitle = () => h('div.hero-title', toyTitle(t('app.title'), getLang() === 'zh-TW' ? '' : 'latin'));
@@ -82,7 +83,9 @@ function claimSheet(p, hinted) {
 // ---------------------------------------------------------------- join / edit
 export function joinScreen() {
   const editing = S.registered;
-  let name = editing ? S.you.name : (S.you && S.you.name) || prefs.name || '';
+  // TMC mode: the name is the player's AD name, set by the laptop (no name box, no "That's me")
+  const tmc = !!S.tmc;
+  let name = editing || tmc ? (S.you && S.you.name) || '' : (S.you && S.you.name) || prefs.name || '';
   let avatarId = editing ? S.you.avatarId : (S.you && S.you.avatarId) || prefs.avatarId || null;
   let sex = 'all', style = 'all', sentName = null, joining = false, hintShown = false, lastSig = '';
 
@@ -150,12 +153,14 @@ export function joinScreen() {
       !editing && h('div.hero', garland(), pao('bob'), heroTitle()),
       editing && h('h2.title', t('join.editTitle')),
       claimBox,
-      h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), meter, nameMsg),
+      tmc ? h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.tmc-name', icon('lock'), h('b.name', name), h('span.tmc-name-note', t('tmc.realName'))))
+        : h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), meter, nameMsg),
       h('section.giftbox.card.avcard', h('div.tab.green', t('join.avatar')), chips, grid),
       h('div.bar-space')),
     h('div.bottombar', preview, go));
 
   function nameState() {
+    if (tmc) return S.you && S.you.name ? 'ok' : 'idle';
     const c = cleanName(name);
     if (!c) return 'idle';
     if (S.nameError === 'taken' && nameKey(sentName) === nameKey(c)) return 'taken';
@@ -208,6 +213,7 @@ export function joinScreen() {
   function refreshBar() {
     const ok = nameState() === 'ok' && !!avatarId && !avatarTaken(avatarId) || (editing && nameState() === 'ok' && !!avatarId);
     go.setDisabled(!ok || joining);
+    if (tmc) name = (S.you && S.you.name) || name;
     preview.replaceChildren(avatarTile(avatarId, 52), h('div.bar-name', h('b.name', cleanName(name) || t('join.namePh')), h('span', avatarId ? avatarName(avatarId) : t('join.pickAvatar'))));
   }
   function commitName() {
@@ -217,18 +223,18 @@ export function joinScreen() {
     send({ t: 'setName', name: c });
   }
   function submit() {
-    if (editing) { commitName(); S.editing = false; changed(); return; }
-    const c = cleanName(name);
+    if (editing) { if (!tmc) commitName(); S.editing = false; changed(); return; }
+    const c = tmc ? (S.you && S.you.name) || '' : cleanName(name);
     if (!c || !avatarId) return;
     joining = true; sentName = c; S.nameError = null; S.avatarError = false;
     savePrefs({ name: c, avatarId });
-    if (!S.you || S.you.name !== c) send({ t: 'setName', name: c });
+    if (!tmc && (!S.you || S.you.name !== c)) send({ t: 'setName', name: c });
     send({ t: 'setAvatar', avatarId });
     refreshBar();
     setTimeout(() => { if (joining) { joining = false; refreshBar(); } }, 2500);
   }
   function refreshClaim() {
-    if (editing) { claimBox.replaceChildren(); return; }
+    if (editing || tmc) { claimBox.replaceChildren(); return; }
     const cands = claimCandidates();
     const sig = cands.map((p) => p.id + p.name + p.avatarId).join(',') + getLang();
     if (claimBox.dataset.sig !== sig) {
@@ -292,6 +298,33 @@ export function connectScreen() {
   };
   return scr;
 }
+/** TMC mode (docs/TMC_LAPTOP_MODE.md): this party's laptop wants a TMC sign-in before joining. The laptop checks the account through the
+ *  online service and answers with its own token, which every later hello carries (prefs.tmcAuth). */
+export function tmcScreen() {
+  const form = tmcSigninForm({ h, t, btn, icon }, {
+    error: S.tmcExpired ? 'expired' : null,
+    submit: (account, password) => new Promise((resolve) => {
+      if (S.tmcPending) S.tmcPending({ ok: false, error: 'busy' });
+      S.tmcPending = resolve;
+      if (!send({ t: 'tmcSignin', account, password })) { S.tmcPending = null; resolve({ ok: false, error: 'unreachable' }); }
+    }),
+    onSignedIn: (r) => {
+      savePrefs({ tmcAuth: r.token });
+      S.tmcExpired = false;
+      play('ready');
+      toast(t('tmc.signedIn', { name: r.name || '' }), 'good');
+      send(helloAgainMessage());
+    },
+  });
+  const scr = statusScreen('tmc', [pao('bob'), heroTitle(),
+    h('section.giftbox.card.tmc-card', h('div.tab.gold', t('tmc.title')), h('p.tmc-text', t('tmc.text')), form.el),
+    S.room && h('p.status-sub', t('common.room') + ' ' + S.room)]);
+  return scr;
+}
+/** The hello the page sends (app.js builds it; set at boot) — resent once the laptop's token is saved. */
+let helloBuilder = null;
+export function setHelloBuilder(fn) { helloBuilder = fn; }
+function helloAgainMessage() { return helloBuilder ? helloBuilder() : { t: 'hello', playerKey: prefs.playerKey, auth: prefs.tmcAuth }; }
 export function handoffScreen() {
   return statusScreen('handoff', [pao('bob'), h('h2.title', t('portal.handoffTitle')), h('p.status-msg', t('portal.handoffText')),
     h('div.ticket.url', h('b.sel', browserUrl(false).replace(/^https?:\/\//, ''))),
