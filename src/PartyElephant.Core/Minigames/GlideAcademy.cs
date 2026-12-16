@@ -42,7 +42,7 @@ public readonly record struct GlideMove(string P, float Ph, float W, float A, fl
 /// server's unchanged-view skip sends it only that often. Integers: centimetres (positions, radii, speed in cm/s), hundredths
 /// (angles in centiradians, ages in centiseconds).
 /// </summary>
-/// <param name="T">Sim tick of this sample (the message's own <c>k</c> is the tick it was sent at).</param>
+/// <param name="Tk">Sim tick of this sample (the message's own <c>k</c> is the tick it was sent at; not <c>t</c>, the message type).</param>
 /// <param name="Me">This phone's player id, or -1 for a spectator view.</param>
 /// <param name="R">Tunnel radius (cm).</param>
 /// <param name="V">Forward speed (cm/s).</param>
@@ -56,7 +56,7 @@ public readonly record struct GlideMove(string P, float Ph, float W, float A, fl
 /// <param name="Ev">Recent events of the whole flock (each stays 20 ticks, as in the TV frame), null when none.</param>
 /// <param name="Ro">Roster (full views only): the participants in the order of <paramref name="G"/>.</param>
 /// <param name="R0">Starting tunnel radius (cm), full views only.</param>
-public sealed record GlidePhoneView(int T, int Me, int R, int V, int Dz, int[] G, GlideViewSwarm[] Sw, int[] Cam, int Al,
+public sealed record GlidePhoneView(int Tk, int Me, int R, int V, int Dz, int[] G, GlideViewSwarm[] Sw, int[] Cam, int Al,
     FrameEvent[]? Ev, GlideViewPlayer[]? Ro = null, int? R0 = null);
 
 /// <summary>A swarm in the phone view: as <see cref="GlideSwarm"/> with integers (cm, centiseconds). <paramref name="G"/> /

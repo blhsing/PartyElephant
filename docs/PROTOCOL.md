@@ -421,7 +421,7 @@ Glide Academy `view` (a `GlidePhoneView`; **online mode only**: `GlideAcademy.Ph
 laptop sends none): the whole TV scene for the phone's landscape 3D view (`web/play/js/glide3d.js`), and with `me` = -1 the
 spectator view for the browser TV view (`PhoneView(-1, full)` or any id not in the round). Integers: **centimetres** for
 positions, radii and speed (cm/s), centiradians for angles, centiseconds for swarm ages. Refreshed every 5 ticks (~12/s): in
-between the body is identical, so the unchanged-view skip sends it at that rate. Fields: `t` (the sim tick of this sample; use it,
+between the body is identical, so the unchanged-view skip sends it at that rate. Fields: `tk` (the sim tick of this sample, not `t`: that is the message type; use it,
 not `k`, for playback), `me`, `r`, `v`, `dz` (cm flown), `g` (8 ints per glider: id, x, y, z, roll, pitch, lives, state as in
 `GlideBird`), `sw` (`[{id, k, z, ag, ta, g, b, m?, g0?, b0?}]` as the TV frame's swarms; `m` and the unmoved `g0` (walls) or `b0`
 (balls) only on moving swarms), `cam` ([cx, cy, spread]: the flying flock's centre and spread as the TV frames it), `al` (gliders

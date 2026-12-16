@@ -62,7 +62,7 @@ public class GlidePhoneViewTests
             r.Step(GlideAcademy.ViewEveryTicks * 7 + 3);
             var v = r.View(2);                       // computed now: the sample tick is this tick
             var f = (GlideFrame)r.G.Snapshot();
-            Assert.Equal(f.T, v.T);
+            Assert.Equal(f.T, v.Tk);
             Assert.Equal(r.Id(2), v.Me);
             Assert.Equal(8 * 8, v.G.Length);
             Assert.InRange(v.R - f.R * 100, -1.01, 1.01);
@@ -127,7 +127,7 @@ public class GlidePhoneViewTests
             var v = r.View(0);
             string body = Json(v);
             if (body != last) { bodies++; last = body; }
-            ts.Add(v.T);
+            ts.Add(v.Tk);
         }
         // 2 s of ticks: one new sample every ViewEveryTicks (24), never going back
         Assert.Equal(ts.OrderBy(x => x).ToList(), ts);
@@ -157,6 +157,11 @@ public class GlidePhoneViewTests
         Assert.DoesNotContain("\"r0\"", lean);
         Assert.Contains("\"ro\"", Json(r.View(1, full: true)));
         Assert.Contains($"\"me\":{r.Id(1)}", lean);
+        // the server merges the body into {"t":"view","k":tick,...}: the body must not carry its own t or k
+        var root = JsonDocument.Parse(lean).RootElement;
+        Assert.False(root.TryGetProperty("t", out _));
+        Assert.False(root.TryGetProperty("k", out _));
+        Assert.True(root.TryGetProperty("tk", out _));
     }
 
     [Fact]
@@ -174,6 +179,25 @@ public class GlidePhoneViewTests
         }
         Assert.True(swarm, "no swarm event seen");
         Assert.True(hit, "no hit / out event seen");
+    }
+
+    /// <summary>
+    /// Real views for the phone's node test (web/test/glide-vectors.json): 12 invincible gliders for 100 s, one view every
+    /// second from 60 s on (moving swarms of every stage up to 80 s), printed between markers; copy them out of the test log
+    /// (web/test/glide-view-test.mjs checks its motion formulas against the server's own element positions).
+    /// </summary>
+    [Fact]
+    public void Prints_vectors_for_the_phone_test()
+    {
+        var r = new Run(12, seed: 17, invincible: true);
+        var list = new List<string>();
+        for (int s = 1; s <= 100; s++)
+        {
+            r.Step(60);
+            if (s >= 60 && (s % 2 == 0 || s >= 85)) list.Add(Json(r.View(3, full: list.Count == 0)));
+        }
+        Assert.Contains(list, j => j.Contains("\"m\":["));
+        _out.WriteLine("GLIDE-VECTORS-BEGIN[" + string.Join(",", list) + "]GLIDE-VECTORS-END");
     }
 
     [Fact]
