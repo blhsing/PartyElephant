@@ -1,0 +1,1113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#2E2656">
+  <meta name="color-scheme" content="light">
+  <title data-i18n="app.title">Party Elephant Online - Admin</title>
+  <link rel="stylesheet" href="./admin.css">
+  <script type="module" src="./js/admin.js"></script>
+</head>
+<body>
+
+  <!-- Shared SVG sprite -->
+  <svg class="svg-sprite" xmlns="http://www.w3.org/2000/svg"
+       aria-hidden="true" focusable="false">
+    <symbol id="i-elephant" viewBox="0 0 48 48">
+      <g stroke="#3A2348" stroke-width="2.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path fill="#A99AFB"
+              d="M15 17C4 10 1 21 5 31c2 5 7 6 12 2m16-16c11-7 14 4 10 14-2 5-7 6-12 2"/>
+        <path fill="#D8D1FF"
+              d="M24 10c-9 0-14 6-14 14 0 7 4 11 10 12v3c0 8 15 8 15-1v-3h-6v3c0 2-3 2-3 0v-2c8-1 12-5 12-12 0-8-5-14-14-14Z"/>
+        <path fill="#F2364B" d="M11 16Q14 1 28 5l10 5-5 6Z"/>
+        <path fill="#FFF6E5"
+              d="M10 14q14-4 26 0v5q-12-3-26 0Z"/>
+        <circle cx="38" cy="10" r="4" fill="#FFF6E5"/>
+        <path d="M18 24v2m12-2v2" stroke-width="3.4"/>
+        <path d="M14 30h3m14 0h3" stroke="#F2778D"/>
+      </g>
+    </symbol>
+
+    <symbol id="i-live" viewBox="0 0 24 24">
+      <path d="M3 12h4l3-8 4 16 3-8h4"/>
+    </symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24">
+      <path d="M4 7h5m4 0h7M4 17h9m4 0h3"/>
+      <circle cx="11" cy="7" r="2.5"/>
+      <circle cx="15" cy="17" r="2.5"/>
+    </symbol>
+    <symbol id="i-players" viewBox="0 0 24 24">
+      <circle cx="9" cy="8" r="3.5"/>
+      <path d="M2.5 20v-2a6.5 6.5 0 0 1 13 0v2M16 5a3.5 3.5 0 0 1 0 7m2 2a5 5 0 0 1 3.5 5"/>
+    </symbol>
+    <symbol id="i-health" viewBox="0 0 24 24">
+      <path d="M12 21 3.8 13A5.6 5.6 0 0 1 12 5.4 5.6 5.6 0 0 1 20.2 13Z"/>
+      <path d="M6 12h3l2-4 2 8 2-4h3"/>
+    </symbol>
+    <symbol id="i-download" viewBox="0 0 24 24">
+      <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+    </symbol>
+    <symbol id="i-signout" viewBox="0 0 24 24">
+      <path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/>
+    </symbol>
+    <symbol id="i-skip" viewBox="0 0 24 24">
+      <path d="m5 5 11 7-11 7Zm14 0v14"/>
+    </symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24">
+      <path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="m5 12 4 4L19 6"/>
+    </symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 7v5l3 2"/>
+    </symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24">
+      <path d="M20.5 14.5A9 9 0 0 1 9.5 3.5a9 9 0 1 0 11 11Z"/>
+      <path d="M17 3v6m-3-3h6m0 4v2m-1-1h2"/>
+    </symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24">
+      <path d="M7 3h10v7a5 5 0 0 1-10 0Zm0 2H3v2a5 5 0 0 0 5 5m9-7h4v2a5 5 0 0 1-5 5m-4 3v5m-5 1h10"/>
+    </symbol>
+    <symbol id="i-bot" viewBox="0 0 24 24">
+      <rect x="4" y="7" width="16" height="13" rx="4"/>
+      <path d="M12 3v4M9 12v2m6-2v2M2 12v3m20-3v3M10 17h4"/>
+    </symbol>
+    <symbol id="i-search" viewBox="0 0 24 24">
+      <circle cx="10" cy="10" r="6.5"/>
+      <path d="m15 15 6 6"/>
+    </symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24">
+      <path d="M12 3 2 21h20ZM12 9v5m0 3v.2"/>
+    </symbol>
+    <symbol id="i-close" viewBox="0 0 24 24">
+      <path d="m6 6 12 12M18 6 6 18"/>
+    </symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24">
+      <rect x="5" y="10" width="14" height="11" rx="3"/>
+      <path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/>
+    </symbol>
+    <symbol id="i-save" viewBox="0 0 24 24">
+      <path d="M4 3h13l4 4v14H4ZM8 3v7h8V3M8 21v-7h9v7"/>
+    </symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <ellipse cx="12" cy="12" rx="4" ry="9"/>
+      <path d="M3 12h18"/>
+    </symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24">
+      <path d="m6 9 6 6 6-6"/>
+    </symbol>
+    <symbol id="i-info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 11v6m0-10v.2"/>
+    </symbol>
+  </svg>
+
+  <!-- SIGN-IN -->
+  <main id="screen-signin" class="auth-screen">
+    <div class="auth-tools">
+      <button id="signin-lang" class="lang-toggle" type="button"
+              data-lang-toggle data-i18n-aria="lang.switch"
+              aria-label="Switch language">
+        <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
+        <span lang="zh-TW">中文</span>
+        <span class="lang-divider" aria-hidden="true">/</span>
+        <span lang="en">EN</span>
+      </button>
+    </div>
+
+    <div class="auth-wrap">
+      <div class="auth-brand">
+        <svg class="auth-logo" aria-hidden="true"><use href="#i-elephant"/></svg>
+        <h1 data-i18n="app.title">Party Elephant Online - Admin</h1>
+      </div>
+
+      <section class="auth-card card" aria-labelledby="signin-title">
+        <h2 id="signin-title" data-i18n="signin.title">TMC company sign-in</h2>
+        <p class="muted" data-i18n="signin.intro">
+          Use your company account to continue.
+        </p>
+
+        <form id="signin-form" class="auth-form" method="post">
+          <div class="field">
+            <label for="signin-account" data-i18n="signin.account">
+              Employee ID or e-mail
+            </label>
+            <input id="signin-account" name="account" type="text"
+                   autocomplete="username" autocapitalize="none"
+                   spellcheck="false" required>
+          </div>
+
+          <div class="field">
+            <label for="signin-password" data-i18n="signin.password">
+              Password
+            </label>
+            <input id="signin-password" name="password" type="password"
+                   autocomplete="current-password" required>
+          </div>
+
+          <p id="signin-error" class="form-error" role="alert" hidden></p>
+
+          <button id="signin-submit" class="btn btn-primary btn-wide"
+                  type="submit">
+            <span data-i18n="signin.submit">Sign in</span>
+          </button>
+        </form>
+      </section>
+
+      <p class="auth-foot" data-i18n="auth.restricted">
+        Restricted to authorised administrators.
+      </p>
+    </div>
+  </main>
+
+  <!-- NOT AUTHORISED -->
+  <main id="screen-denied" class="auth-screen" hidden>
+    <div class="auth-tools">
+      <button id="denied-lang" class="lang-toggle" type="button"
+              data-lang-toggle data-i18n-aria="lang.switch"
+              aria-label="Switch language">
+        <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
+        <span lang="zh-TW">中文</span>
+        <span class="lang-divider" aria-hidden="true">/</span>
+        <span lang="en">EN</span>
+      </button>
+    </div>
+
+    <div class="auth-wrap">
+      <div class="auth-brand">
+        <svg class="auth-logo" aria-hidden="true"><use href="#i-elephant"/></svg>
+        <h1 data-i18n="app.title">Party Elephant Online - Admin</h1>
+      </div>
+
+      <section class="auth-card denied-card card" aria-labelledby="denied-title">
+        <div class="auth-symbol">
+          <svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg>
+        </div>
+        <h2 id="denied-title" data-i18n="denied.title">Admin access required</h2>
+
+        <div class="denied-identity">
+          <strong id="denied-name" dir="auto"></strong>
+          <span id="denied-id" class="employee-id" dir="ltr"></span>
+        </div>
+
+        <p class="muted" data-i18n="denied.message">
+          Your account is signed in but does not have administrator access.
+          Contact IT if you need access.
+        </p>
+
+        <button id="denied-signout" class="btn btn-primary btn-wide"
+                type="button">
+          <svg class="icon" aria-hidden="true"><use href="#i-signout"/></svg>
+          <span data-i18n="auth.signout">Sign out</span>
+        </button>
+      </section>
+    </div>
+  </main>
+
+  <!-- CONSOLE -->
+  <div id="screen-console" class="console" hidden>
+    <a class="skip-link" href="#main-content" data-i18n="nav.skip">
+      Skip to content
+    </a>
+
+    <header class="topbar">
+      <div class="shell topbar-inner">
+        <div class="brand">
+          <svg class="brand-logo" aria-hidden="true"><use href="#i-elephant"/></svg>
+          <h1 class="brand-title">
+            <span data-i18n="app.brand">Party Elephant Online</span>
+            <span class="brand-tag" data-i18n="app.admin">Admin</span>
+          </h1>
+        </div>
+
+        <div id="conn" class="connection" data-state="connecting">
+          <span class="status-dot" aria-hidden="true"></span>
+          <div class="connection-copy">
+            <strong id="conn-label" role="status"
+                    data-i18n="conn.connecting">Connecting</strong>
+            <span id="conn-age" class="connection-age">—</span>
+          </div>
+        </div>
+
+        <div class="account-tools">
+          <span id="me-name" class="account-name" dir="auto"></span>
+
+          <button id="lang-toggle" class="lang-toggle" type="button"
+                  data-lang-toggle data-i18n-aria="lang.switch"
+                  aria-label="Switch language">
+            <svg class="icon" aria-hidden="true"><use href="#i-globe"/></svg>
+            <span lang="zh-TW">中文</span>
+            <span class="lang-divider" aria-hidden="true">/</span>
+            <span lang="en">EN</span>
+          </button>
+
+          <button id="signout" class="btn btn-header" type="button"
+                  data-i18n-aria="auth.signout" aria-label="Sign out">
+            <svg class="icon" aria-hidden="true"><use href="#i-signout"/></svg>
+            <span class="signout-label" data-i18n="auth.signout">Sign out</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <nav class="nav-bar" data-i18n-aria="nav.label"
+         aria-label="Admin navigation">
+      <div class="shell nav-inner">
+        <button id="nav-live" class="nav-btn" type="button"
+                data-tab="live" aria-controls="live" aria-current="page">
+          <svg class="icon" aria-hidden="true"><use href="#i-live"/></svg>
+          <span data-i18n="nav.live">Live</span>
+        </button>
+        <button id="nav-settings" class="nav-btn" type="button"
+                data-tab="settings" aria-controls="settings">
+          <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+          <span data-i18n="nav.settings">Settings</span>
+          <span id="settings-nav-dirty" class="dirty-dot" hidden
+                data-i18n-title="settings.unsaved" title="Unsaved changes"></span>
+        </button>
+        <button id="nav-players" class="nav-btn" type="button"
+                data-tab="players" aria-controls="players">
+          <svg class="icon" aria-hidden="true"><use href="#i-players"/></svg>
+          <span data-i18n="nav.players">Players</span>
+        </button>
+        <button id="nav-health" class="nav-btn" type="button"
+                data-tab="health" aria-controls="health">
+          <svg class="icon" aria-hidden="true"><use href="#i-health"/></svg>
+          <span data-i18n="nav.health">Health</span>
+        </button>
+        <button id="nav-export" class="nav-btn" type="button"
+                data-tab="export" aria-controls="export">
+          <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+          <span data-i18n="nav.export">Export</span>
+        </button>
+      </div>
+    </nav>
+
+    <main id="main-content" class="shell main-content" tabindex="-1">
+
+      <!-- LIVE -->
+      <section id="live" class="page live-page" aria-labelledby="live-title">
+        <div class="page-head">
+          <div>
+            <h2 id="live-title" data-i18n="live.title">Live overview</h2>
+            <p class="page-subtitle" data-i18n="live.refresh">
+              Automatically refreshes every 2 seconds.
+            </p>
+          </div>
+          <div class="page-actions">
+            <button id="btn-skip" class="btn btn-secondary" type="button" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-skip"/></svg>
+              <span data-i18n="live.skip">Skip to next minigame</span>
+            </button>
+            <button id="btn-reset" class="btn btn-danger-outline" type="button" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-reset"/></svg>
+              <span data-i18n="live.reset">Reset rotation</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="live-error" class="notice notice-error" role="alert" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg>
+          <span data-bind="message"></span>
+          <button class="btn btn-small" type="button"
+                  data-retry="live" data-i18n="common.retry">Retry</button>
+        </div>
+
+        <section id="live-stage" class="stage" aria-labelledby="rotation-heading">
+          <div class="stage-decoration" aria-hidden="true"></div>
+
+          <div class="stage-top">
+            <h3 id="rotation-heading" class="rotation-label">
+              <span data-i18n="live.rotation">Rotation</span>
+              <span class="rotation-number">#<span id="live-rotation">—</span></span>
+            </h3>
+            <span class="stage-onair stage-active">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span data-i18n="live.onair">On air</span>
+            </span>
+            <span class="stage-rest stage-idle" data-i18n="live.idle">Idle</span>
+          </div>
+
+          <div class="stage-main stage-active">
+            <div class="stage-game">
+              <div id="live-minigame" class="game-title">—</div>
+              <span id="live-phase" class="phase-chip" data-phase="lobby"
+                    data-i18n="phase.lobby">Lobby</span>
+            </div>
+
+            <div id="live-timer" class="stage-timer">
+              <div class="timer-value">
+                <span id="live-left">—</span>
+                <span class="timer-unit" data-i18n="unit.secondsShort">s</span>
+              </div>
+              <span class="timer-label" data-i18n="live.remaining">
+                Time remaining
+              </span>
+            </div>
+          </div>
+
+          <div class="stage-main stage-idle">
+            <div class="stage-game">
+              <div class="game-title" data-i18n="live.idleTitle">
+                Waiting in the lobby
+              </div>
+              <p class="idle-description" data-i18n="live.idleDescription">
+                No human players are online. Play resumes when someone joins.
+              </p>
+            </div>
+            <svg class="icon idle-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+          </div>
+
+          <div class="sequence-block">
+            <h4 class="stage-caption" data-i18n="live.sequence">Minigame order</h4>
+            <ol id="live-sequence" class="sequence"></ol>
+            <div id="live-sequence-state" class="state-slot" hidden></div>
+          </div>
+        </section>
+
+        <div class="live-grid">
+          <section class="card live-player-card" aria-labelledby="live-players-title">
+            <div class="card-head">
+              <h3 id="live-players-title">
+                <svg class="icon" aria-hidden="true"><use href="#i-players"/></svg>
+                <span data-i18n="live.players">Players</span>
+                <span id="live-player-count" class="count">0</span>
+              </h3>
+              <span class="card-meta" data-i18n="live.humans">Humans only</span>
+            </div>
+
+            <div class="table-wrap live-table-wrap" tabindex="0" role="region"
+                 aria-labelledby="live-players-title">
+              <table id="live-players" class="data-table player-table">
+                <thead>
+                  <tr>
+                    <th scope="col" data-i18n="col.player">Player</th>
+                    <th scope="col" class="num" data-i18n="col.ping">Ping</th>
+                    <th scope="col" data-i18n="col.status">Status</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div id="live-players-state" class="state-slot" hidden></div>
+
+            <p class="table-note" data-i18n="live.lateHint">
+              Late arrivals play from the next minigame.
+            </p>
+
+            <details class="bots-block" open>
+              <summary>
+                <svg class="icon" aria-hidden="true"><use href="#i-bot"/></svg>
+                <span data-i18n="live.bots">Bots</span>
+                <span id="live-bot-count" class="count count-muted">0</span>
+                <span class="chip" data-status="bot" data-i18n="bot.easy">Easy</span>
+                <svg class="icon details-chevron" aria-hidden="true">
+                  <use href="#i-chevron"/>
+                </svg>
+              </summary>
+              <ul id="live-bots" class="bot-list"></ul>
+              <div id="live-bots-state" class="state-slot" hidden></div>
+            </details>
+          </section>
+
+          <section class="card standings-card" aria-labelledby="standings-title">
+            <div class="card-head">
+              <h3 id="standings-title">
+                <svg class="icon trophy-icon" aria-hidden="true">
+                  <use href="#i-trophy"/>
+                </svg>
+                <span data-i18n="live.standings">Rotation standings</span>
+              </h3>
+            </div>
+
+            <div class="table-wrap live-table-wrap" tabindex="0" role="region"
+                 aria-labelledby="standings-title">
+              <table id="live-standings" class="data-table standings-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="rank-col" data-i18n="col.place">Place</th>
+                    <th scope="col" data-i18n="col.name">Name</th>
+                    <th scope="col" class="num" data-i18n="col.points">Points</th>
+                    <th scope="col" class="num" data-i18n="col.rounds">Rounds</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <div id="live-standings-state" class="state-slot" hidden></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- SETTINGS -->
+      <section id="settings" class="page" aria-labelledby="settings-title" hidden>
+        <div class="page-head">
+          <div>
+            <h2 id="settings-title" data-i18n="settings.title">Settings</h2>
+            <p class="page-subtitle" data-i18n="settings.intro">
+              Configure the perpetual game, minigame rotation and host.
+            </p>
+          </div>
+        </div>
+
+        <div id="settings-state" class="state-slot" hidden></div>
+
+        <form id="settings-form" class="settings-form" novalidate>
+          <div class="settings-grid">
+            <section class="card settings-card" aria-labelledby="timing-title">
+              <div class="card-head">
+                <h3 id="timing-title">
+                  <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
+                  <span data-i18n="settings.timing">Players &amp; timing</span>
+                </h3>
+              </div>
+
+              <div class="field-list">
+                <div class="field number-field">
+                  <div class="field-copy">
+                    <label for="set-min-players" data-i18n="settings.minPlayers">
+                      Minimum players
+                    </label>
+                    <p id="hint-min-players" class="field-hint"
+                       data-i18n="settings.minPlayersHint">
+                      Easy bots fill empty seats. Set to 0 to disable filling.
+                    </p>
+                  </div>
+                  <div class="number-control">
+                    <input id="set-min-players" name="minPlayers" type="number"
+                           inputmode="numeric" min="0" max="16" step="1" required
+                           aria-describedby="hint-min-players err-min-players">
+                    <span class="input-unit" data-i18n="unit.players">players</span>
+                  </div>
+                  <p id="err-min-players" class="field-error"></p>
+                </div>
+
+                <div class="field number-field">
+                  <div class="field-copy">
+                    <label for="set-practice" data-i18n="settings.practiceCap">
+                      Practice time cap
+                    </label>
+                    <p id="hint-practice" class="field-hint"
+                       data-i18n="settings.practiceHint">
+                      0–600 seconds. Default 60.
+                    </p>
+                  </div>
+                  <div class="number-control">
+                    <input id="set-practice" name="practiceCapSeconds" type="number"
+                           inputmode="numeric" min="0" max="600" step="1" value="60"
+                           required aria-describedby="hint-practice err-practice">
+                    <span class="input-unit" data-i18n="unit.secondsShort">s</span>
+                  </div>
+                  <p id="err-practice" class="field-error"></p>
+                </div>
+
+                <div class="field number-field">
+                  <div class="field-copy">
+                    <label for="set-podium" data-i18n="settings.podium">
+                      Podium duration
+                    </label>
+                    <p id="hint-podium" class="field-hint"
+                       data-i18n="settings.podiumHint">
+                      1–600 seconds. Default 20.
+                    </p>
+                  </div>
+                  <div class="number-control">
+                    <input id="set-podium" name="podiumSeconds" type="number"
+                           inputmode="numeric" min="1" max="600" step="1" value="20"
+                           required aria-describedby="hint-podium err-podium">
+                    <span class="input-unit" data-i18n="unit.secondsShort">s</span>
+                  </div>
+                  <p id="err-podium" class="field-error"></p>
+                </div>
+
+                <div class="field number-field">
+                  <div class="field-copy">
+                    <label for="set-idle" data-i18n="settings.idleGrace">
+                      Idle grace period
+                    </label>
+                    <p id="hint-idle" class="field-hint"
+                       data-i18n="settings.idleHint">
+                      Time to wait after the last human leaves. Default 15 seconds.
+                    </p>
+                  </div>
+                  <div class="number-control">
+                    <input id="set-idle" name="idleGraceSeconds" type="number"
+                           inputmode="numeric" min="0" max="600" step="1" value="15"
+                           required aria-describedby="hint-idle err-idle">
+                    <span class="input-unit" data-i18n="unit.secondsShort">s</span>
+                  </div>
+                  <p id="err-idle" class="field-error"></p>
+                </div>
+              </div>
+            </section>
+
+            <section class="card settings-card" aria-labelledby="games-title">
+              <div class="card-head">
+                <h3 id="games-title">
+                  <svg class="icon" aria-hidden="true"><use href="#i-live"/></svg>
+                  <span data-i18n="settings.games">Minigames</span>
+                </h3>
+                <span id="enabled-count" class="count">—</span>
+              </div>
+
+              <div class="field-list">
+                <fieldset id="set-minigames" class="field games-field"
+                          aria-describedby="hint-games err-games">
+                  <legend data-i18n="settings.enabledGames">Enabled minigames</legend>
+                  <p id="hint-games" class="field-hint"
+                     data-i18n="settings.gamesHint">
+                    Enable at least one minigame per rotation.
+                  </p>
+                  <div id="minigame-options" class="game-options"></div>
+                  <div id="minigame-options-state" class="state-slot" hidden></div>
+                  <p id="err-games" class="field-error"></p>
+                </fieldset>
+
+                <div class="field number-field">
+                  <div class="field-copy">
+                    <label for="set-laps" data-i18n="settings.rallyLaps">
+                      Jingle Rally laps
+                    </label>
+                    <p id="hint-laps" class="field-hint"
+                       data-i18n="settings.rallyHint">
+                      1–9 laps. Default 3.
+                    </p>
+                  </div>
+                  <div class="number-control">
+                    <input id="set-laps" name="rallyLaps" type="number"
+                           inputmode="numeric" min="1" max="9" step="1" value="3"
+                           required aria-describedby="hint-laps err-laps">
+                    <span class="input-unit" data-i18n="unit.laps">laps</span>
+                  </div>
+                  <p id="err-laps" class="field-error"></p>
+                </div>
+              </div>
+            </section>
+
+            <section class="card settings-card host-card" aria-labelledby="host-title">
+              <div class="card-head">
+                <h3 id="host-title">
+                  <svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>
+                  <span data-i18n="settings.host">Host &amp; commentary</span>
+                </h3>
+              </div>
+
+              <div class="field-list host-fields">
+                <div class="field switch-field">
+                  <div class="field-copy">
+                    <label for="set-voice" data-i18n="settings.voice">Host voice</label>
+                    <p id="hint-voice" class="field-hint"
+                       data-i18n="settings.voiceHint">
+                      Read host lines aloud using text-to-speech.
+                    </p>
+                  </div>
+                  <label class="switch">
+                    <input id="set-voice" name="voiceEnabled" type="checkbox"
+                           aria-describedby="hint-voice err-voice">
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                  <p id="err-voice" class="field-error"></p>
+                </div>
+
+                <div class="field switch-field writer-field">
+                  <div class="field-copy">
+                    <div class="field-title">
+                      <label for="set-writer" data-i18n="settings.writer">
+                        AI host writer
+                      </label>
+                      <span class="chip" data-status="paid"
+                            data-i18n="settings.paid">Paid</span>
+                    </div>
+                    <p id="hint-writer" class="field-hint"
+                       data-i18n="settings.writerHint">
+                      Generate host lines with an LLM. Off by default.
+                    </p>
+                    <p id="writer-cost" class="cost-note">
+                      <svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg>
+                      <span data-i18n="settings.writerCost">
+                        Usage incurs additional charges.
+                      </span>
+                    </p>
+                  </div>
+                  <label class="switch">
+                    <input id="set-writer" name="writerEnabled" type="checkbox"
+                           aria-describedby="hint-writer writer-cost err-writer">
+                    <span class="switch-track" aria-hidden="true"></span>
+                  </label>
+                  <p id="err-writer" class="field-error"></p>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <div id="settings-savebar" class="save-bar" data-dirty="false">
+            <div class="save-copy">
+              <span id="settings-dirty" class="save-status" role="status">
+                <span class="status-dot" aria-hidden="true"></span>
+                <span id="settings-dirty-text" data-i18n="settings.upToDate">
+                  All changes saved
+                </span>
+              </span>
+              <p id="settings-error" class="form-error" role="alert" hidden></p>
+            </div>
+            <button id="settings-save" class="btn btn-primary" type="submit" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#i-save"/></svg>
+              <span data-i18n="settings.save">Save changes</span>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- PLAYERS -->
+      <section id="players" class="page" aria-labelledby="players-title" hidden>
+        <div class="page-head">
+          <div>
+            <h2 id="players-title" data-i18n="players.title">Players</h2>
+            <p class="page-subtitle" data-i18n="players.intro">
+              Find an employee, review their game history and manage access.
+            </p>
+          </div>
+        </div>
+
+        <div class="players-grid">
+          <section class="card directory-card" aria-labelledby="directory-title">
+            <div class="card-head">
+              <h3 id="directory-title" data-i18n="players.directory">
+                Player directory
+              </h3>
+              <span id="players-count" class="count">—</span>
+            </div>
+
+            <form id="players-search" class="search-form" role="search">
+              <label for="players-q" class="sr-only" data-i18n="players.search">
+                Search by name or employee ID
+              </label>
+              <div class="search-input">
+                <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+                <input id="players-q" name="q" type="search"
+                       autocomplete="off" spellcheck="false"
+                       data-i18n-placeholder="players.placeholder"
+                       placeholder="Name or employee ID">
+              </div>
+              <button class="btn btn-secondary btn-small" type="submit"
+                      data-i18n="common.search">Search</button>
+            </form>
+
+            <ul id="players-list" class="directory-list"
+                aria-labelledby="directory-title"></ul>
+            <div id="players-list-state" class="state-slot" hidden></div>
+          </section>
+
+          <section id="profile" class="profile" aria-labelledby="profile-title">
+            <h3 id="profile-title" class="sr-only" data-i18n="profile.title">
+              Player profile
+            </h3>
+
+            <div id="profile-state" class="state-slot card">
+              <div class="list-state" data-kind="empty" role="status">
+                <svg class="icon state-icon" aria-hidden="true">
+                  <use href="#i-players"/>
+                </svg>
+                <p data-i18n="profile.select">
+                  Select a player to view their profile.
+                </p>
+              </div>
+            </div>
+
+            <div id="profile-content" class="profile-content" hidden>
+              <article class="card profile-summary">
+                <div class="profile-head">
+                  <div class="profile-identity">
+                    <div class="profile-name-line">
+                      <h3 id="profile-name" dir="auto"></h3>
+                      <span id="profile-banned" class="chip" data-status="banned"
+                            data-i18n="player.banned" hidden>Banned</span>
+                    </div>
+                    <span id="profile-id" class="employee-id" dir="ltr"></span>
+                    <span id="profile-last-seen" class="muted"></span>
+                  </div>
+                  <button id="profile-ban" class="btn btn-danger-outline"
+                          type="button" data-action="ban">
+                    <span data-i18n="profile.ban">Ban player</span>
+                  </button>
+                </div>
+
+                <h4 class="subheading" data-i18n="profile.preferences">
+                  Preferences
+                </h4>
+                <dl id="profile-prefs" class="prefs-grid">
+                  <div class="pref">
+                    <dt data-i18n="pref.avatar">Avatar</dt>
+                    <dd data-bind="avatar">—</dd>
+                  </div>
+                  <div class="pref">
+                    <dt data-i18n="pref.car">Car</dt>
+                    <dd data-bind="car">—</dd>
+                  </div>
+                  <div class="pref">
+                    <dt data-i18n="pref.paint">Paint</dt>
+                    <dd data-bind="paint">—</dd>
+                  </div>
+                  <div class="pref">
+                    <dt data-i18n="pref.talent">Talent</dt>
+                    <dd data-bind="talent">—</dd>
+                  </div>
+                  <div class="pref">
+                    <dt data-i18n="pref.language">Language</dt>
+                    <dd data-bind="language">—</dd>
+                  </div>
+                  <div class="pref">
+                    <dt data-i18n="pref.graphics">Graphics</dt>
+                    <dd data-bind="graphics">—</dd>
+                  </div>
+                  <div class="pref">
+                    <dt data-i18n="pref.voiceMute">Voice muted</dt>
+                    <dd data-bind="voiceMute">—</dd>
+                  </div>
+                </dl>
+              </article>
+
+              <section class="card" aria-labelledby="profile-games-title">
+                <div class="card-head">
+                  <h3 id="profile-games-title" data-i18n="profile.games">
+                    Minigame history
+                  </h3>
+                </div>
+                <div class="table-wrap" role="region" tabindex="0"
+                     aria-labelledby="profile-games-title">
+                  <table id="profile-games" class="data-table history-table">
+                    <thead>
+                      <tr>
+                        <th scope="col" data-i18n="col.game">Minigame</th>
+                        <th scope="col" class="num" data-i18n="col.rounds">Rounds</th>
+                        <th scope="col" class="num" data-i18n="col.wins">Wins</th>
+                        <th scope="col" class="num" data-i18n="col.avgPlace">Avg. place</th>
+                        <th scope="col" class="num" data-i18n="col.points">Points</th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div id="profile-games-state" class="state-slot" hidden></div>
+              </section>
+
+              <section class="card" aria-labelledby="profile-rounds-title">
+                <div class="card-head">
+                  <h3 id="profile-rounds-title" data-i18n="profile.rounds">
+                    Recent rounds
+                  </h3>
+                </div>
+                <ul id="profile-rounds" class="history-list round-list"></ul>
+                <div id="profile-rounds-state" class="state-slot" hidden></div>
+              </section>
+
+              <section class="card" aria-labelledby="profile-rotations-title">
+                <div class="card-head">
+                  <h3 id="profile-rotations-title" data-i18n="profile.rotations">
+                    Rotations
+                  </h3>
+                </div>
+                <ul id="profile-rotations" class="history-list rotation-list"></ul>
+                <div id="profile-rotations-state" class="state-slot" hidden></div>
+              </section>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- HEALTH -->
+      <section id="health" class="page" aria-labelledby="health-title" hidden>
+        <div class="page-head">
+          <div>
+            <h2 id="health-title" data-i18n="health.title">Service health</h2>
+            <p class="page-subtitle" data-i18n="health.intro">
+              Check sign-in, host services and the internet route.
+            </p>
+          </div>
+        </div>
+
+        <div id="health-cards" class="health-grid"></div>
+        <div id="health-cards-state" class="state-slot" hidden></div>
+      </section>
+
+      <!-- EXPORT -->
+      <section id="export" class="page" aria-labelledby="export-title" hidden>
+        <div class="page-head">
+          <div>
+            <h2 id="export-title" data-i18n="export.title">Export</h2>
+            <p class="page-subtitle" data-i18n="export.intro">
+              Download game records for reporting.
+            </p>
+          </div>
+        </div>
+
+        <article class="card export-card">
+          <div class="export-symbol">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+          </div>
+          <div class="export-copy">
+            <h3 data-i18n="export.rounds">Round history</h3>
+            <p id="export-description" class="muted" data-i18n="export.columns">
+              CSV with round date, player, employee ID, minigame, place, points and source.
+            </p>
+            <p id="export-error" class="form-error" role="alert" hidden></p>
+          </div>
+          <a id="export-link" class="btn btn-primary" download
+             aria-describedby="export-description">
+            <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
+            <span data-i18n="export.download">Download CSV</span>
+          </a>
+        </article>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- SHARED CONFIRMATION -->
+  <dialog id="confirm" class="confirm-dialog"
+          aria-labelledby="confirm-title" aria-describedby="confirm-text">
+    <div class="confirm-body">
+      <div class="confirm-symbol">
+        <svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg>
+      </div>
+      <h2 id="confirm-title" data-i18n="confirm.title">Confirm action</h2>
+      <p id="confirm-text"></p>
+      <p id="confirm-error" class="form-error" role="alert" hidden></p>
+    </div>
+    <div class="confirm-actions">
+      <button id="confirm-cancel" class="btn btn-secondary" type="button"
+              autofocus data-i18n="common.cancel">Cancel</button>
+      <button id="confirm-ok" class="btn btn-primary" type="button"
+              data-i18n="common.confirm">Confirm</button>
+    </div>
+  </dialog>
+
+  <div id="toasts" class="toast-stack" aria-live="polite"
+       aria-relevant="additions" aria-atomic="false"></div>
+
+  <!-- TEMPLATES -->
+
+  <!-- Sequence item: data-step="done|current|upcoming" -->
+  <template id="tpl-sequence">
+    <li class="sequence-item" data-step="current" aria-current="step">
+      <span class="sequence-marker" aria-hidden="true">
+        <span class="sequence-number" data-bind="index">2</span>
+        <svg class="icon sequence-check"><use href="#i-check"/></svg>
+      </span>
+      <span class="sequence-name" data-bind="game"
+            data-i18n="game.pop">Jingle Pop</span>
+      <span class="sr-only" data-bind="stepLabel"
+            data-i18n="step.current">Current</span>
+    </li>
+  </template>
+
+  <!-- Live player row -->
+  <template id="tpl-live-player">
+    <tr>
+      <th scope="row">
+        <span class="player-name" data-bind="name" dir="auto">Alex Lin</span>
+        <span class="employee-id" data-bind="employeeId" dir="ltr">E01234</span>
+      </th>
+      <td class="num ping" data-ping="good">
+        <span class="ping-dot" aria-hidden="true"></span>
+        <span data-bind="ping">42</span>
+        <span class="small-unit" data-i18n="unit.ms">ms</span>
+        <span class="sr-only" data-bind="pingLabel" data-i18n="ping.good">
+          Good
+        </span>
+      </td>
+      <td>
+        <span class="chip" data-status="connected"
+              data-bind="status" data-i18n="status.connected">Connected</span>
+      </td>
+    </tr>
+  </template>
+
+  <!-- Filler bot -->
+  <template id="tpl-live-bot">
+    <li class="bot-item">
+      <svg class="icon" aria-hidden="true"><use href="#i-bot"/></svg>
+      <span data-bind="name" dir="auto">Snowball</span>
+    </li>
+  </template>
+
+  <!-- Standing row: data-left="true" dims departed players -->
+  <template id="tpl-standing">
+    <tr data-left="false">
+      <td class="rank-col">
+        <span class="rank" data-rank="1" data-bind="place">1</span>
+      </td>
+      <th scope="row">
+        <div class="standing-name">
+          <span data-bind="name" dir="auto">Alex Lin</span>
+          <span class="chip" data-status="bot" data-bind="botBadge"
+                data-i18n="player.bot" hidden>Bot</span>
+          <span class="chip" data-status="left" data-bind="leftBadge"
+                data-i18n="player.left" hidden>Left</span>
+        </div>
+      </th>
+      <td class="num points" data-bind="points">125</td>
+      <td class="num" data-bind="rounds">4</td>
+    </tr>
+  </template>
+
+  <!-- Enabled minigame: assign input.value from the game ID -->
+  <template id="tpl-minigame-option">
+    <label class="game-option">
+      <span class="game-option-name" data-bind="game"
+            data-i18n="game.rally">Jingle Rally</span>
+      <span class="switch">
+        <input type="checkbox" name="minigames" value=""
+               aria-describedby="err-games">
+        <span class="switch-track" aria-hidden="true"></span>
+      </span>
+    </label>
+  </template>
+
+  <!-- Directory result -->
+  <template id="tpl-player-result">
+    <li class="directory-item">
+      <button type="button" class="directory-person"
+              aria-pressed="false" aria-controls="profile">
+        <span class="directory-main">
+          <strong data-bind="name" dir="auto">Alex Lin</strong>
+          <span class="chip" data-status="banned" data-bind="bannedBadge"
+                data-i18n="player.banned" hidden>Banned</span>
+        </span>
+        <span class="employee-id" data-bind="employeeId" dir="ltr">E01234</span>
+        <span class="directory-meta">
+          <span>
+            <span data-i18n="player.lastSeen">Last seen</span>
+            <time data-bind="lastSeen">—</time>
+          </span>
+          <span>
+            <span data-i18n="col.rounds">Rounds</span>
+            <strong data-bind="rounds">24</strong>
+          </span>
+        </span>
+      </button>
+    </li>
+  </template>
+
+  <!-- Per-minigame history row -->
+  <template id="tpl-profile-game">
+    <tr>
+      <th scope="row" data-bind="game" data-i18n="game.rally">Jingle Rally</th>
+      <td class="num" data-bind="rounds">8</td>
+      <td class="num" data-bind="wins">3</td>
+      <td class="num" data-bind="avgPlace">2.5</td>
+      <td class="num points" data-bind="points">320</td>
+    </tr>
+  </template>
+
+  <!-- Recent round -->
+  <template id="tpl-profile-round">
+    <li class="history-item">
+      <div class="history-main">
+        <strong data-bind="game" data-i18n="game.rally">Jingle Rally</strong>
+        <div class="history-meta">
+          <time data-bind="date">—</time>
+          <span class="chip" data-status="online" data-bind="source"
+                data-i18n="source.online">Online</span>
+        </div>
+      </div>
+      <div class="history-values">
+        <span class="history-place">
+          <span class="sr-only" data-i18n="col.place">Place</span>
+          #<strong data-bind="place">2</strong>
+        </span>
+        <span class="history-points">
+          <strong data-bind="points">40</strong>
+          <span data-i18n="unit.pointsShort">pts</span>
+        </span>
+      </div>
+    </li>
+  </template>
+
+  <!-- Previous rotation -->
+  <template id="tpl-profile-rotation">
+    <li class="history-item">
+      <div class="history-main">
+        <strong>
+          <span data-i18n="live.rotation">Rotation</span>
+          #<span data-bind="number">18</span>
+        </strong>
+        <time class="history-meta" data-bind="date">—</time>
+      </div>
+      <div class="history-values">
+        <span class="muted" data-i18n="col.finalPlace">Final place</span>
+        <span class="rank" data-rank="2" data-bind="place">2</span>
+      </div>
+    </li>
+  </template>
+
+  <!-- Service card: data-state="ok|degraded|down|disabled" -->
+  <template id="tpl-health-card">
+    <article class="card health-card" data-state="ok">
+      <div class="health-head">
+        <div>
+          <h3 class="service-name" data-bind="service">DirectoryLookup</h3>
+          <p class="service-purpose" data-bind="purpose"
+             data-i18n="service.directory">Company sign-in</p>
+        </div>
+        <span class="health-badge">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span data-bind="state" data-i18n="health.ok">Healthy</span>
+        </span>
+      </div>
+
+      <div class="health-body">
+        <div class="health-latency">
+          <span class="metric-label" data-i18n="health.latency">Latency</span>
+          <div class="metric-value">
+            <strong data-bind="latency">36</strong>
+            <span class="metric-unit" data-bind="latencyUnit"
+                  data-i18n="unit.ms">ms</span>
+          </div>
+        </div>
+        <p class="health-detail" data-bind="detail">—</p>
+      </div>
+
+      <footer class="health-footer">
+        <svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg>
+        <span data-i18n="health.checked">Last checked</span>
+        <time data-bind="checked">—</time>
+      </footer>
+    </article>
+  </template>
+
+  <!-- Shared list state: data-kind="loading|empty|error" -->
+  <template id="tpl-list-state">
+    <div class="list-state" data-kind="loading" role="status">
+      <span class="spinner" aria-hidden="true"></span>
+      <svg class="icon state-icon" aria-hidden="true">
+        <use href="#i-info"/>
+      </svg>
+      <p data-bind="message" data-i18n="common.loading">Loading…</p>
+      <button type="button" class="btn btn-secondary btn-small"
+              data-bind="retry" data-i18n="common.retry" hidden>Retry</button>
+    </div>
+  </template>
+
+  <!-- Toast: data-kind="success|error|info" -->
+  <template id="tpl-toast">
+    <div class="toast" data-kind="success">
+      <svg class="icon toast-icon" aria-hidden="true">
+        <use href="#i-check"/>
+      </svg>
+      <span class="toast-message" data-bind="message"
+            data-i18n="toast.saved">Settings saved.</span>
+      <button type="button" class="icon-btn toast-close"
+              data-i18n-aria="common.dismiss" aria-label="Dismiss">
+        <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+      </button>
+    </div>
+  </template>
+
+</body>
+</html>
