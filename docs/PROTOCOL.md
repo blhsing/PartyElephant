@@ -417,6 +417,14 @@ level, haptics) is unchanged and still drives sound, haptics and hints.
 `[{t, k, v?}]` (tick, kind, strength; each stays in every message for 20 ticks like the TV frame's, so dedupe by
 `t` + `k`); `geo?` = the `geo` array of `SizzleFrame` (full messages only).
 
+Bumper Bash `view` (a `BumperView`, online play's landscape view `web/play/js/bumper3d.js`): the **whole rink**, the same picture for
+every player (`BumperBash.SpectatorView(full)` gives it to a watcher). Sampled at 15 Hz (`BumperBash.ViewEveryTicks` = 4: between samples
+`PhoneView` is null, so a host polling every 33–50 ms sends ≈ 15/s; a full one is never held back). Fields: `r` ice radius (m), `tm` s since
+the start, `al` balls still rolling, `b` balls as flat int arrays `[id, s, x, y, z, vx, vz, d, c]` (cm, cm/s, dash readiness and charge in
+percent; `s` as `BumperBall.S`; a ball that is out is just `[id, 3]`), `ko?` knocked-out ids first out first (not in practice), `ev?` the
+frame's recent events (`hit`, `dash`, `pop`, `land`, `fell`, `spawn`, `quit`, `end`; each stays 20 ticks: dedupe by `t` + `k` + `p`), and in
+full messages `r0` (start radius) and `pr` (1 in practice). 36 balls ≈ 1.5–2 KB (≈ 30 KB/s per phone).
+
 ### sizzle — `SizzleFrame`
 ```
 { t, tm (s elapsed), cap (s, 180; 0 in practice),
