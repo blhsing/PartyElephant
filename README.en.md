@@ -15,6 +15,10 @@ steal real gifts in reverse ranking order. Each unwrapped gift is photographed w
 The game is bilingual (Traditional Chinese / English) but shows one language at a time, on the TV, on every phone
 and in the installer.
 
+Between parties there is **Party Elephant Online**: an always-on game in the browser that plays all six minigames in
+rotation, with no laptop needed. Coworkers sign in with their TMC account and drop in or out whenever they like (see
+[Party Elephant Online](#party-elephant-online)).
+
 > Status: playable end to end with bots and scripted test phones on the development laptop. It has **not yet been
 > tested with real phones** at a party. See [System requirements and status](#system-requirements-and-status).
 
@@ -22,6 +26,7 @@ and in the installer.
 
 - [Features](#features)
 - [How to play at a party](#how-to-play-at-a-party)
+- [Party Elephant Online](#party-elephant-online)
 - [The host screen (TV)](#the-host-screen-tv)
 - [The phone controller](#the-phone-controller)
 - [The six minigames](#the-six-minigames)
@@ -66,6 +71,9 @@ and in the installer.
 - **Pause, kick, save and load at any time.** All settings are remembered. A history of every game keeps the
   final ranking and who got which gift, with photos.
 - **Installer** with repair and a clean uninstall that undoes every system change it made.
+- **Party Elephant Online**: an always-on game for the whole company, from the internet or the intranet. Sign in with
+  a TMC account, play under your real name, and keep your character, kart and settings between visits. A desktop
+  browser shows the TV broadcast. Each rotation of the six minigames has its own ranking and podium.
 
 ## How to play at a party
 
@@ -107,6 +115,99 @@ trying the direct path.
 copies what is on screen (host menu included) to the clipboard; the menu's Copy screen button copies just the game behind it. Switching away from the game
 window (Alt-Tab) pauses the game and its music. Only one copy of the game runs per computer: starting it again
 brings the running game to the front.
+
+## Party Elephant Online
+
+Party Elephant also runs as an **always-on online game**, so coworkers can practise and play on their own, without the
+party laptop, its Wi-Fi or a room code.
+
+**Where to play**
+- **From the internet:** `https://test-officialwebsite.azurewebsites.net/PartyElephant/`, the same address as the party's
+  phone page but **without** a room code. (With `?room=` it still reaches a party laptop, exactly as before.)
+- **On the intranet:** `http://aiservices/PartyElephant/`.
+
+<p align="center">
+  <img src="docs/media/en/online-signin.jpg" width="260" alt="Online sign-in on the phone: the TMC sign-in card with the employee ID or email and the password, the Sign in button, the note that the password only goes to TMC's directory, and Just watch the TV view">
+  <img src="docs/media/en/online-lobby.jpg" width="260" alt="The online lobby on the phone: Joining next game (You'll join at the next minigame, now playing Jingle Pop, 74 s left), this rotation's three games with Rally done and Pop on, the Watch the TV view switch, and the rotation ranking with bots and players; the admin's crown in the header">
+</p>
+
+*From the phone page against the online service stub (`web/test/online-stub.mjs`), at 390×844; the names and the
+rotation are test data.*
+
+**How a rotation runs**
+- One game runs all the time and plays **all six minigames** in turn. After the last one comes the rotation's **ranking
+  and podium** (about 20 s), then a new rotation starts with the scores reset. There is no gift exchange.
+- **Join and leave at any time.** Leaving never pauses the game: a player who quits or loses the connection simply drops
+  out of that round, and a phone whose screen goes off holds nobody up. Someone who joins (or comes back) while a minigame is on waits in the
+  lobby ("You'll join at the next minigame") and plays from the next one.
+- **Bots fill the seats.** When fewer people are online than the **minimum player count** (an admin setting, 8 by
+  default), Easy bots make up the numbers; each human who joins takes a bot's seat at the next minigame. Bots show in
+  the ranking and on the podium, but their results are not stored.
+- **Short practice.** Practice ends when everyone is ready or when the **practice cap** runs out (an admin setting,
+  1 minute by default). With nobody online the game waits in the lobby and starts as soon as someone joins.
+- The phone's lobby shows the rotation (done, now playing, coming up), the time left in the current minigame and the
+  rotation's ranking.
+
+**Signing in**
+- The phone opens on a **TMC sign-in** form: employee ID or email, and the AD password. The password only goes to TMC's
+  directory to be checked; it is never stored. The phone then stays signed in (for 60 days).
+- Players play under their **real names** (the directory's display name, shortened only if it is too wide), so there
+  is no name box; "Not you? Sign out" switches accounts.
+- The service **remembers each player**: character, kart, paint, talent, language, graphics level and whether the host
+  voice is muted, on any device they sign in from, and their **play history** (every round's minigame, place and
+  points).
+
+**Phone, desktop and the TV view**
+- **On a phone** you play. A switch in the lobby, **Watch the TV view**, sits you out and shows the broadcast instead;
+  switch back to play from the next minigame.
+- **A desktop browser** opens the **TV broadcast view** straight away, with no sign-in needed to watch: the lobby, the
+  kart pick, practice, each minigame as the TV shows it (for the kart games a broadcast camera with the standings, the
+  minimap and the tickers), the results, the ranking and the podium, with the hosts' captions.
+- **Graphics in the TV view** are separate from the phone's and never pause the game: Auto, **Basic, Low, Standard and
+  High**, plus **Ultra** on a desktop with a capable GPU (higher-resolution textures, more distant karts and effects), and
+  a resolution scale. If frames run slow, the view **steps down** a level by itself and says so.
+- While the browser keeps sound locked, a **Tap for sound** chip shows; any click, tap or key turns it on. On a phone the
+  TV view needs **landscape**: held upright it asks you to turn the phone sideways.
+
+**The landscape games.** Jingle Rally, Jingle Pop and Sizzle Cube use their usual phone views. Glide Academy, Trapdoor
+Twirl and Bumper Bash have no TV in the room online, so the phone **redraws the TV's screen of that game in 3D, in
+landscape**, with **semi-transparent controls in the bottom corners**: the stick on the left (Glide can also steer by tilting),
+Shove or Dash on the right. Trapdoor's phone view tags only your own runner, so you can find yourself at a glance.
+
+**Instant controls.** Over the internet a message takes a while to reach the server and come back, so the phone
+**predicts your own kart, glider, runner or ball**: it moves the moment you steer and is gently corrected by what the
+server says. Everyone else is **smoothed** between updates, so they glide rather than jump.
+
+**Sound.** Unlike the party phones (silent apart from Sizzle Cube), the online page and the TV view play sound:
+- the **host commentary** voices (two zh-TW hosts by default, with captions on screen; the captions stay when the voice
+  is muted);
+- the TV's **music, crowd and effects** (the crowd in the TV view only), turned down while a host speaks.
+
+The phone's settings have a mute and a volume for the host voice, the music and the effects; the TV view has a mute
+button.
+
+**Admin.** One admin runs the game from the **admin console** at `/PartyElephant/admin/` (the same TMC sign-in). An
+**Admin** button (a crown) appears in the game and in the TV view for the admin only.
+- **Live:** the current minigame and phase, the time left, the players with their connection, the bots and the
+  rotation's standings; skip to the next minigame or reset the rotation.
+- **Settings:** the minimum player count, the practice cap, the podium time, the idle wait, which minigames are in the
+  rotation, the Jingle Rally laps, the host voice, the **paid AI writer** for the hosts (off by default) and the
+  languages the hosts speak.
+- **Players** (history, preferences, ban), **service health** (sign-in, speech, the writer, the internet route) and a
+  CSV export.
+
+![The TV broadcast view in a desktop browser: Jingle Rally with the LIVE badge, the standings tower, the minimap, the camera chip, a BIG HIT bug, the ticker and the play-by-play host's caption at the bottom](docs/media/en/online-tv.jpg)
+
+*The TV broadcast view at High graphics in a desktop browser, on synthetic frames (`web/test/tv-shots.mjs`).*
+
+![The admin console's live view: rotation 12 playing Jingle Pop with 69 s left, the minigame order, the players with ping and status (connected, late arrival, spectating, disconnected), the bots and the rotation standings, with Skip to next minigame and Reset rotation](docs/media/en/online-admin.jpg)
+
+*The admin console against its mock (`tools/online-admin-mock.mjs`); every name is test data.*
+
+**Hosting, briefly.** The online game is a Windows service on the intranet server aiservices, behind IIS. Internet
+visitors reach it through the existing Azure app, which forwards the online traffic to the service through a tunnel.
+The internals are in [docs/ONLINE_SERVICE_PLAN.md](docs/ONLINE_SERVICE_PLAN.md) and
+[docs/ONLINE_CONTRACT.md](docs/ONLINE_CONTRACT.md).
 
 ## The host screen (TV)
 
@@ -159,7 +260,8 @@ network, copy the screen, and quit. Opening it during a game pauses the game. Th
     Rally options (laps, 1 to 5, **Time of day**: Random, Day, Sunset run or Night, split screen), white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
     countdown, and bots (total players and skill).
   - **Display & sound**: language, fullscreen, **Player labels** (Name only or Badge + name), music, sound effects,
-    live commentary and crowd noise, lowering music and sound while the hosts speak (on by default), and the hotspot name and password.
+    live commentary and crowd noise, lowering music and sound while the hosts speak (on by default), the hotspot name and password, and **TMC
+    sign-in** (off by default, see below) with the online host key.
   - **Live hosts & party**: the live hosts and their speech and model servers, clearing the player history, and the
     party setup.
 - **Network**: the internet source (A or B), hotspot state, nearby Wi-Fi networks to switch to, other adapters, and
@@ -231,16 +333,28 @@ and vibration settings) and recognises them when they reconnect, even at the nex
   game starts, you can rename yourself or pick another character. The phone tells you at once if a name is taken.
   Names are limited by width, not by a character count: about 4 Chinese characters or 10 letters. A small meter
   under the field shows the room left ("Room for 5 more letters"). Long names shrink to fit on the TV and phones.
+- **TMC sign-in** (optional, off by default; host menu › Settings › Display & sound): phones sign in with a TMC
+  account (employee ID or email and the AD password) instead of typing a name. Players then play under their real
+  names, their character, kart, paint and talent from Party Elephant Online are preset, their round results go into
+  their online history, and the live hosts can talk about their online record. The password is only checked by TMC's
+  directory through the online service and never kept. Players who joined before the switch are never locked out. If
+  phones cannot sign in (the service unreachable, the host key missing or refused), the TV says so and offers to turn
+  TMC sign-in off, and the waiting phones then join with a typed name. Details: [docs/TMC_LAPTOP_MODE.md](docs/TMC_LAPTOP_MODE.md).
 - **Sign-in popup**: if the popup cannot use the motion sensors or the camera (iPhone), the phone offers to continue
   in the real browser as the same player. If that hand-off is lost, the player picks themselves from a "That's me"
   list.
-- **Settings**: language, sound volume, vibration on/off, graphics quality, and quit (with a confirmation).
+- **Settings**: language, sound volume, vibration on/off, graphics quality, and quit (with a confirmation). The
+  sheet scrolls to its end on a phone held sideways and keeps clear of Android's navigation bar.
 - **Sound**: the phone stays silent apart from Sizzle Cube, where it plays the sizzle of your own pan; music, sound
   effects and the hosts all come from the TV.
 
 **Controls**: each minigame uses one of five control schemes. The phone shows the rules and a Ready button during
 practice. When a game needs motion, the phone asks for motion permission and calibrates while you hold it
-comfortably.
+comfortably. The stick and tilt controllers of Glide Academy, Trapdoor Twirl and Bumper Bash also lay out **in
+landscape** when the phone is held sideways (even with the rotation lock on, the screen turns from the motion sensors);
+Sizzle Cube's pan is always held upright. The kart games are played sideways only: a phone held upright gets a
+**"Turn your phone sideways"** prompt instead of a squeezed layout, and the kart waits (no gas, steering or items) until
+it is turned.
 
 <p align="center">
   <img src="docs/media/en/phone-pan.jpg" width="200" alt="Sizzle Cube: the phone's live 3D pan, cube and avatar with the FLIP cue">
@@ -255,7 +369,7 @@ comfortably.
 | Tilt&nbsp;/&nbsp;Stick | Glide&nbsp;Academy | Each player picks one (in the rules, or with the toggle during practice; the phone remembers it): **Tilt** the phone to steer, or use an on-screen **Stick**. Without motion sensors the phone switches to Stick automatically. Both steer the same way in the game. |
 | Stick&nbsp;+&nbsp;shove | Trapdoor&nbsp;Twirl | A floating on-screen stick (touch anywhere and drag) and a **Shove** button: a quick push on the nearest player, with a 2 s cooldown ring. |
 | Stick&nbsp;+&nbsp;charge&nbsp;dash | Bumper&nbsp;Bash | Stick to roll. **Hold** Dash to charge (the ring fills, FULL after 1 s; you roll slower meanwhile) and **release** to launch; a bigger charge hits harder and cools down longer. When a hit pops your ball into the air, the phone shows **Airborne!** and the controls rest until you land. |
-| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel (either way round) and **turn** it to steer; the picture turns back by the same angle, so its horizon stays level with the real one (the place, buttons and other HUD stay put). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. Two **item slots** sit in the top-right corner: tap a slot to use that item. Both games have a smaller **Talent** button beside them, showing the talent picked before practice: dimmed while it recharges, its ring filling like a dial, usable again when the ring is full. Phones without motion sensors steer by sliding the right thumb instead. |
+| Drive | Jingle&nbsp;Rally, Jingle&nbsp;Pop | Hold the phone sideways like a steering wheel (either way round) and **turn** it to steer; the picture turns back by the same angle, so its horizon stays level with the real one (the place, buttons and other HUD stay put). The wheel reaches full lock at **25°** of tilt (Steering sensitivity: Relaxed 35°, Normal 25°, Sharp 20°). Hold the right half of the screen for gas and the left half to brake (reverse from a standstill). Hold both while turning to **drift**: the sparks go blue, gold, then red, and letting go of the brake shoots you out with a boost. The right thumb stays on the gas, so the two unnumbered **item slots** sit in the **top-left** corner, under the left thumb: tap a slot to use that item. Both games have a smaller **Talent** button beside them, showing the talent picked before practice: dimmed while it recharges, its ring filling like a dial, usable again when the ring is full. The place, the lap (Pop: the balloons and status chips) and the settings gear are top right. Phones without motion sensors steer by sliding the right thumb instead. |
 
 <p align="center">
   <img src="docs/media/en/phone-glide-pick.jpg" width="240" alt="Glide Academy rules: choose Tilt or Stick">
@@ -264,7 +378,8 @@ comfortably.
 
 **Kart games on the phone**: the phone draws its own **3D chase view** behind your kart, with the track, the scenery,
 the nearest rivals and Santa's sleigh overhead, and it predicts your kart's movement so steering feels immediate even
-over Wi-Fi. The HUD shows your place, lap or balloons, speed and the boost meter, your two item slots and your talent,
+over Wi-Fi. After the screen was off (or the browser in the background), the kart picks up from the server's position
+and drives on normally. The HUD shows your place, lap or balloons, speed and the boost meter, your two item slots and your talent,
 all with the same 3D-rendered icons as the TV. In Jingle Rally the phone draws the items, the critters and the loose
 props in step with the TV, and on High and Standard the scenery is textured: the TV's rolling terrain with mountains,
 a sky for the time of day and the roadside props. Jingle Pop's arena is textured as well on High, Standard and Low
@@ -280,15 +395,15 @@ simpler, untextured cars and lighter avatars that keep their faces, and on High 
 Low models too. Basic draws boxy karts with blob drivers.
 
 <p align="center">
-  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone at High graphics: the 3D chase view on a textured, banked bend lined with lamp posts and firs, two orbiting snowballs round the own kart, rivals ahead with name labels, Santa's sleigh team in the sky, and the talent and two item slots with their 3D icons (Tow Hook, Snowball Trio, Bauble Shield)">
-  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone at High graphics: the own kart with its glossy balloons inside a pink Group Hug ring with hearts, rivals with name labels by the Christmas tree, rows of item boxes and a train tunnel, the Snowballs and Hugged status chips, the closing-zone timer, and the talent and item slots with their 3D icons">
+  <img src="docs/media/en/phone-rally.jpg" width="420" alt="Jingle Rally on the phone at High graphics, in a real race: the own kart in a brick tunnel over a red slow strip, a rival in a blue car alongside and more ahead with name labels; top left the two item slots (Eggnog Slick, Cocoa Turbo) and the Ice Rink talent with their 3D icons, top right the place 10/12, the lap and the settings gear">
+  <img src="docs/media/en/phone-pop.jpg" width="420" alt="Jingle Pop on the phone at High graphics, in a real match: the own kart with its Triple Snowball orbit by the Christmas tree and its carousel, gift boxes glowing on the floor, rivals with name labels, the Last balloon! banner; top left the two item slots (Triple Snowball, Present Bomb) and the Group Hug talent with the clock and the zone timer under them, top right the balloons, the place, the gear and the Snowballs status chip">
 </p>
 
 In Jingle Rally the phone draws the same critters and items as the TV (from the phone test pages in `web/test/`):
 
 | A penguin parade crossing the road | Bauble Shield and Snowball Trio |
 |---|---|
-| ![The phone's chase view: five penguins in red hats crossing the road ahead of the kart](docs/media/phone-rally-critter.jpg) | ![The phone's chase view: the own kart inside the blue bauble shield with snowballs orbiting it, and the two item slots](docs/media/phone-rally-item-shield.jpg) |
+| ![The phone's chase view: five penguins in red hats crossing the road ahead of the kart](docs/media/phone-rally-critter.jpg) | ![The phone's chase view: the own kart inside the blue bauble shield with snowballs orbiting it, and the two item slots top left](docs/media/phone-rally-item-shield.jpg) |
 
 **Graphics and settings in the kart games**: the gear button opens the settings sheet with the driving options
 (steering sensitivity, auto-accelerate, touch steering) on top. **Graphics** can be Auto, High, Standard, Low or
@@ -296,7 +411,8 @@ Basic. Auto picks a level from a short benchmark, lands on Low on a weak or slow
 phone cannot keep up while playing. It never picks Basic: that is only a manual choice, or what a phone without WebGL 2
 gets. A change applies at once, without reloading (while the game is paused it holds the game until you press Ready, see "Adjusting graphics during a pause" above). Opening the settings while a minigame is running (in any game, not only the kart games) **pauses the game for everyone**: the phone says so and offers
 "Back to the game", the game resumes by itself after 60 s, and the others can choose not to wait after 15 s. The TV
-shows who it is waiting for (see the pause screen above), and phones and TV count down 3-2-1 when play resumes.
+shows who it is waiting for (see the pause screen above), and phones and TV count down 3-2-1 when play resumes. The
+countdowns between rounds tick on the phone too ("Next round in 14 s" counts down instead of standing still).
 
 <p align="center">
   <img src="docs/media/en/phone-settings.jpg" width="420" alt="Settings sheet during a race: the game is paused for everyone, Back to the game, driving settings">
@@ -304,7 +420,8 @@ shows who it is waiting for (see the pause screen above), and phones and TV coun
 </p>
 
 *The kart screenshots come from the real phone page in a headless browser at 844×390 (landscape), racing against 11
-bots on a local development server with Touch steering, High graphics (1024 px textures) and Native resolution at 2x pixel density.*
+bots on a local development server (a scripted driver at the wheel), with High graphics (1024 px textures) and Native
+resolution at 2x pixel density.*
 
 Item effects on the phone, from the Jingle Pop item harness (`web/test/pop-items-shots.mjs`) in the outdoor arena on High:
 
@@ -605,7 +722,7 @@ their split-screen cell, soot darkens the picture, a hug glows pink with hearts 
   is pulled toward the centre and the item boxes empty. The train and the swinging arms are solid: the locomotive's
   cowcatcher throws a kart aside and the arms shove karts away; Santa's sleigh drops presents that hold an item.
 - **The winner** is the last kart with balloons, or the one with the most balloons when time runs out (3½ minutes by
-  default, 2 to 5 in the settings). The winner then cruises a victory circle on the TV and on every phone.
+  default; `popMinutes` in settings.json can make it 2 to 5). The winner then cruises a victory circle on the TV and on every phone.
 
 | Items in play | Blizzard whirlwind |
 |---|---|
@@ -800,7 +917,8 @@ its photo already cropped to the plant.
 - **Settings persist**: every host setting (game, audio, language, hotspot, internet source, fullscreen) is saved
   as soon as it changes. Phones remember their own settings.
 - Everything stays **on the laptop** in `%LOCALAPPDATA%\PartyElephant` (settings, saves, history, photos, logs).
-  The Azure app stores nothing.
+  The Azure app stores nothing. Only with TMC sign-in on do the round results of signed-in players also go to Party
+  Elephant Online (queued on disk until the service takes them).
 
 ![History](docs/media/en/tv-history.jpg)
 
@@ -882,6 +1000,10 @@ Windows 11 Pro):
   simulated crash. Captive portal answers (over loopback), a Wi-Fi scan, and dry runs of joining networks.
 - Auto-crop with the real model: about 0.2 s per photo on the GPU and 0.4 s on the CPU.
 - The installer builds. It has not been run.
+- Party Elephant Online: the rotation in unit tests and a multi-hour soak with players joining and leaving; the service
+  (sign-in, store, WebSocket play, TV feed, admin API) in its tests; the phone's online mode, the TV view and the admin
+  console in headless browsers against stubs; the own-kart, glider, runner and ball prediction behind a simulated
+  round trip.
 
 **Not tested yet** (needs real hardware and a person):
 - **Real phones**: motion sensors and calibration, flick thresholds, vibration, the iPhone switch tick, audio,
@@ -903,6 +1025,8 @@ Windows 11 Pro):
   battery and heat with 36 karts, haptics, and whether the graphics benchmark picks a sensible level.
 - Running the installer: UAC, the network setup, repair, uninstall and Modify.
 - Fullscreen on a 4K TV, and the game's sound and music, which no one has listened to yet.
+- Party Elephant Online with many real players at once, especially over the internet route, and TMC sign-in at a
+  party with real phones.
 
 ## Build from source
 
@@ -941,14 +1065,15 @@ server, then quit). The release export runs Godot's shader baker (on in the expo
 | `src/PartyElephant.Core` | rules: session, scoring, settings, white elephant, bots, the six minigame simulations (no engine dependency) |
 | `src/PartyElephant.Server` | the laptop server: game loop, phone and TV protocols, WebRTC + Azure relay, captive portal, photos and auto-crop, saves |
 | `src/PartyElephant.Net` | Windows hotspot, internet source switching, the one-time elevated network setup |
-| `src/PartyElephant.Cloud` | the Azure app: phone page, WebRTC signaling, relay (stateless) |
+| `src/PartyElephant.Cloud` | the Azure app: phone page, WebRTC signaling, relay (stateless), and the internet front of Party Elephant Online |
+| `src/PartyElephant.Online` | Party Elephant Online: the always-on game service (rotation, phone WebSocket and TV feed, TMC sign-in, player store, the hosts' speech, admin API and console) |
 | `game/` | the Godot 4 .NET game: TV screens, minigame scenes, characters, audio, host input |
-| `web/play` | the phone controller page (vanilla JavaScript, no build step) |
+| `web/play` | the phone controller page (vanilla JavaScript, no build step), with the online mode (`js/online/`) and the browser TV view (`js/tv/`) |
 | `tests/PartyElephant.Tests` | xUnit tests |
 | `installer/`, `tools/` | Inno Setup script; build, model download, Godot and audio tools |
 | `assets-src/`, `data/` | generators for characters, UI props and the logo; the avatar catalogue |
-| `deploy/` | Azure deployment and the transport test harness |
-| `docs/` | design ([PLAN](docs/PLAN.md)), [engineering contract](docs/ARCHITECTURE.md), [protocol](docs/PROTOCOL.md), [network](docs/NETWORK.md), [install](docs/INSTALL.md), [audio](docs/AUDIO.md), [models](docs/MODELS.md), [visual design](docs/DESIGN.md), progress notes |
+| `deploy/` | Azure deployment, the online service's installers (`deploy/online/`) and the transport test harness |
+| `docs/` | design ([PLAN](docs/PLAN.md)), [engineering contract](docs/ARCHITECTURE.md), [protocol](docs/PROTOCOL.md), [network](docs/NETWORK.md), [install](docs/INSTALL.md), [audio](docs/AUDIO.md), [models](docs/MODELS.md), [visual design](docs/DESIGN.md), [online service](docs/ONLINE_SERVICE_PLAN.md), [TMC sign-in on the laptop](docs/TMC_LAPTOP_MODE.md), progress notes |
 
 ## Credits and licenses
 
