@@ -178,7 +178,11 @@ public sealed partial class OnlineGameHost
 
     private void Reject(Conn c, RejectReason reason, string? detail = null) => Send(c, new { t = "reject", reason, detail });
 
-    /// <summary>A host line to every phone and TV view (any thread).</summary>
+    /// <summary>
+    /// A host line to every phone and TV view (any thread), in the listener's language. A listener whose language has no hosts
+    /// (the admin's <c>hostLanguages</c>, default zh-TW only) hears the first configured language rather than nothing: an English
+    /// phone or browser in a zh-TW-only room still gets the commentary.
+    /// </summary>
     public void Say(SayLine line) => Post(() =>
     {
         if (!Settings.VoiceEnabled && line.Clip is not null) line = line with { Clip = null };
@@ -187,9 +191,16 @@ public sealed partial class OnlineGameHost
         {
             if (c.PlayerId is null && !c.IsTvFeed) continue;
             string? lang = c.PlayerId is { } pid && Session.Player(pid) is { } p ? p.Lang : c.Lang;
-            if (line.Lang is null || lang is null || lang == line.Lang) SendRaw(c, json);
+            if (line.Lang is null || HostsLanguageFor(lang) == line.Lang) SendRaw(c, json);
         }
     });
+
+    /// <summary>The commentary language a listener hears: their own when the hosts speak it, else the first configured one.</summary>
+    internal string HostsLanguageFor(string? lang)
+    {
+        string[] langs = Settings.HostLanguages is { Length: > 0 } l ? l : ["zh-TW"];
+        return lang is not null && langs.Contains(lang) ? lang : langs[0];
+    }
 
     // ------------------------------------------------------------------ messages
 
