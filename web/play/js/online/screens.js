@@ -12,6 +12,7 @@ import { badgeImg } from '../icons3d.js';
 import { rankList, podiumScreen, mgName, botMark } from '../screens-game.js';
 import { pageBase, wantsTvView } from './api.js';
 import { onSay, setCaptionSlot, captionSlot, onCaption } from './voice.js';
+import { adminSettingsRow, tvTools } from './adminlink.js';
 // online.js imports this file and this file uses online.js: an import cycle, fine since both only use each other inside functions
 import * as ol from './online.js';
 
@@ -294,11 +295,14 @@ export function opodiumScreen() {
 // ---------------------------------------------------------------- 4 + 8. TV view
 /**
  * The TV broadcast view is built in js/tv/ by the TV-view helper. Its entry is `js/tv/tvview.js`:
- *   export function mountTvView(host, { base, config, phone, say, feed, exit }) → { destroy() }
+ *   export function mountTvView(host, { base, config, phone, say, feed, exit, getControlExclusion }) → { destroy() }
  *   host: the element to fill; base: the page root URL; config: api/online/config; phone: true on a phone (the way back is ours, top
  *   right); say(m): hand the view's own `say` frames here (voice + caption, deduplicated with the phone socket's); feed: on a phone that
  *   joined and switched to watching, the socket already carries the TV frames — feed.subscribe(f) → unsubscribe gives them ({t:'tv'});
- *   null on a desktop / before joining (the view opens its own ?role=tv socket); exit(): leave the view (phone).
+ *   null on a desktop / before joining (the view opens its own ?role=tv socket); exit(): leave the view (phone);
+ *   getControlExclusion() → {left, top, right, bottom, width, height} | null: the top-right controls (Admin, Back to playing) in the
+ *   host's CSS pixels with clearance: a top-right broadcast graphic that would meet it moves below it (adminlink.js tvTools).
+ *   The page's own controls are drawn over the view by this screen; a TV view used elsewhere can build the same with tvTools().
  * If it cannot load, a fallback screen offers to play on this device instead.
  */
 function tvUnavailable(phone, guest) {
@@ -312,13 +316,14 @@ export function tvScreen() {
   const host = h('div.ol-tv-host');
   const back = phone && h('button.ol-tv-back', { type: 'button', onclick: () => ol.leaveTvView() },
     h('span.ol-tv-back-face', icon('back'), h('span', t(guest ? 'online.tv.backSignIn' : 'online.tv.back'))));
-  const el = h('div.screen.ol-tv', host, h('div.ol-cap-slot.ol-tv-slot'), back);
+  const tools = tvTools({ phone, back, host });   // top right: the admin's Admin control, then the phone's way back
+  const el = h('div.screen.ol-tv', host, h('div.ol-cap-slot.ol-tv-slot'), tools.el);
   let view = null, dead = false;
   const feed = O().watching ? { subscribe: (f) => ol.subscribeTvFeed(f) } : null;
   import('../tv/tvview.js').then((m) => {
     if (dead) return;
     if (typeof m.mountTvView !== 'function') throw new Error('tvview.js: no mountTvView');
-    view = m.mountTvView(host, { base: pageBase().href, config: O().config, phone, say: (x) => onSay(x), feed, exit: () => ol.leaveTvView() });
+    view = m.mountTvView(host, { base: pageBase().href, config: O().config, phone, say: (x) => onSay(x), feed, exit: () => ol.leaveTvView(), getControlExclusion: tools.exclusion });
   }).catch((e) => {
     console.warn('TV view', e);
     if (dead) return;
@@ -329,7 +334,7 @@ export function tvScreen() {
     el.classList.add('ol-tv-fallback');
     el.replaceChildren(tvUnavailable(phone, guest));
   });
-  return { el, update() { }, destroy() { dead = true; if (view && view.destroy) try { view.destroy(); } catch (e) { console.error(e); } } };
+  return { el, update() { tools.sync(); }, destroy() { dead = true; tools.destroy(); if (view && view.destroy) try { view.destroy(); } catch (e) { console.error(e); } } };
 }
 
 // ---------------------------------------------------------------- 6. settings rows (openSettings, online mode only)
@@ -361,6 +366,8 @@ export function settingsRows(row, toggle, slider) {
     ]);
     accountRow.classList.add('ol-account');
     rows.push(accountRow);
+    const adminRow = adminSettingsRow(row);   // the admin only (adminlink.js)
+    if (adminRow) rows.push(adminRow);
   }
   return rows;
 }

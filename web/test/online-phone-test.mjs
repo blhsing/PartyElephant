@@ -48,7 +48,7 @@ ws.addEventListener('message', (ev) => {
 const call = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; pend.set(i, (m) => (m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
 
 let failed = 0, passed = 0;
-const check = (ok, what, got) => { if (ok) passed++; else { failed++; console.log('FAIL  ' + what + (got !== undefined ? '  got ' + JSON.stringify(got).slice(0, 400) : '')); } };
+const check = (ok, what, got) => { if (ok) passed++; else { failed++; console.log('FAIL  ' + what + (got !== undefined ? '  got ' + JSON.stringify(got).slice(0, 400) : '')); } return ok; };
 
 const PHONE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 const DESK_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -90,6 +90,7 @@ try {
     check(log.wsUrls.some((u) => u === '/PartyElephant/api/play?room=ABCD'), 'laptop mode: the relay socket api/play?room=ABCD', log.wsUrls);
     check(!log.wsUrls.some((u) => u.includes('online/ws')), 'laptop mode: never the online socket', log.wsUrls);
     check(!(await p.eval("document.body.classList.contains('online')")), 'laptop mode: body is not .online');
+    check(!(await p.eval("!!document.querySelector('.ol-admin-link')")), 'laptop mode: no Admin control');
     await p.close();
     await ctl('reset');
   }
@@ -98,7 +99,7 @@ try {
     const p = await open(`${base}/PartyElephant/`, { phone: false });
     check(await p.wait(`${screen} === 'tv'`), 'desktop: TV view screen', await p.eval(screen).catch(() => null));
     const log = await ctl('log');
-    check(!log.requests.some((r) => r.includes('auth/')), 'desktop: no sign-in calls', log.requests.filter((r) => r.includes('auth')));
+    check(!log.requests.some((r) => r.includes('auth/signin')) && !log.requests.some((r) => r.includes('me/prefs')), 'desktop: no sign-in (only the cookie check for the Admin control)', log.requests.filter((r) => r.includes('auth')));
     check(log.wsUrls.length === 0, 'desktop: no phone socket', log.wsUrls);
     await p.wait("document.querySelector('.ol-tv.missing, .ol-tv canvas')", 4000);
     await p.shot('desktop-tv');
@@ -136,6 +137,10 @@ try {
     check(await p.eval("document.querySelectorAll('.ol-rot-item').length") === 3, 'lobby: the rotation strip has the 3 games');
     check(await p.eval("!!document.querySelector('.ol-rot-item.ol-now')"), 'lobby: the current game is marked');
     check(await p.eval("!!document.querySelector('.ol-watch input')"), 'lobby: the watch switch');
+    // the admin (auth/me admin:true): a crown in the lobby header, opening the admin UI on the same origin
+    if (!check(await p.wait("document.querySelector('#hdr .ol-admin-header')"), 'admin: the crown in the lobby header')) console.log('  debug:', await p.eval("(async () => { const m = await import(new URL('js/online/adminlink.js', location.href).href); return JSON.stringify({ admin: m.hasAdminAccess(), screen: document.body.dataset.screen, hdr: document.getElementById('hdr').className }); })()"), (await ctl('log')).requests.filter((r) => r.includes('auth')));
+    check(await p.eval("new URL(document.querySelector('#hdr .ol-admin-header').href).pathname") === '/PartyElephant/admin/', 'admin: the link opens /PartyElephant/admin/');
+    check(await p.eval("(async () => { const m = await import(new URL('js/online/adminlink.js', location.href).href); const a = m.adminTvButton({ phone: false }), b = m.adminTvButton({ phone: true }); return !!a && a.textContent.trim() === 'Admin' && !!b && !b.textContent.trim(); })()"), 'admin: the shared TV-view buttons (desktop pill, phone crown)');
     await sleep(500);
     await p.shot('lobby-late');
     // host voice: a tap unlocks audio, a `say` plays and shows its caption
@@ -150,6 +155,10 @@ try {
     await p.wait("document.querySelector('.sheet.settings')");
     await sleep(300);
     await p.shot('settings');
+    check(await p.eval("!!document.querySelector('.sheet.settings .ol-admin-row a.ol-admin-open')"), 'admin: the Admin card in the settings sheet');
+    await p.eval("document.querySelector('.ol-admin-row').scrollIntoView({ block: 'end' }), true");
+    await sleep(300);
+    await p.shot('settings-account');
     const toggled = await p.eval("(() => { const i = document.querySelector('.sheet.settings .set-row.ol-voice .tgl input'); if (!i) return false; i.click(); return true; })()", true);
     check(toggled, 'settings: the Host voice row');
     await p.eval("document.querySelector('.sheet-x button, .sheet-x label').click(), true", true);
@@ -272,6 +281,7 @@ try {
     await p.eval(`(() => { const f = document.querySelector('form.ol-signin-form'); f.querySelector('#ol-account').value = 'ada@tmcnet.com.tw'; f.querySelector('#ol-password').value = 'pw'; f.requestSubmit(); return true; })()`, true);
     check(await p.wait(`${screen} === 'join'`, 10000), 'no saved avatar: the join screen', await p.eval(screen).catch(() => null));
     check(await p.eval("!document.querySelector('.name-input') && (document.querySelector('.ol-realname') || {}).textContent === 'Ada Lin'"), 'join: the real name, no name box');
+    check(!(await p.eval("!!document.querySelector('.ol-admin-link')")), 'not an admin: no Admin control');
     await sleep(500);
     await p.shot('join-tmc');
     await p.close();

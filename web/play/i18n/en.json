@@ -684,5 +684,8 @@
   "conn.offline.auth": "Signed out. Please sign in again.",
   "conn.offline.serviceDown": "The online game is offline right now. Retrying…",
   "conn.offline.refused": "The online game did not let this device in. Retrying…",
-  "online.signin.banned": "This account cannot play online. Please ask the organiser."
+  "online.signin.banned": "This account cannot play online. Please ask the organiser.",
+  "online.admin.title": "Admin",
+  "online.admin.desc": "Live view, players, and rotation settings.",
+  "online.admin.open": "Open admin panel"
 }

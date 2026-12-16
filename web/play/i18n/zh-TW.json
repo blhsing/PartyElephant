@@ -684,5 +684,8 @@
   "conn.offline.auth": "已登出，請重新登入。",
   "conn.offline.serviceDown": "線上遊戲暫時離線，正在重新連線…",
   "conn.offline.refused": "線上遊戲暫時無法讓這台裝置加入，正在重試…",
-  "online.signin.banned": "這個帳號無法參加線上遊戲，請洽主辦人。"
+  "online.signin.banned": "這個帳號無法參加線上遊戲，請洽主辦人。",
+  "online.admin.title": "管理後台",
+  "online.admin.desc": "查看即時狀況、管理玩家及設定遊戲輪次。",
+  "online.admin.open": "開啟管理後台"
 }

@@ -37,22 +37,24 @@ export function makeHeader(el) {
       const me = S.registered && S.you && !S.bye;
       const n = me ? slotOf(S.playerId) : 0;
       const quiet = !!S.bye || !!S.handoff || (!S.room && !env.dev && !S.online); // not trying to connect: no connection badge
-      const s = [me, n, me && tagOfSlot(n), me && S.you.name, me && S.you.avatarId, me && S.you.points, me && S.you.rank, S.link, S.phase, getLang(), me && S.you.isProvider, quiet].join('|');
+      // online: an extra header control for this screen (the admin's Admin button on the online lobby; online/adminlink.js)
+      const extraKey = S.online && hooks.headerExtraKey ? hooks.headerExtraKey() : '';
+      const s = [me, n, me && tagOfSlot(n), me && S.you.name, me && S.you.avatarId, me && S.you.points, me && S.you.rank, S.link, S.phase, getLang(), me && S.you.isProvider, quiet, extraKey].join('|');
       if (s === sig) return;
       sig = s;
       const gear = iconBtn('gear', openSettings, t('settings.title'), 'gear');
       if (me) {
         const si = slotInfo(n);
-        el.className = 'hdr me';
+        el.className = 'hdr me' + (extraKey ? ' ' + extraKey : '');
         el.style.setProperty('--slot', si.color);
         el.style.setProperty('--slot-text', si.textOn);
         document.documentElement.style.setProperty('--slot', si.color);
         document.documentElement.style.setProperty('--slot-deep', si.deep);
         document.documentElement.style.setProperty('--slot-light', si.light);
-        el.replaceChildren(
+        el.replaceChildren(...[
           h('div.hdr-who', slotMarker(n, 34), avatarTile(S.you.avatarId, 46), h('div.hdr-name', h('b.name', S.you.name),
             h('span.hdr-sub', S.phase === 'lobby' ? t('hdr.lobby') : t('hdr.score', { pts: S.you.points || 0, rank: S.you.rank || '–' })))),
-          badge(), gear);
+          badge(), extraKey && hooks.headerExtra ? hooks.headerExtra() : null, gear].filter(Boolean));
       } else {
         const b = quiet ? null : badge();
         el.className = 'hdr plain';

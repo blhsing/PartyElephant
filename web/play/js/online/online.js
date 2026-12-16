@@ -19,6 +19,7 @@ import { detectOnline, wantsTvView, whoAmI, signIn, signOut, speechUrl } from '.
 import { startPrefs, presetPick, notePref, flushPrefs, adoptPrefs } from './prefs.js';
 import { enableVoice, onSay, unlockVoice, setVoiceMuted, setVoiceVolume, voiceVolume, stopVoice } from './voice.js';
 import { settingsRows, syncCaptionSlot } from './screens.js';
+import { setAdminAccess, hasAdminAccess, onAdminChange, adminHeaderButton } from './adminlink.js';
 
 export const O = {
   config: null,
@@ -51,13 +52,22 @@ export async function initOnline({ start, detect = detectOnline } = {}) {
   hooks.setVoiceVolume = setVoiceVolume;
   hooks.voiceVolume = voiceVolume;
   hooks.screenMounted = syncCaptionSlot;
+  // the admin's crown in the online lobby / wait header (adminlink.js; the settings row and the TV view use the same helper)
+  hooks.headerExtraKey = () => (hasAdminAccess() && typeof document !== 'undefined' && document.body.dataset.screen === 'olobby' ? 'ol-admin-head' : '');
+  hooks.headerExtra = adminHeaderButton;
+  setAdminAccess({ online: true, me: null });
+  onAdminChange(() => changed());
   onChange(() => { if (S.phase === 'pick') presetPick(send); }); // a kart pick starts: ask for the saved car, talent and colour
   if (typeof addEventListener === 'function') {
     // iOS starts audio inside touchend / click, Android inside pointerdown: listen to all three
     for (const k of ['pointerdown', 'touchend', 'click']) addEventListener(k, unlockVoice, { capture: true, passive: true });
     addEventListener('pagehide', () => { flushPrefs(); });
   }
-  if (wantsTvView()) { O.tv = true; return true; }   // no sign-in needed to watch
+  if (wantsTvView()) {   // no sign-in needed to watch; an admin's cookie still shows the Admin control
+    O.tv = true;
+    if (config.tmcAuth) whoAmI().then((me) => setAdminAccess({ online: true, me })).catch(() => { });
+    return true;
+  }
   await resumeSession();
   return true;
 }
@@ -66,6 +76,7 @@ export async function initOnline({ start, detect = detectOnline } = {}) {
 async function resumeSession() {
   if (!O.config.tmcAuth) { begin(); return; }
   const me = await whoAmI();
+  setAdminAccess({ online: true, me });
   const kept = prefs[TOKEN_KEY];
   if (me) setAuth({ ...me, token: me.token || (kept && kept.employeeId === me.employeeId ? kept.token : null) });
   else if (kept && kept.token && kept.employeeId) setAuth(kept);   // the socket checks it (reject auth / 4401 → sign in again)
@@ -97,12 +108,14 @@ export async function submitSignIn(account, password, dwell = SIGNIN_DWELL_MS) {
     await sleep(dwell);
     setAuth(r);
     changed();
+    whoAmI().then((me) => setAdminAccess({ online: true, me: me && me.employeeId === r.employeeId ? me : null })).catch(() => { });
     await afterSignIn();
     changed();
   })();
   return r;
 }
 async function doSignOut() {
+  setAdminAccess({ online: true, me: null });
   await flushPrefs();
   try { await signOut(); } catch { }
   savePrefs({ [TOKEN_KEY]: null });
@@ -111,6 +124,7 @@ async function doSignOut() {
 /** The session is gone (reject auth, close 4401): forget it and show the sign-in form. */
 function signedOut() {
   if (!O.config || !O.config.tmcAuth) return;
+  setAdminAccess({ online: true, me: null });
   O.auth = null; S.tmcName = null; O.started = false; O.autoJoined = false;
   savePrefs({ [TOKEN_KEY]: null });
   if (S.conn) S.conn.close();

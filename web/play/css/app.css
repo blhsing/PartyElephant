@@ -2516,3 +2516,464 @@ html.rot180 .ol-drive-slot {
 /* online integration: the TV view fills the page (no phone header); a caption slot blocked by the drive HUD or a sheet hides its caption */
 body[data-screen="tv"] #hdr { display: none; }
 .ol-cap-slot.ol-blocked .ol-cap { visibility: hidden; }
+
+/* ============================================================
+   Party Elephant Online — shared administrator navigation
+   Lobby header, Settings and broadcast
+   ============================================================ */
+
+/* ---------- Shared native Admin link ---------- */
+
+.ol-admin-link {
+  color: var(--ink);
+  font-family: var(--font);
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ol-admin-link:visited {
+  color: var(--ink);
+}
+
+.ol-admin-link .ol-admin-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  line-height: 0;
+}
+
+.ol-admin-link .ol-admin-icon > .ic {
+  display: inline-flex;
+  width: 100%;
+  height: 100%;
+  flex: none;
+}
+
+/* Native links use the same shallow candy face as the TV
+   return pill. The outer anchor supplies the touch target. */
+
+.ol-admin-header,
+.ol-admin-tv {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 28px;
+  outline: none;
+}
+
+.ol-admin-face {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 5px;
+  background: #fff;
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 22px;
+  box-shadow:
+    inset 0 -3px 0 #E9DCC6,
+    0 2px 0 rgba(58, 35, 72, .16);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out,
+    background-color 90ms ease-out;
+}
+
+.ol-admin-header:active .ol-admin-face,
+.ol-admin-tv:active .ol-admin-face {
+  transform: translateY(2px);
+  box-shadow: inset 0 -1px 0 #E9DCC6;
+}
+
+.ol-admin-header:focus-visible .ol-admin-face,
+.ol-admin-tv:focus-visible .ol-admin-face {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.ol-admin-open:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+/* ---------- Lobby / wait header ---------- */
+
+.ol-admin-head {
+  gap: 8px;
+}
+
+.ol-admin-head .hdr-who {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ol-admin-head .hdr-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ol-admin-head .hdr-name b,
+.ol-admin-head .hdr-name .hdr-sub {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The negative block margin keeps the existing 62px header.
+   The touch target extends into its existing vertical padding. */
+
+.ol-admin-header {
+  width: 56px;
+  height: 56px;
+  margin: -5px -4px;
+  flex: 0 0 56px;
+}
+
+.ol-admin-header .ol-admin-face {
+  width: 40px;
+  height: 40px;
+  padding: 0 0 3px;
+  border-radius: 50%;
+  box-shadow: inset 0 -3px 0 #E9DCC6;
+}
+
+.ol-admin-header .ol-admin-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* Recover the width of the Admin control from the connection
+   label only while the Admin crown is present. */
+
+@media (max-width: 479px) {
+  .ol-admin-head {
+    gap: 6px;
+  }
+
+  .ol-admin-head .badge {
+    width: 36px;
+    min-width: 36px;
+    max-width: 36px;
+    height: 34px;
+    flex: 0 0 36px;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0;
+    padding: 0;
+    font-size: 0;
+    overflow: hidden;
+  }
+
+  .ol-admin-head .badge > span:not(.ic) {
+    display: none;
+  }
+
+  .ol-admin-head .badge > .ic,
+  .ol-admin-head .badge .ic {
+    display: inline-flex;
+    width: 22px;
+    height: 22px;
+    flex: none;
+  }
+}
+
+@media (max-width: 350px) {
+  .ol-admin-head {
+    gap: 4px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .ol-admin-head .hdr-who {
+    gap: 5px;
+  }
+
+  .ol-admin-head .hdr-who .slot {
+    width: 36px !important;
+    height: 36px !important;
+    padding: 3px;
+  }
+
+  .ol-admin-head .hdr-who > .av {
+    width: 38px !important;
+    height: 38px !important;
+  }
+
+  .ol-admin-head .hdr-name b {
+    font-size: 17px;
+  }
+
+  .ol-admin-head .hdr-name .hdr-sub {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+
+  .ol-admin-head .badge {
+    width: 34px;
+    min-width: 34px;
+    max-width: 34px;
+    flex-basis: 34px;
+  }
+
+  .ol-admin-head .badge .ic {
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+  }
+
+  .ol-admin-header .ol-admin-face {
+    width: 38px;
+    height: 38px;
+  }
+
+  .ol-admin-header .ol-admin-icon {
+    width: 23px;
+    height: 23px;
+  }
+}
+
+/* ---------- Settings card ---------- */
+
+.ol-admin-row {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.ol-admin-row > .ic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+
+.ol-admin-row .set-main {
+  min-width: 0;
+  gap: 10px;
+}
+
+.ol-admin-row .set-top {
+  min-height: 36px;
+}
+
+.ol-admin-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--ink);
+  opacity: .8;
+  overflow-wrap: anywhere;
+}
+
+.ol-admin-row .ol-admin-open.btn.small {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  margin-top: 2px;
+  gap: 8px;
+  padding: 7px 12px 11px;
+  border-radius: 18px;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: center;
+  font-size: 17px;
+}
+
+.ol-admin-open .ol-admin-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.ol-admin-open .lbl-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.ol-admin-open .lbl {
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+}
+
+@media (max-width: 350px) {
+  .ol-admin-row {
+    gap: 10px;
+  }
+
+  .ol-admin-row > .ic {
+    width: 32px;
+    height: 32px;
+  }
+
+  .ol-admin-row .ol-admin-open.btn.small {
+    padding-inline: 8px;
+    gap: 6px;
+    font-size: 16px;
+  }
+
+  .ol-admin-open .ol-admin-icon {
+    width: 23px;
+    height: 23px;
+  }
+
+  .ol-admin-desc {
+    font-size: 13.5px;
+  }
+}
+
+/* ---------- TV broadcast action group ---------- */
+
+.ol-admin-tv-tools {
+  position: absolute;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  width: max-content;
+  max-width: calc(
+    100% - var(--sal) - var(--sar) - 20px
+  );
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.ol-admin-tv-tools:empty {
+  display: none;
+}
+
+.ol-admin-tv-tools > * {
+  pointer-events: auto;
+}
+
+/* Desktop broadcast */
+
+.ol-admin-tools-desktop {
+  top: calc(var(--sat) + 10px);
+  right: calc(var(--sar) + 16px);
+  gap: 0;
+}
+
+.ol-admin-tv-desktop {
+  min-width: 96px;
+  min-height: 48px;
+}
+
+.ol-admin-tv-desktop .ol-admin-face {
+  min-width: 96px;
+  height: 38px;
+  padding: 4px 13px 6px 9px;
+  border-radius: 21px;
+}
+
+.ol-admin-tv-desktop .ol-admin-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.ol-admin-tv-desktop .ol-admin-label {
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Phone broadcast */
+
+.ol-admin-tools-phone {
+  top: calc(var(--sat) + 6px);
+  right: calc(var(--sar) + 10px);
+  gap: 0;
+}
+
+/* The wrapper owns the position. The original Back to playing
+   button retains its existing face and touch-target sizing. */
+
+.ol-admin-tv-tools .ol-tv-back {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  z-index: auto;
+  flex: none;
+  min-height: 56px;
+  margin: 0;
+}
+
+.ol-admin-tv-phone {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+}
+
+.ol-admin-tv-phone .ol-admin-face {
+  width: 38px;
+  height: 38px;
+  padding: 0 0 3px;
+  border-radius: 50%;
+}
+
+.ol-admin-tv-phone .ol-admin-icon {
+  width: 22px;
+  height: 22px;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .ol-admin-tools-phone {
+    top: calc(var(--sat) + 2px);
+    right: calc(var(--sar) + 8px);
+  }
+}
+
+/* ---------- Desktop pointer feedback ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .ol-admin-header:hover .ol-admin-face,
+  .ol-admin-tv:hover .ol-admin-face {
+    background: #FFF4CF;
+  }
+
+  .ol-admin-open:hover {
+    --c: #FFF4CF;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-admin-face,
+  .ol-admin-open {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .ol-admin-header:active .ol-admin-face,
+  .ol-admin-tv:active .ol-admin-face {
+    transform: none;
+  }
+}

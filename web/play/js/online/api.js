@@ -78,7 +78,7 @@ export async function whoAmI() {
   const r = await call('GET', 'api/online/auth/me');
   const d = r.data;
   if (!r.ok || !d || d.ok === false || d.signedIn === false || !d.employeeId) return null;
-  return { ok: true, employeeId: String(d.employeeId), name: d.name || '', token: d.token || null, prefs: d.prefs && typeof d.prefs === 'object' ? d.prefs : null };
+  return { ok: true, employeeId: String(d.employeeId), name: d.name || '', token: d.token || null, admin: d.admin === true, prefs: d.prefs && typeof d.prefs === 'object' ? d.prefs : null };
 }
 export const signOut = () => call('POST', 'api/online/auth/signout', {});
 
