@@ -33,6 +33,7 @@ const popM = await import('../play/js/tv/poptv.js');
 const sizM = await import('../play/js/tv/sizzletv.js');
 const othM = await import('../play/js/tv/othertv.js');
 const entryM = await import('../play/js/tv/entry.js');
+const adminM = await import('../play/js/online/adminlink.js');
 const S = await import('./tv-synth.mjs');
 const { TrackModel } = await import('../play/js/rallytrack.js');
 
@@ -372,6 +373,19 @@ await test('?tv=1 opens it; a room, ?tv=0, the dev server or a phone never; a de
   assert.equal(await entryM.tvWanted(L(''), { fetch: ok, desktop: true }), true);
   assert.equal(await entryM.tvWanted(L(''), { fetch: async () => ({ ok: false }), desktop: true }), false, 'no online service: the party page as before');
   assert.equal(await entryM.tvWanted(L(''), { fetch: async () => { throw new Error('offline'); }, desktop: true }), false);
+});
+
+await test('the Admin button: only for a signed-in admin, opening /PartyElephant/admin/ in a new tab', async () => {
+  const loc = { protocol: 'https:', host: 'x.net', pathname: '/PartyElephant/', search: '' };
+  assert.equal(adminM.adminUrl(loc), 'https://x.net/PartyElephant/admin/');
+  const answer = (status, body) => async (u) => { answer.url = u; return { ok: status === 200, status, json: async () => body }; };
+  const doc = { createElement: () => { const el = { dataset: {}, attrs: {}, kids: [], setAttribute(k, v) { this.attrs[k] = v; }, append(x) { this.kids.push(x); } }; return el; } };
+  const a = await adminM.adminButton({ loc, document: doc, fetch: answer(200, { ok: true, signedIn: true, admin: true }), className: 'tv-tool', label: 'Admin' });
+  assert.ok(a); assert.equal(a.href, 'https://x.net/PartyElephant/admin/'); assert.equal(a.target, '_blank'); assert.equal(a.className, 'tv-tool');
+  assert.equal(answer.url, 'https://x.net/PartyElephant/api/online/auth/me');
+  assert.equal(await adminM.adminButton({ loc, document: doc, fetch: answer(200, { ok: true, signedIn: true, admin: false }) }), null, 'not an admin');
+  assert.equal(await adminM.adminButton({ loc, document: doc, fetch: answer(401, { ok: false, signedIn: false }) }), null, 'not signed in: no button, no prompt');
+  assert.equal(await adminM.isAdmin({ loc, fetch: async () => { throw new Error('offline'); } }), false);
 });
 
 console.log('synthetic frames');

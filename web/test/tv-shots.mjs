@@ -2,7 +2,8 @@
 // with headless Chrome or Edge over the DevTools protocol (no library). Needs web/test/models-serve.mjs running.
 //   node web/test/tv-shots.mjs [outDir=.local/tv-shots] [base=http://127.0.0.1:47831] [cases...]
 //   A case is scene[,key=value...]: scene lobby|pick|practice|countdown|rally|pop|sizzle|glide|trapdoor|bumper|results|ranking|podium;
-//   keys: gfx=basic|low|standard|high|ultra, w=, h= (CSS px, default 1600x900), dpr= (default 1), lang=en|zh-TW, n= players, say=1, settle= s.
+//   keys: gfx=basic|low|standard|high|ultra, w=, h= (CSS px, default 1600x900), dpr= (default 1), lang=en|zh-TW, n= players, say=1, settle= s,
+//   admin=1 (signed in as an admin: the Admin button), panel=1 (the graphics panel open), burn=ms (busy work per frame: the fps monitor's step-down, with its toast).
 //   e.g.  rally,gfx=high,say=1   lobby,w=844,h=390,dpr=3   ranking,lang=zh-TW
 // Prints per case the page's stats (screen, graphics level, fps, the game view's renderer stats) and every page exception; writes results.json.
 import { spawn } from 'node:child_process';
@@ -46,8 +47,7 @@ for (const c of cases) {
   const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
   await call('Page.enable', {}, sessionId); await call('Runtime.enable', {}, sessionId);
   await call('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: dpr, mobile: !!o.mobile }, sessionId);
-  if (o.gfx) await call('Runtime.evaluate', { expression: `localStorage.setItem('pe.tvgfx', JSON.stringify({ v: 1, pref: '${o.gfx}', res: '${o.res || 'auto'}', detected: { level: 'high', why: 'test', gpu: 'harness', at: Date.now() } }))` }, sessionId).catch(() => {});
-  const qs = new URLSearchParams({ scene, ...(o.gfx ? { tvgfx: o.gfx } : {}), ...(o.lang ? { lang: o.lang } : {}), ...(o.n ? { n: o.n } : {}), ...(o.say ? { say: '1' } : {}), settle: o.settle || (['rally', 'pop', 'practice', 'countdown'].includes(scene) ? '9' : scene === 'sizzle' ? '8' : '5') });
+  const qs = new URLSearchParams({ scene, ...(o.gfx ? { tvgfx: o.gfx } : {}), ...(o.lang ? { lang: o.lang } : {}), ...(o.n ? { n: o.n } : {}), ...(o.say ? { say: '1' } : {}), ...(o.panel ? { panel: '1' } : {}), ...(o.admin ? { admin: '1' } : {}), ...(o.burn ? { burn: o.burn } : {}), settle: o.settle || (['rally', 'pop', 'practice', 'countdown'].includes(scene) ? '9' : scene === 'sizzle' ? '8' : '5') });
   await call('Page.navigate', { url: `${base}/test/tv-view.html?${qs}` }, sessionId);
   let r = null;
   for (let i = 0; i < 120; i++) {
@@ -61,7 +61,7 @@ for (const c of cases) {
   fs.writeFileSync(file, Buffer.from(shot.data, 'base64'));
   results[c] = { file, ...(r || {}), errors };
   const st = r && r.stats;
-  console.log(c, JSON.stringify({ ready: r && r.ready, screen: st && st.screen, gfx: st && st.gfx, fps: st && st.fps, game: st && st.game && { w: st.game.w, h: st.game.h, drawMs: st.game.drawMs, karts: st.game.karts, pose: st.game.pose, cells: st.game.cells, models: st.game.models && { mode: st.game.models.mode, loaded: st.game.models.loaded } }, errors: errors.length }));
+  console.log(c, JSON.stringify({ ready: r && r.ready, screen: st && st.screen, gfx: st && st.gfx, fps: st && st.fps, game: st && st.game && { w: st.game.w, h: st.game.h, drawMs: st.game.drawMs, karts: st.game.karts, pose: st.game.pose, cells: st.game.cells, models: st.game.models && { mode: st.game.models.mode, loaded: st.game.models.loaded } }, levels: r && r.levels, toast: r && r.toast, errors: errors.length }));
   await call('Target.closeTarget', { targetId });
 }
 fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify(results, null, 1));
