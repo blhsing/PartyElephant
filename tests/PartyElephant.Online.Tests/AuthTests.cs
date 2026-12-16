@@ -107,29 +107,63 @@ public class AuthTests
     }
 
     [Fact]
-    public async Task Party_laptop_api_needs_the_host_key()
+    public async Task Party_laptop_api_speaks_the_laptops_shapes()
     {
         await using var server = await TestServer.StartAsync();
         var c = server.Client();
-        c.DefaultRequestHeaders.Remove("X-PE");
-        Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("api/online/host/players?ids=902216")).StatusCode);
+        c.DefaultRequestHeaders.Remove("X-PE");   // the host API needs only its key
+
+        // a wrong or missing key: 403 without the {ok:false} body (the laptop tells it from a wrong password)
+        var noKey = await c.PostAsJsonAsync("api/online/host/auth/verify", new { account = "100002", password = "pw-100002" });
+        Assert.Equal(HttpStatusCode.Forbidden, noKey.StatusCode);
+        Assert.Equal("", await noKey.Content.ReadAsStringAsync());
+        c.DefaultRequestHeaders.Add("X-PE-Host-Key", "wrong");
+        Assert.Equal(HttpStatusCode.Forbidden, (await c.GetAsync("api/online/host/players?ids=100002")).StatusCode);
+        c.DefaultRequestHeaders.Remove("X-PE-Host-Key");
         c.DefaultRequestHeaders.Add("X-PE-Host-Key", TestServer.HostKey);
 
+        // the check: 200 {ok, employeeId, name}; a wrong password 401 {ok:false}; no cookie
         var v = await c.PostAsJsonAsync("api/online/host/auth/verify", new { account = "100002", password = "pw-100002" });
         var vb = await v.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(vb.GetProperty("ok").GetBoolean());
         Assert.Equal("100002", vb.GetProperty("employeeId").GetString());
+        Assert.Equal("王小明", vb.GetProperty("name").GetString());
         Assert.False(v.Headers.Contains("Set-Cookie"));
+        var bad = await c.PostAsJsonAsync("api/online/host/auth/verify", new { account = "100002", password = "nope" });
+        Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);
+        Assert.False((await bad.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ok").GetBoolean());
 
-        var up = await c.PostAsJsonAsync("api/online/host/results", new
-        {
-            gameId = "party-1",
-            rounds = new[] { new { index = 0, minigame = "pop", results = new[] { new { employeeId = "100002", place = 1, points = 12 }, new { employeeId = "bot:3", place = 2, points = 8 } } } },
-        });
-        Assert.Equal(1, (await up.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("added").GetInt32());
-        var players = await c.GetFromJsonAsync<JsonElement>("api/online/host/players?ids=100002,999");
-        var p = players.GetProperty("players").EnumerateArray().Single();
-        Assert.Equal(1, p.GetProperty("summary").GetProperty("wins").GetInt32());
-        Assert.Equal("party", p.GetProperty("rounds")[0].GetProperty("source").GetString());
+        // results upload (docs/TMC_LAPTOP_MODE.md "Results upload"); the same round again is 409
+        var body = """
+            {"source":"party","gameId":"20261218-170512","rounds":[{"key":"20261218-170512-r3","round":3,"game":"rally",
+              "at":"2026-12-18T17:31:02+08:00","field":12,"players":[{"employeeId":"100200","name":"林雅美","place":2,"points":8},
+              {"employeeId":"100002","name":"王小明","place":1,"points":10}]}]}
+            """;
+        var up = await c.PostAsync("api/online/host/results", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.OK, up.StatusCode);
+        Assert.Equal(2, (await up.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("added").GetInt32());
+        var again = await c.PostAsync("api/online/host/results", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        var junk = await c.PostAsync("api/online/host/results", new StringContent("""{"rounds":[{"game":"rally"}]}""", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, junk.StatusCode);
+        Assert.Equal("林雅美", server.Store.GetPlayer("100200")!.Name);   // never signed in here: named from the upload
+
+        // profile sync: {players:[{employeeId, name, prefs:{...}, history:[{game, place, points, field, at, source}]}]}
+        server.Store.UpdatePrefs("100002", new Store.PlayerPrefs(Avatar: "elf_04", Paint: 7, Talent: "iceRink", Car: "snowplow", Lang: "zh-TW"));
+        var players = await c.GetFromJsonAsync<JsonElement>("api/online/host/players?ids=100002,999,100200");
+        var list = players.GetProperty("players").EnumerateArray().ToList();
+        Assert.Equal(2, list.Count);
+        var p = list.Single(x => x.GetProperty("employeeId").GetString() == "100002");
+        Assert.Equal("王小明", p.GetProperty("name").GetString());
+        Assert.Equal("elf_04", p.GetProperty("prefs").GetProperty("avatar").GetString());
+        Assert.Equal(7, p.GetProperty("prefs").GetProperty("paint").GetInt32());
+        var h = Assert.Single(p.GetProperty("history").EnumerateArray());
+        Assert.Equal("rally", h.GetProperty("game").GetString());
+        Assert.Equal(1, h.GetProperty("place").GetInt32());
+        Assert.Equal(10, h.GetProperty("points").GetInt32());
+        Assert.Equal(12, h.GetProperty("field").GetInt32());
+        Assert.Equal("party", h.GetProperty("source").GetString());
+        Assert.True(DateTimeOffset.TryParse(h.GetProperty("at").GetString(), out _));
     }
 }
 
