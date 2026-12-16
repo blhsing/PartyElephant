@@ -584,7 +584,7 @@ object BuildSuite(string name, RallyTrack track, bool embed, bool labOnly = fals
     duels.Add(Duel("brake_into", "dasher", (R0 + 10, 0, 22, 0), "dasher", (R0 + 12, 0.3f, 4, 0), [(60, 0f, A), (120, 0f, A)], [(180, 0f, 0)]));     // 3 s: an off-centre hit turns the kart, and far beyond the hit 2 mm of rounding in the view decide whether it catches a boost strip
     }
 
-    var cars = RallyCars.All.Select(c => new { id = c.Id, top = c.Top, acc = c.Acc, yaw = c.Yaw, grip = c.Grip, drift = c.DriftCharge, ignore = c.Ignore, ice = c.IceGrip, lift = c.JumpLift }).ToArray();
+    var cars = RallyCars.All.Select(c => new { id = c.Id, top = c.Top, acc = c.RallyAcc, yaw = c.Yaw, grip = c.Grip, drift = c.DriftCharge, ignore = c.Ignore, ice = c.RallyIceGrip, lift = c.JumpLift }).ToArray();
     Console.WriteLine($"{name}: lap {M.Length:F1} m; {P.Length} pieces; {scenarios.Count} scenarios, {duels.Count} duels, {probes.Count} probes, {elemProbes.Count} element probes; straight at rel {R0:F0}");
     return new { name, track = embed ? JsonNode.Parse(PhoneJson(track)) : null, length = M.Length, startS = M.StartS, count = M.Count, straightRel = R0, cars, probes, elemProbes, duels, scenarios };
 }

@@ -600,7 +600,7 @@ public partial class JingleRally : SimBase, IKartGround
         if (surf is RallySurface.Snow or RallySurface.DeepSnow) { capMul = 1f - (1f - capMul) * (1f - ignore); gripS = 1f - (1f - gripS) * (1f - 0.5f * ignore); }
         if (surf == RallySurface.Verge) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
         if (surf is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly or RallySurface.Trail) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
-        if (surf is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil) gripS *= car.IceGrip;
+        if (surf is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil) gripS *= car.RallyIceGrip;
         if (k.StickyTicks > 0) capMul *= 0.55f;
         gripS *= RinkGripAt(i, k);         // an ice rink (talent) under the kart
         if (surf == RallySurface.Boost && k.Grounded && k.BoostTicks < 20)
@@ -629,7 +629,7 @@ public partial class JingleRally : SimBase, IKartGround
                 if (acc || boosting || stripBoost)
                 {
                     float r = Math.Clamp(vf / topNow, 0f, 1f);
-                    float a = vf < 0 ? car.Acc * 1.2f : (car.Acc + (boosting ? BoostAccel * k.BoostStr : 0f)) * (1f - r * r);
+                    float a = vf < 0 ? car.RallyAcc * 1.2f : (car.RallyAcc + (boosting ? BoostAccel * k.BoostStr : 0f)) * (1f - r * r);
                     vf += MathF.Max(0f, a) * dt;
                 }
                 else if (br)
@@ -1008,7 +1008,7 @@ public partial class JingleRally : SimBase, IKartGround
         if (acc || boosting)
         {
             float r = Math.Clamp(v / topD, 0f, 1f);
-            v += MathF.Max(0f, (car.Acc + (boosting ? BoostAccel * k.BoostStr : 0f)) * 0.8f * (1f - r * r)) * dt;
+            v += MathF.Max(0f, (car.RallyAcc + (boosting ? BoostAccel * k.BoostStr : 0f)) * 0.8f * (1f - r * r)) * dt;
         }
         v -= 1.2f * dt + pull * dt;
         v = SpeedStrips.StepSpeed(k.Strip, v, topBase * 0.97f, dt);

@@ -121,7 +121,7 @@ public partial class JingleRally
         k.BotNoise = k.BotNoise * 0.93f + Gauss(rng) * noiseAmp * 0.25f;
 
         // steering: feed-forward for the line's curvature, plus a correction for what the aim point says beyond that
-        float gripS = RallyTrackModel.SurfaceGrip(k.Surface) * (k.Surface is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil ? k.Car.IceGrip : 1f);
+        float gripS = RallyTrackModel.SurfaceGrip(k.Surface) * (k.Surface is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil ? k.Car.RallyIceGrip : 1f);
         float aGrip = gripS * TyreGrip * k.Car.Grip;
         float yawMax = MathF.Max(MathF.Min(k.Car.Yaw * Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f), 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f)), 0.3f * k.Car.Yaw);
         float kappa = m.LineCurvature(s + 0.2f * MathF.Max(speed, 6f));
