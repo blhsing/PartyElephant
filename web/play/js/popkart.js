@@ -7,7 +7,7 @@
 // Not predicted (the server decides, the phone snaps or blends to it): hits from other karts and items, falls and carries, the ice plate counter, gates.
 // Constants below are copies of the C# ones: change both.
 import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF } from './rallytrack.js';
-import { CARS, K, HZ, DT, BUMP_RESTITUTION, trait } from './rallykart.js';
+import { PLAIN_CARS as CARS, K, HZ, DT, BUMP_RESTITUTION, trait } from './rallykart.js';      // the plain stat tables (Pop has no Rally scales)
 import { inCircle, discVelocity, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
 import { PE, contains, pressStamping, trainCarAngles, armHitsOf, armAngleOf, armRateOf, armRadius, armCount, STEP_UP, DROP_OFF, LAND_REACH } from './popmodel.js';
 
