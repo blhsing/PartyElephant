@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The online hosts (docs/ONLINE_SERVICE_PLAN.md item 7): line choice, speech clips and the optional writer.
+       A library of its own so it builds and tests before the PartyElephant.Online project exists; that project
+       references it (and excludes Hosts/** from its own compile items). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>PartyElephant.Online.Hosts</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Concentus" Version="2.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\PartyElephant.Core\PartyElephant.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PartyElephant.Online.Hosts.Tests" />
+  </ItemGroup>
+
+</Project>
