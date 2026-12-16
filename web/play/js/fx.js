@@ -1,8 +1,16 @@
 // Party Elephant phone page: sounds (Web Audio), haptics, screen flash / edge glow, confetti, wake lock.
 import { h, prefs, env, clamp } from './base.js';
 import { onTap } from './widgets.js';
+import { S, inMinigame, onChange } from './store.js';
 
 // ---------------------------------------------------------------- audio
+// The phone is silent except on Sizzle Cube's play screen (its sizzle loops and cues): every sound path below (play,
+// loopSound, preloadSound, unlockAudio, the music element) asks this first, so nothing is loaded, decoded or played elsewhere.
+// Haptics and the screen glow are not affected.
+export function soundAllowed() {
+  const st = S.st;
+  return !!(st && st.playing && st.minigame && st.minigame.id === 'sizzle' && inMinigame() && !S.bye && !S.handoff && !(S.you && S.you.left));
+}
 const AC = globalThis.AudioContext || globalThis.webkitAudioContext;
 let ctx = null, sfxGain = null, musicGain = null, musicEl = null;
 const buffers = new Map();   // name → AudioBuffer | 'missing'
@@ -32,10 +40,11 @@ function ensureCtx() {
 export function applyVolumes() {
   if (sfxGain) sfxGain.gain.value = prefs.sfxOn ? clamp(prefs.sfxVol, 0, 1) : 0;
   if (musicGain) musicGain.gain.value = prefs.musicOn ? clamp(prefs.musicVol, 0, 1) * 0.6 : 0;
-  if (musicEl) { musicEl.volume = prefs.musicOn ? clamp(prefs.musicVol, 0, 1) * 0.6 : 0; if (!prefs.musicOn) musicEl.pause(); else musicEl.play().catch(() => { }); }
+  if (musicEl) { musicEl.volume = prefs.musicOn ? clamp(prefs.musicVol, 0, 1) * 0.6 : 0; if (!prefs.musicOn || !soundAllowed()) musicEl.pause(); else musicEl.play().catch(() => { }); }
 }
 async function loadSound(name) {
   if (buffers.has(name)) return buffers.get(name);
+  if (!ctx || !soundAllowed()) return null; // not cached: asked again on the next call
   const m = await loadManifest();
   const entry = (m.sounds || {})[name];
   const files = entry ? entry.files : [name + '.m4a', name + '.mp3'];
@@ -58,7 +67,7 @@ const SYNTH = { // fallback beeps when a file is missing: [frequency, seconds, t
 };
 /** Plays a named phone sound (web/play/audio/manifest.json). Never throws; silent until the first user tap. */
 export function play(name, vol = 1) {
-  if (!prefs.sfxOn || !ensureCtx() || ctx.state !== 'running') return;
+  if (!prefs.sfxOn || !soundAllowed() || !ensureCtx() || ctx.state !== 'running') return;
   const b = buffers.get(name);
   if (b === undefined) { loadSound(name).then((x) => { if (x) play(name, vol); }); return; }
   try {
@@ -87,11 +96,12 @@ export function loopSound(name, vol, bright = 1) {
 }
 export function stopLoops() { loopWant.clear(); [...loopVoice.keys()].forEach(syncLoop); }
 /** Loads a (lazy) sound ahead of time, e.g. when a minigame screen opens. */
-export function preloadSound(name) { if (ctx && !buffers.has(name)) loadSound(name); }
+export function preloadSound(name) { if (ctx && !buffers.has(name) && soundAllowed()) loadSound(name); }
 function syncLoop(name) {
+  const allowed = soundAllowed();
   const want = loopWant.get(name);
-  if (want) ensureCtx(); // suspended until the first tap on iOS; unlockAudio() re-syncs the loops on resume
-  const live = want && !document.hidden && ctx && ctx.state === 'running';
+  if (want && allowed) ensureCtx(); // suspended until the first tap on iOS; unlockAudio() re-syncs the loops on resume
+  const live = want && allowed && !document.hidden && ctx && ctx.state === 'running';
   let v = loopVoice.get(name);
   if (!live) {
     if (v) {
@@ -102,7 +112,7 @@ function syncLoop(name) {
     return;
   }
   const b = buffers.get(name);
-  if (b === undefined) { loadSound(name).then(() => syncLoop(name)); return; }
+  if (b === undefined) { loadSound(name).then((x) => { if (x) syncLoop(name); }); return; }
   if (b === 'missing') return;
   const t0 = ctx.currentTime;
   if (!v) {
@@ -121,12 +131,15 @@ function syncLoop(name) {
   v.gain.gain.setTargetAtTime(want.vol, t0, 0.06);
   v.filter.frequency.setTargetAtTime(brightHz(want.bright), t0, 0.08);
 }
-document.addEventListener('visibilitychange', () => { new Set([...loopWant.keys(), ...loopVoice.keys()]).forEach(syncLoop); });
+const syncLoops = () => { new Set([...loopWant.keys(), ...loopVoice.keys()]).forEach(syncLoop); };
+document.addEventListener('visibilitychange', syncLoops);
+// leaving Sizzle Cube's play screen (or coming back) silences / resumes the loops and the music at once
+onChange(() => { syncLoops(); if (musicEl && !soundAllowed()) musicEl.pause(); });
 export const loopState = () => Object.fromEntries([...loopVoice.keys()].map((n) => [n, +loopVoice.get(n).gain.gain.value.toFixed(3)])); // tests
 
 /** Call from any user gesture: unlocks audio on iOS/Android and preloads the sounds. */
 export function unlockAudio() {
-  if (!ensureCtx()) return;
+  if (!soundAllowed() || !ensureCtx()) return; // outside Sizzle Cube no context is made and nothing is preloaded
   if (ctx.state !== 'running') ctx.resume().then(() => loopWant.forEach((_, n) => syncLoop(n))).catch(() => { });
   if (!unlockAudio.done) {
     unlockAudio.done = true;
