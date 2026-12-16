@@ -168,6 +168,8 @@ public sealed class TunnelListener : IConnectionListener
         {
             var socket = new ClientWebSocket();
             socket.Options.SetRequestHeader(TunnelExtensions.KeyHeader, _options.Key);
+            // also the key's SHA-256 as a subprotocol: Skyhigh's TLS inspection (aiservices) drops the key header on the upgrade
+            socket.Options.AddSubProtocol("pe-tunnel." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_options.Key))).ToLowerInvariant());
             socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
             socket.Options.CollectHttpResponseDetails = true;
             if (!string.IsNullOrEmpty(_options.Proxy)) socket.Options.Proxy = new WebProxy(_options.Proxy);

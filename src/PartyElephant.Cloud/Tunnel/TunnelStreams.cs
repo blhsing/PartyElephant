@@ -10,6 +10,8 @@ namespace PartyElephant.Cloud.Tunnel;
 public static class TunnelProtocol
 {
     public const string KeyHeader = "X-Tunnel-Key";
+    /// <summary>The key's SHA-256 (hex) as a WebSocket subprotocol, for proxies that drop the key header on upgrades.</summary>
+    public const string SubProtocolPrefix = "pe-tunnel.";
     /// <summary>On the 101 answer to a tunnel connection: the client only keeps connections that carry it.</summary>
     public const string FrontHeader = "X-Tunnel-Front";
     public const string ConnectPath = "/_tunnel/connect";

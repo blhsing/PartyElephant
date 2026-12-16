@@ -36,6 +36,13 @@ public sealed class TunnelFront
     private static readonly PathString[] Forwarded = ["/online", "/api/online", "/admin"];
 
     private readonly byte[]? _keyDigest;
+    private volatile string? _lastRefusal;
+
+    private static byte[]? HexDigest(ReadOnlySpan<char> hex)
+    {
+        if (hex.Length != 64) return null;
+        try { return Convert.FromHexString(hex); } catch (FormatException) { return null; }
+    }
     private readonly TimeSpan _wait;
     private readonly TunnelEventLog _log;
     private readonly OriginConnections _origins;
@@ -97,7 +104,7 @@ public sealed class TunnelFront
         if (path.Equals(TunnelProtocol.StatusPath, StringComparison.OrdinalIgnoreCase))
         {
             context.Response.Headers.CacheControl = "no-store";
-            await context.Response.WriteAsJsonAsync(new { connected = _origins.Count > 0, connections = _origins.Count });
+            await context.Response.WriteAsJsonAsync(new { connected = _origins.Count > 0, connections = _origins.Count, lastRefusal = _lastRefusal });
             return;
         }
         if (!IsForwarded(path)) { await next(); return; }
@@ -122,14 +129,21 @@ public sealed class TunnelFront
     private async Task AcceptOriginAsync(HttpContext context)
     {
         var presented = context.Request.Headers[TunnelProtocol.KeyHeader].ToString();
-        if (_keyDigest is null || !context.WebSockets.IsWebSocketRequest
-            || !CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(presented)), _keyDigest))
+        // the key's SHA-256 as a WebSocket subprotocol ("pe-tunnel.<hex>"): a TLS-inspecting proxy (Skyhigh on aiservices) passes the
+        // upgrade's subprotocol on but not every custom header
+        string? subProtocol = context.WebSockets.WebSocketRequestedProtocols.FirstOrDefault(p => p.StartsWith(TunnelProtocol.SubProtocolPrefix, StringComparison.Ordinal));
+        bool keyOk = _keyDigest is not null && (
+            presented.Length > 0 && CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(presented)), _keyDigest)
+            || subProtocol is not null && HexDigest(subProtocol.AsSpan(TunnelProtocol.SubProtocolPrefix.Length)) is { } d && CryptographicOperations.FixedTimeEquals(d, _keyDigest));
+        if (!keyOk || !context.WebSockets.IsWebSocketRequest)
         {
+            // why, for /_tunnel/status (never the key): which of key header, subprotocol and upgrade arrived
+            _lastRefusal = $"{DateTimeOffset.UtcNow:O} ws={context.WebSockets.IsWebSocketRequest} header={(presented.Length > 0 ? "present" : "absent")} subprotocol={(subProtocol is null ? "absent" : "present")} keyOk={keyOk} proto={context.Request.Protocol}";
             context.Response.StatusCode = 401;
             return;
         }
         context.Response.Headers[TunnelProtocol.FrontHeader] = "1";
-        using var socket = await context.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext { KeepAliveInterval = KeepAlive });
+        using var socket = await context.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext { KeepAliveInterval = KeepAlive, SubProtocol = subProtocol });
         var stream = new TrackedStream(socket);
         _origins.Add(stream);
         _log.Write($"origin connected from {ClientAddress(context)} ({_origins.Count} open)");

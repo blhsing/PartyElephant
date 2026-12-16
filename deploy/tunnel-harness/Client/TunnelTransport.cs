@@ -138,6 +138,10 @@ public sealed class TunnelListener : IConnectionListener
     private readonly Channel<ConnectionContext> _accepted = Channel.CreateUnbounded<ConnectionContext>();
     private readonly CancellationTokenSource _stop = new();
     private readonly List<Task> _loops = [];
+    private static int _live;
+    /// <summary>Tunnel connections open right now, and the last failure (the online admin health line).</summary>
+    public static int Live => Volatile.Read(ref _live);
+    public static string? LastError { get; private set; }
 
     public TunnelListener(TunnelEndPoint endpoint, TunnelOptions options, ILogger log)
     {
@@ -164,6 +168,8 @@ public sealed class TunnelListener : IConnectionListener
         {
             var socket = new ClientWebSocket();
             socket.Options.SetRequestHeader(TunnelExtensions.KeyHeader, _options.Key);
+            // also the key's SHA-256 as a subprotocol: Skyhigh's TLS inspection (aiservices) drops the key header on the upgrade
+            socket.Options.AddSubProtocol("pe-tunnel." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_options.Key))).ToLowerInvariant());
             socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
             socket.Options.CollectHttpResponseDetails = true;
             if (!string.IsNullOrEmpty(_options.Proxy)) socket.Options.Proxy = new WebProxy(_options.Proxy);
@@ -179,12 +185,14 @@ public sealed class TunnelListener : IConnectionListener
                 backoff = TimeSpan.FromSeconds(1);
                 var connection = new TunnelConnection(new WebSocketStream(socket), EndPoint);
                 await _accepted.Writer.WriteAsync(connection, stop);
-                await connection.Closed;   // Kestrel serves it until either side ends it
+                Interlocked.Increment(ref _live); LastError = null;
+                try { await connection.Closed; } finally { Interlocked.Decrement(ref _live); }   // Kestrel serves it until either side ends it
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { socket.Dispose(); return; }
             catch (Exception ex)
             {
                 socket.Dispose();
+                LastError = ex.Message;
                 _log.LogWarning("Internet tunnel connection failed ({Message}); retrying in {Delay}", ex.Message, backoff);
                 try { await Task.Delay(backoff, stop); } catch (OperationCanceledException) { return; }
                 backoff = TimeSpan.FromSeconds(Math.Min(30, backoff.TotalSeconds * 2));
