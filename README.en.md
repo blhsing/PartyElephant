@@ -155,7 +155,7 @@ network, copy the screen, and quit. Opening it during a game pauses the game. Th
 - **Settings** (changeable at any time, also mid-game; every change is announced on the TV and recorded), on three
   pages that each fit on one screen without scrolling, with Reset to defaults beside the page tabs:
   - **Game**: minigames and number of rounds, optional time limit (abort the current game or let it finish), Jingle
-    Rally options (laps, **Time of day**: Random, Day, Sunset run or Night, split screen), white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
+    Rally options (laps, 1 to 5, **Time of day**: Random, Day, Sunset run or Night, split screen), white elephant on or off, steal limit and whether it counts per player or per gift, jump-in
     countdown, and bots (total players and skill).
   - **Display & sound**: language, fullscreen, **Player labels** (Name only or Badge + name), music, sound effects,
     live commentary and crowd noise, lowering music and sound while the hosts speak (on by default), and the hotspot name and password.
@@ -234,6 +234,8 @@ and vibration settings) and recognises them when they reconnect, even at the nex
   in the real browser as the same player. If that hand-off is lost, the player picks themselves from a "That's me"
   list.
 - **Settings**: language, sound volume, vibration on/off, graphics quality, and quit (with a confirmation).
+- **Sound**: the phone stays silent apart from Sizzle Cube, where it plays the sizzle of your own pan; music, sound
+  effects and the hosts all come from the TV.
 
 **Controls**: each minigame uses one of five control schemes. The phone shows the rules and a Ready button during
 practice. When a game needs motion, the phone asks for motion permission and calibrates while you hold it
@@ -315,7 +317,7 @@ Item effects on the phone, from the Jingle Pop item harness (`web/test/pop-items
 strong buzz to flip, a tick when a dash is fully charged and a kick scaled by its power, bumps scaled by collision
 force, a jolt when you get shoved, a tick for each of the last seconds while you stand on a trapdoor, and "your turn"
 and "your gift was stolen" in the white elephant. **iPhone browsers have no vibration API**:
-there, game events use a screen flash and sound instead, and on iOS 18+ on-screen buttons give a light system tick
+there, game events use a screen flash instead, and on iOS 18+ on-screen buttons give a light system tick
 when pressed. Vibration can be turned off per phone.
 
 **White elephant on the phone**: your turn (unwrap or steal), the jump-in button with its countdown ring, a camera
@@ -408,8 +410,8 @@ Players rank in reverse order of falling off.
 
 ![Jingle Rally on Santa's Workshop Run: the director's wide shot of the pack, a kart spinning out in an eggnog slick, another with a boost plume, the item ticker with its 3D icons, the standings tower, the minimap of tagged badges and the inset](docs/media/en/rally-race.jpg)
 
-A 3D kart race for up to 36 players, two to five laps (three by default) of **Santa's Workshop Run** or **Toyland
-Circuit**, by day, by night or as a sunset run, sometimes mirrored. There are six festive cars with different speed, acceleration,
+A 3D kart race for up to 36 players, one to five laps (three by default; the host sets it in the settings on the TV
+or on the phone) of **Santa's Workshop Run** or **Toyland Circuit**, by day, by night or as a sunset run, sometimes mirrored. There are six festive cars with different speed, acceleration,
 grip, weight and drift (every player picks one before practice, see "Kart pick and talents" below; the bots have their own), each driven by the player's
 own character, who leans into the turns and cheers or sulks with the race. Drift through
 corners for a boost, take the boost pads and the jumps, and stay on the road: there are no guard rails, the snowy verge
@@ -417,7 +419,7 @@ is slow, and a kart that drives off the edge or into a ravine is carried back by
 a 30-second countdown for everyone else. The grid is the reverse of the overall ranking, so the last-placed player
 starts on pole.
 
-<!-- TODO(rally-pace): race length and kart speeds per class, once the Rally speed and class balance retune is final. -->
+The karts run at the original, calmer pace. <!-- TODO(rally-pace): race length at the original pace (Santa's Workshop Run, 3 laps, items and talents on: the winners and the whole field for Easy, Normal, Hard and Expert) and the class balance. -->
 
 **Boost strips and item rows.** Green boost strips and red slow strips cover 35–45 % of the road on Santa's Workshop
 Run, so picking a line is part of the race. The item boxes stand in rows of five or six across the road and come back
@@ -464,10 +466,10 @@ Run, so picking a line is part of the race. The item boxes stand in rows of five
 | ![A green kart shoulders the fallen log on the dirt trail, turning it on the snow](docs/media/rally-log.jpg) | ![A kart ploughs into the reindeer herd: one reindeer is knocked aside with dizzy stars and a shock ring on the road, the rest of the herd still crossing](docs/media/rally-critter-reindeer.jpg) | ![Toy soldiers after a kart went through the parade: two tumble across the road, their bearskin hats and rifles flying, while three others march on](docs/media/rally-critter-soldiers.jpg) |
 - **Santa's flyover.** Two or three times a race Santa's sleigh flies over the track, the reindeer following one
   another round the turns like a real team, and drops presents on the road ahead; whoever picks one up gets a boost.
-- **Sunset run.** Besides plain day and night races, the light can follow the race: lap 1 is a sunny afternoon, the
-  middle laps run through the golden hour (a low orange sun, long shadows, a pink sky, warm haze), and early in the final
-  lap the sun goes down, the stars come out, and the lamps, lanterns and kart headlights switch on, so the last lap is a
-  night race. The hosts call it when the lights come on. At night each kart's headlights throw two soft beams in a V
+- **Sunset run.** Besides plain day and night races, the light can follow the race from a sunny afternoon through the
+  golden hour (a low orange sun, long shadows, a pink sky, warm haze) to night, when the stars come out and the lamps,
+  lanterns and kart headlights switch on. The change is spread evenly over the race distance, whatever the lap count,
+  so the race ends in the dark. <!-- TODO(sunset): where on the race distance the golden hour starts and the lights come on. --> The hosts call it when the lights come on. At night each kart's headlights throw two soft beams in a V
   that lie on the road ahead, over crests, dips, banking and the snow past a bend, and fade out before the edges.
   The light follows the leader and never goes back. The host
   setting **Time of day** picks Random (the default: day, sunset run or night with equal odds), Day, Sunset run or Night.
