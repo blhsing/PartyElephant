@@ -132,8 +132,8 @@ const LOW = '@low';
  * opts: { game: 'rally'|'pop', mode, log(msg) }
  */
 export function createFullModels(gl, opts = {}) {
-  const base = modelsMode();
-  const decision = opts.mode === 'low' ? { ...base, mode: 'full', lite: true, tex: 512, why: 'option' } : opts.mode ? { ...base, mode: opts.mode, lite: false, why: 'option' } : base;
+  const base = opts.decision || modelsMode();          // opts.decision: a caller with its own graphics setting (the browser TV view, tv/gfx.js)
+  const decision = opts.decision ? base : opts.mode === 'low' ? { ...base, mode: 'full', lite: true, tex: 512, why: 'option' } : opts.mode ? { ...base, mode: opts.mode, lite: false, why: 'option' } : base;
   const isGl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
   if (decision.mode !== 'full' || !isGl2) return null;
   const game = opts.game || 'rally';

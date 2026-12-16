@@ -278,6 +278,12 @@ function pinRootScroll() {
 // ---------------------------------------------------------------- boot
 async function boot() {
   bootStatus('stage', 'boot');
+  // Party Elephant Online: ?tv=1, or a desktop browser in online mode (no room, the online service answers), opens the browser TV view
+  // instead of the phone controller (tv/entry.js). A laptop room (?room=) and the dev server never do.
+  if (!S.room && !env.dev || env.qs.get('tv') === '1') {
+    const { tvWanted, openTv } = await import('./tv/entry.js');
+    if (await tvWanted(location, { dev: env.dev })) { bootStatus('done'); await openTv(); return; }
+  }
   header = makeHeader($('hdr'));
   overlays = makeOverlays($('pause'), $('link'));
   await Promise.all([loadI18n(), loadAvatars()]);
