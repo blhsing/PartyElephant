@@ -25,7 +25,8 @@ namespace Tmc.InternetTunnel;
 /// default: WebSocket first, HTTP for 10 minutes after a WebSocket fails). The HTTP transport's own settings:
 /// <c>HttpPollSeconds</c> (longest wait of a download GET, default 10), <c>HttpUploads</c> (POSTs in flight per connection,
 /// default 4), <c>HttpDownloads</c> (GETs waiting per connection, default 2), <c>HttpBase64</c> (bodies as base64 text, for
-/// proxies that block binary bodies).
+/// proxies that block binary bodies), <c>HttpDownPost</c> (default true: downloads as POST without a query string when the
+/// front offers it; Skyhigh looks up every URL it has not seen, about 45 ms).
 /// </summary>
 public sealed class TunnelOptions
 {
@@ -39,6 +40,9 @@ public sealed class TunnelOptions
     public int HttpUploads { get; set; } = 4;
     public int HttpDownloads { get; set; } = 2;
     public bool HttpBase64 { get; set; }
+    /// <summary>Downloads as POST with header parameters when the front offers it (<see cref="HttpTunnelProtocol.DownPost"/>);
+    /// false keeps the GET with a query string.</summary>
+    public bool HttpDownPost { get; set; } = true;
 
     public bool Enabled => FrontUrl.Length > 0 && Key.Length > 0;
 }

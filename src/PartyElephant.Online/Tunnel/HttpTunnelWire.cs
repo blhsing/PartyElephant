@@ -14,7 +14,7 @@ namespace Tmc.InternetTunnel;
 /// <item><c>POST {front}/_tunnel/http/open</c> creates a session; the answer's body (and <c>X-Tunnel-Session</c>) is its id.</item>
 /// <item><c>POST .../{id}/up</c> carries client→front bytes: the body is the bytes, <c>X-Tunnel-Offset</c> the stream offset of
 /// the first. Several travel at once; the front puts them back in order and drops what it already has.</item>
-/// <item><c>GET .../{id}/down?ack=&amp;wait=</c> is a short long-poll: it answers as soon as front→client bytes are queued
+/// <item><c>GET .../{id}/down?ack=&amp;wait=</c> (or <c>POST .../{id}/down</c> with the parameters in headers, <see cref="DownPost"/>) is a short long-poll: it answers as soon as front→client bytes are queued
 /// (at most <see cref="MaxDownBytes"/>), else after <c>wait</c> seconds with none. A couple wait at the front at all times.</item>
 /// <item><c>POST .../{id}/close</c> ends the session.</item>
 /// </list>
@@ -33,6 +33,15 @@ public static class HttpTunnelProtocol
     /// <summary>"base64" on a POST whose body is base64 text; <c>enc=b64</c> asks the same of a GET's answer (for proxies that
     /// scan or block binary bodies).</summary>
     public const string EncodingHeader = "X-Tunnel-Encoding";
+    /// <summary>On the answer to <c>open</c>: what this front supports beyond the first version (comma-separated).</summary>
+    public const string FeaturesHeader = "X-Tunnel-Features";
+    /// <summary>Feature: <c>POST .../down</c> (empty body) with its parameters in headers (<see cref="AckHeader"/>,
+    /// <see cref="WaitHeader"/>, <see cref="RewindHeader"/>, <see cref="EncodingHeader"/> "base64") instead of the GET's query
+    /// string: a URL without a query comes back about 45 ms sooner through Skyhigh (measured on aiservices, 2026-12-16), and a
+    /// POST is never cached.</summary>
+    public const string DownPost = "down-post";
+    public const string WaitHeader = "X-Tunnel-Wait";
+    public const string RewindHeader = "X-Tunnel-Rewind";
     /// <summary>Largest upload body (before base64).</summary>
     public const int MaxUpBytes = 128 * 1024;
     /// <summary>Largest download body (before base64).</summary>

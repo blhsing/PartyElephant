@@ -89,6 +89,7 @@ public sealed class TunnelFront
             ConnectCallback = async (_, ct) => await _origins.TakeAsync(_wait, ct) ?? throw new HttpRequestException("No tunnel connection is open."),
         });
         _log.Write(_keyDigest is null ? "front started without Tunnel:Key: the online service cannot connect" : "front started");
+        _ = HostLagMonitor.Instance;    // starts measuring at once
     }
 
     public int Connections => _origins.Count;
@@ -111,7 +112,17 @@ public sealed class TunnelFront
         {
             context.Response.Headers.CacheControl = "no-store";
             var links = _origins.Open.Select(s => new { transport = s.Transport, since = s.Since, from = s.From }).ToList();
-            await context.Response.WriteAsJsonAsync(new { connected = links.Count > 0, connections = links.Count, links, httpSessions = _http.Count, lastRefusal = _lastRefusal });
+            await context.Response.WriteAsJsonAsync(new
+            {
+                connected = links.Count > 0,
+                connections = links.Count,
+                links,
+                httpSessions = _http.Count,
+                lastRefusal = _lastRefusal,
+                // debug: the HTTP sessions' counters, and how long the whole instance froze lately
+                sessions = _http.Debug(),
+                hostLag = HostLagMonitor.Instance.Snapshot(),
+            });
             return;
         }
         if (!IsForwarded(path)) { await next(); return; }
