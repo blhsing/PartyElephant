@@ -3,12 +3,18 @@
 # bakes on the CPU for the full model), the armature applied, decimated (collapse) to about TARGET triangles, the face atlas scaled to TEX px,
 # exported as a static glb (no skin, no animation) to game/assets/characters/lod/<id>.glb. The folder has a .gdignore: the TV never uses it.
 #
-#   powershell -ExecutionPolicy Bypass -File tools/run_blender.ps1 -b --factory-startup --python assets-src/characters/phone_lod.py -- [ids=a,b] [target=2000] [tex=256]
+#   powershell -ExecutionPolicy Bypass -File tools/run_blender.ps1 -b --factory-startup --python assets-src/characters/phone_lod.py -- [ids=a,b] [target=2000] [tex=256] [clip=hold_loop] [frame=0] [out=lod]
+# clip / frame / out: another pose into another folder, e.g. Glide Academy's riders (glide3d.js, the Low level and far gliders):
+#   clip=glide_loop out=lod_glide  -> game/assets/characters/lod_glide/<id>.glb (belly down on the paper plane)
 import bpy, os, sys, glob
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SRC = os.path.join(ROOT, 'game', 'assets', 'characters')
-DST = os.path.join(SRC, 'lod')
+argv0 = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+opt0 = dict(a.split('=', 1) for a in argv0 if '=' in a)
+CLIP = opt0.get('clip', 'hold_loop')
+FRAME = float(opt0.get('frame', 0))
+DST = os.path.join(SRC, opt0.get('out', 'lod'))
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 opt = dict(a.split('=', 1) for a in argv if '=' in a)
@@ -22,18 +28,18 @@ def clear():
 
 
 def pose_hold(arm):
-    act = next((a for a in bpy.data.actions if a.name.startswith('hold_loop') or a.name.split('|')[-1].startswith('hold_loop')), None)
+    act = next((a for a in bpy.data.actions if a.name.startswith(CLIP) or a.name.split('|')[-1].startswith(CLIP)), None)
     if act is None:
-        act = next((a for a in bpy.data.actions if 'hold' in a.name), None)
+        act = next((a for a in bpy.data.actions if CLIP.split('_')[0] in a.name), None)
     if act is None:
-        raise RuntimeError('no hold_loop action: ' + ', '.join(a.name for a in bpy.data.actions))
+        raise RuntimeError('no ' + CLIP + ' action: ' + ', '.join(a.name for a in bpy.data.actions))
     ad = arm.animation_data or arm.animation_data_create()
     for tr in list(ad.nla_tracks):
         ad.nla_tracks.remove(tr)
     ad.action = act
     if hasattr(ad, 'action_slot') and getattr(act, 'slots', None) and len(act.slots):
         ad.action_slot = act.slots[0]
-    f0 = act.frame_range[0]
+    f0 = act.frame_range[0] + FRAME
     bpy.context.scene.frame_set(int(f0), subframe=f0 - int(f0))
     return act.name, f0
 
