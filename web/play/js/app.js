@@ -1,5 +1,6 @@
 // Party Elephant phone page: bootstrap, message routing, screen router, input loop, visibility reporting.
 import { connect } from './net/connection.js';
+import { lagSim } from './lagsim.js';
 import { h, t, env, prefs, savePrefs, loadI18n, getLang, setLang, setNameRules } from './base.js';
 import { loadAvatars, toast, watchNames } from './widgets.js';
 import { S, send, changed, onChange, inMinigame, isMe, hooks, phaseSecondsLeft } from './store.js';
@@ -227,7 +228,7 @@ function start() {
   setHelloBuilder(hello);
   S.conn = connect(S.online ? 'ONLINE' : S.room || 'DEV', {
     hello,
-    onMessage,
+    onMessage: LAG ? LAG.inbound(onMessage) : onMessage,
     onState: (state, detail) => {
       const was = S.link;
       S.link = state; S.linkDetail = detail || {};
@@ -242,6 +243,8 @@ function start() {
 
 // ---------------------------------------------------------------- input loop (≤ 60 packets/s while a minigame runs)
 let seq = 0, lastSent = 0, lastPacket = '', flickHold = 0, flickValue = 0;
+// ?lag=250&jitter=60: simulated round trip and jitter (lagsim.js), to feel the own-avatar prediction on a fast link
+const LAG = lagSim(env.qs);
 function inputLoop(now) {
   requestAnimationFrame(inputLoop);
   if (!cur || cur.name !== 'play' || !cur.ctl) return;
@@ -258,9 +261,12 @@ function inputLoop(now) {
   // offered again on the next frame instead of waiting for the keep-alive.
   const differs = body !== lastPacket;
   if (!differs && flickHold <= 0 && now - lastSent < 66) return;
-  const sent = S.conn.sendInput({ t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq });
+  const pkt = { t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq };
+  const sent = LAG ? LAG.send((p) => S.conn.sendInput(p), pkt) : S.conn.sendInput(pkt);
   if (env.dev) { const log = (globalThis.__peIn = globalThis.__peIn || []); log.push({ at: Math.round(now), sx: r(c.sx), sy: r(c.sy), tx: r(c.tx), ty: r(c.ty), b: c.b, sent: !!sent }); if (log.length > 400) log.shift(); }
   if (!sent) return;
+  // own-avatar prediction (Glide, Trapdoor, Bumper online views): the screen's avatar runs on exactly the packets the server gets
+  if (cur.ctl.onSent) try { cur.ctl.onSent(pkt.seq, pkt, now); } catch (e) { console.error(e); }
   if (flickHold > 0) flickHold--;
   lastPacket = body; lastSent = now;
 }
