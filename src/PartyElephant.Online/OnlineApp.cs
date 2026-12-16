@@ -134,6 +134,7 @@ public static class OnlineApp
         OnlineApi.Map(app);
         AdminApi.Map(app);
         app.MapGet("/api/online/health", () => Results.Ok(new { ok = true }));
+        app.MapGet("/api/health", () => Results.Ok(new { ok = true }));   // the installer's and IIS front's check (deploy/online)
 
         app.UseResponseCompression();
         ServeStatic(app, options);
