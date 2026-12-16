@@ -41,11 +41,11 @@ public sealed record RallyCar(
 public static class RallyCars
 {
     public static readonly RallyCar Dasher = new("dasher", "達舍號", "Dasher", 3, 3, 3, 3, 3, 3);
-    public static readonly RallyCar Gingersnap = new("gingersnap", "薑餅快車", "Gingersnap", 3, 5, 4, 1, 3, 2, RallyAccScale: 0.88f);
-    public static readonly RallyCar Snowplow = new("snowplow", "鏟雪霸王", "Snowplow", 2, 2, 2, 5, 2, 5, RallyAccScale: 1.25f, RallyIceScale: 1.3f, RallyTopScale: 1.04f);
+    public static readonly RallyCar Gingersnap = new("gingersnap", "薑餅快車", "Gingersnap", 3, 5, 4, 1, 3, 2, RallyAccScale: 0.88f, RallyTopScale: 0.98f);
+    public static readonly RallyCar Snowplow = new("snowplow", "鏟雪霸王", "Snowplow", 2, 2, 2, 5, 2, 5, RallyAccScale: 1.25f, RallyIceScale: 1.3f, RallyTopScale: 1.05f, RallyGripScale: 1.08f);
     public static readonly RallyCar CometSled = new("cometsled", "彗星雪橇", "Comet Sled", 5, 2, 2, 2, 2, 1, IceGrip: 0.7f, RallyAccScale: 0.85f);
-    public static readonly RallyCar WindUp = new("windup", "發條小子", "Wind-Up", 2, 4, 5, 2, 5, 2, RallyAccScale: 1.06f);
-    public static readonly RallyCar BigStocking = new("bigstocking", "大襪怪", "Big Stocking", 3, 3, 2, 4, 3, 4, JumpLift: 1.15f);
+    public static readonly RallyCar WindUp = new("windup", "發條小子", "Wind-Up", 2, 4, 5, 2, 5, 2, RallyAccScale: 1.06f, RallyTopScale: 1.03f);
+    public static readonly RallyCar BigStocking = new("bigstocking", "大襪怪", "Big Stocking", 3, 3, 2, 4, 3, 4, JumpLift: 1.15f, RallyGripScale: 1.04f);
 
     public static readonly IReadOnlyList<RallyCar> All = [Dasher, Gingersnap, Snowplow, CometSled, WindUp, BigStocking];
 

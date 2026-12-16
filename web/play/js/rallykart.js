@@ -37,8 +37,8 @@ const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1, accScale = 1, iceSca
 });
 /** Index = the `car` field of the phone view. */
 export const CARS = [
-  mk('dasher', 3, 3, 3, 3, 3, 3), mk('gingersnap', 3, 5, 4, 1, 3, 2, 1, 1, 0.88), mk('snowplow', 2, 2, 2, 5, 2, 5, 1, 1, 1.25, 1.3, 1.04),
-  mk('cometsled', 5, 2, 2, 2, 2, 1, 0.7, 1, 0.85), mk('windup', 2, 4, 5, 2, 5, 2, 1, 1, 1.06), mk('bigstocking', 3, 3, 2, 4, 3, 4, 1, 1.15),
+  mk('dasher', 3, 3, 3, 3, 3, 3), mk('gingersnap', 3, 5, 4, 1, 3, 2, 1, 1, 0.88, 1, 0.98), mk('snowplow', 2, 2, 2, 5, 2, 5, 1, 1, 1.25, 1.3, 1.05, 1.08),
+  mk('cometsled', 5, 2, 2, 2, 2, 1, 0.7, 1, 0.85), mk('windup', 2, 4, 5, 2, 5, 2, 1, 1, 1.06, 1, 1.03), mk('bigstocking', 3, 3, 2, 4, 3, 4, 1, 1.15, 1, 1, 1, 1.04),
 ];
 /** The same cars on the plain stat tables (RallyCar.Top, Acc, Grip, IceGrip): what Jingle Pop drives with (popkart.js). The Rally-only
  *  scales above are Jingle Rally's; Pop's server (JinglePop.cs) uses the plain values, so its phone must too. */
