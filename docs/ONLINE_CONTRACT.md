@@ -28,7 +28,9 @@ The plan is `docs/ONLINE_SERVICE_PLAN.md`. This file fixes the names and interfa
   - `Cookie:Key`
 - Path base `/PartyElephant`. The intranet reaches it at `http://aiservices/PartyElephant/` (IIS app, AppFront, AnonymousApp). The internet reaches it at
   `https://test-officialwebsite.azurewebsites.net/PartyElephant/` through InternetTunnel: the service is the client (`Tmc.InternetTunnel.Client`, project
-  reference copied or linked from AIServicesPortal) and `PartyElephant.Cloud` is the front.
+  reference copied or linked from AIServicesPortal) and `PartyElephant.Cloud` is the front. `Internet:Transport` picks how each tunnel connection travels:
+  `websocket`, `http` (plain HTTPS: pipelined POSTs up, long-poll GETs down, acknowledged byte offsets; `src/PartyElephant.Online/Tunnel/HttpTunnelWire.cs`)
+  or `auto` (WebSocket first, then HTTP). aiservices uses `http`: its Skyhigh proxy TLS-inspects and strips WebSocket upgrades.
 - **Cloud routing:** requests with `room=` in the query, and the existing `/api/host`, `/api/play`, `/api/health` and `/api/room/*` routes, stay local. Static
   `play` files stay local too. These are forwarded through the tunnel: `/online/*` (WebSocket `/online/ws`), `/api/online/*` and `/admin/*`.
 

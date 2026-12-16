@@ -20,6 +20,12 @@ namespace Tmc.InternetTunnel;
 /// https://test-officialwebsite.azurewebsites.net/MusicGenerator/), <c>Key</c> (the tunnel key), <c>Proxy</c> (outbound
 /// proxy, e.g. http://172.16.10.192:18080), <c>Connections</c> (tunnel connections this process keeps open, default 2)
 /// and <c>StripHeaders</c> (request headers that only the intranet front end may set, such as a signed user header).
+/// <c>Transport</c>: <c>websocket</c> (each connection a WebSocket), <c>http</c> (each connection a session of plain HTTPS
+/// POSTs and long-poll GETs, <see cref="HttpTunnelProtocol"/>, for proxies that cannot carry a WebSocket) or <c>auto</c> (the
+/// default: WebSocket first, HTTP for 10 minutes after a WebSocket fails). The HTTP transport's own settings:
+/// <c>HttpPollSeconds</c> (longest wait of a download GET, default 10), <c>HttpUploads</c> (POSTs in flight per connection,
+/// default 4), <c>HttpDownloads</c> (GETs waiting per connection, default 2), <c>HttpBase64</c> (bodies as base64 text, for
+/// proxies that block binary bodies).
 /// </summary>
 public sealed class TunnelOptions
 {
@@ -28,6 +34,11 @@ public sealed class TunnelOptions
     public string? Proxy { get; set; }
     public int Connections { get; set; } = 2;
     public string[] StripHeaders { get; set; } = [];
+    public string Transport { get; set; } = "auto";
+    public int HttpPollSeconds { get; set; } = 10;
+    public int HttpUploads { get; set; } = 4;
+    public int HttpDownloads { get; set; } = 2;
+    public bool HttpBase64 { get; set; }
 
     public bool Enabled => FrontUrl.Length > 0 && Key.Length > 0;
 }
@@ -127,29 +138,54 @@ public sealed class TunnelListenerFactory(TunnelOptions options, ILogger<TunnelL
 }
 
 /// <summary>
-/// Keeps <see cref="TunnelOptions.Connections"/> WebSockets open to the internet front and hands each to Kestrel as a
-/// connection; when one ends (front restart, network drop) another is opened, with a growing pause while the front is
-/// unreachable.
+/// Keeps <see cref="TunnelOptions.Connections"/> connections open to the internet front (WebSockets, or sessions of the HTTP
+/// transport: <see cref="TunnelOptions.Transport"/>) and hands each to Kestrel as a connection; when one ends (front restart,
+/// network drop) another is opened, with a growing pause while the front is unreachable.
 /// </summary>
 public sealed class TunnelListener : IConnectionListener
 {
+    private static readonly TimeSpan HttpFallbackFor = TimeSpan.FromMinutes(10);
     private readonly TunnelOptions _options;
     private readonly ILogger _log;
     private readonly Channel<ConnectionContext> _accepted = Channel.CreateUnbounded<ConnectionContext>();
     private readonly CancellationTokenSource _stop = new();
     private readonly List<Task> _loops = [];
-    private static int _live;
-    /// <summary>Tunnel connections open right now, and the last failure (the online admin health line).</summary>
+    private readonly string _transport;
+    private readonly Lazy<HttpClient> _http;
+    private long _httpUntil;     // auto: Environment.TickCount64 until which new connections use HTTP (a WebSocket failed)
+    private static int _live, _liveHttp;
+    /// <summary>Tunnel connections open right now (and how many of them use the HTTP transport), and the last failure (the
+    /// online admin health line).</summary>
     public static int Live => Volatile.Read(ref _live);
+    public static int LiveHttp => Volatile.Read(ref _liveHttp);
     public static string? LastError { get; private set; }
+
+    /// <summary>The transports of the open connections, for the health line: "websocket", "http (POST 85 ms)", "2 websocket, 1 http".</summary>
+    public static string Transports
+    {
+        get
+        {
+            int http = LiveHttp, ws = Math.Max(0, Live - http);
+            var rtt = HttpTunnelStream.UploadRttMs;
+            var httpText = rtt > 0 ? $"http, POST {rtt:F0} ms" : "http";
+            return http == 0 ? "websocket" : ws == 0 ? httpText : $"{ws} websocket, {http} {httpText}";
+        }
+    }
 
     public TunnelListener(TunnelEndPoint endpoint, TunnelOptions options, ILogger log)
     {
         EndPoint = endpoint;
         _options = options;
         _log = log;
+        _transport = (options.Transport ?? "").Trim().ToLowerInvariant() switch
+        {
+            "http" => "http",
+            "websocket" or "ws" => "websocket",
+            _ => "auto",
+        };
+        _http = new Lazy<HttpClient>(() => HttpTunnelStream.CreateClient(options));
         for (var i = 0; i < Math.Max(1, options.Connections); i++) _loops.Add(Task.Run(() => KeepConnectedAsync(_stop.Token)));
-        log.LogInformation("Internet tunnel to {Front} ({Count} connections)", endpoint.Front, Math.Max(1, options.Connections));
+        log.LogInformation("Internet tunnel to {Front} ({Count} connections, transport {Transport})", endpoint.Front, Math.Max(1, options.Connections), _transport);
     }
 
     public EndPoint EndPoint { get; }
@@ -161,43 +197,83 @@ public sealed class TunnelListener : IConnectionListener
         return b.Uri;
     }
 
+    private bool UseHttp => _transport == "http" || _transport == "auto" && Environment.TickCount64 < Interlocked.Read(ref _httpUntil);
+
     private async Task KeepConnectedAsync(CancellationToken stop)
     {
         var backoff = TimeSpan.FromSeconds(1);
         while (!stop.IsCancellationRequested)
         {
-            var socket = new ClientWebSocket();
-            socket.Options.SetRequestHeader(TunnelExtensions.KeyHeader, _options.Key);
-            // also the key's SHA-256 as a subprotocol: Skyhigh's TLS inspection (aiservices) drops the key header on the upgrade
-            socket.Options.AddSubProtocol("pe-tunnel." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_options.Key))).ToLowerInvariant());
-            socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
-            socket.Options.CollectHttpResponseDetails = true;
-            if (!string.IsNullOrEmpty(_options.Proxy)) socket.Options.Proxy = new WebProxy(_options.Proxy);
+            var http = UseHttp;
+            TunnelConnection? connection = null;
             try
             {
-                using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop))
-                {
-                    timeout.CancelAfter(TimeSpan.FromSeconds(30));
-                    await socket.ConnectAsync(ConnectUri(), timeout.Token);
-                }
-                if (socket.HttpResponseHeaders?.ContainsKey(TunnelExtensions.FrontHeader) != true)
-                    throw new InvalidOperationException("the answer did not come from the internet front");
+                connection = http ? await ConnectHttpAsync(stop) : await ConnectWebSocketAsync(stop);
                 backoff = TimeSpan.FromSeconds(1);
-                var connection = new TunnelConnection(new WebSocketStream(socket), EndPoint);
                 await _accepted.Writer.WriteAsync(connection, stop);
-                Interlocked.Increment(ref _live); LastError = null;
-                try { await connection.Closed; } finally { Interlocked.Decrement(ref _live); }   // Kestrel serves it until either side ends it
+                Interlocked.Increment(ref _live);
+                if (http) Interlocked.Increment(ref _liveHttp);
+                LastError = null;
+                _log.LogInformation("Internet tunnel connection {Id} open ({Transport})", connection.ConnectionId, connection.TransportName);
+                try { await connection.Closed; }   // Kestrel serves it until either side ends it
+                finally
+                {
+                    Interlocked.Decrement(ref _live);
+                    if (http) Interlocked.Decrement(ref _liveHttp);
+                }
+                if (connection.EndReason is { } why) _log.LogInformation("Internet tunnel connection {Id} ended: {Reason}", connection.ConnectionId, why);
             }
-            catch (OperationCanceledException) when (stop.IsCancellationRequested) { socket.Dispose(); return; }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { connection?.Abort(new ConnectionAbortedException()); return; }
+            catch (Exception ex) when (!http && _transport == "auto")
+            {
+                // A proxy that cannot carry a WebSocket (Skyhigh's TLS inspection): use the HTTP transport from now on, for a while.
+                Interlocked.Exchange(ref _httpUntil, Environment.TickCount64 + (long)HttpFallbackFor.TotalMilliseconds);
+                LastError = "WebSocket: " + ex.Message;
+                _log.LogWarning("Internet tunnel WebSocket failed ({Message}); using the HTTP transport for {Minutes} minutes", ex.Message, HttpFallbackFor.TotalMinutes);
+            }
             catch (Exception ex)
             {
-                socket.Dispose();
-                LastError = ex.Message;
-                _log.LogWarning("Internet tunnel connection failed ({Message}); retrying in {Delay}", ex.Message, backoff);
+                LastError = (http ? "HTTP: " : "") + ex.Message;
+                _log.LogWarning("Internet tunnel connection failed ({Transport}: {Message}); retrying in {Delay}", http ? "http" : "websocket", ex.Message, backoff);
                 try { await Task.Delay(backoff, stop); } catch (OperationCanceledException) { return; }
                 backoff = TimeSpan.FromSeconds(Math.Min(30, backoff.TotalSeconds * 2));
             }
         }
+    }
+
+    private async Task<TunnelConnection> ConnectWebSocketAsync(CancellationToken stop)
+    {
+        var socket = new ClientWebSocket();
+        socket.Options.SetRequestHeader(TunnelExtensions.KeyHeader, _options.Key);
+        // also the key's SHA-256 as a subprotocol: Skyhigh's TLS inspection (aiservices) drops the key header on the upgrade
+        socket.Options.AddSubProtocol("pe-tunnel." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(_options.Key))).ToLowerInvariant());
+        socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+        socket.Options.CollectHttpResponseDetails = true;
+        if (!string.IsNullOrEmpty(_options.Proxy)) socket.Options.Proxy = new WebProxy(_options.Proxy);
+        try
+        {
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop))
+            {
+                timeout.CancelAfter(TimeSpan.FromSeconds(30));
+                await socket.ConnectAsync(ConnectUri(), timeout.Token);
+            }
+            if (socket.HttpResponseHeaders?.ContainsKey(TunnelExtensions.FrontHeader) != true)
+                throw new InvalidOperationException("the answer did not come from the internet front");
+            return new TunnelConnection(new WebSocketStream(socket), socket.Abort, "websocket", EndPoint);
+        }
+        catch (Exception)
+        {
+            socket.Dispose();
+            throw;
+        }
+    }
+
+    private async Task<TunnelConnection> ConnectHttpAsync(CancellationToken stop)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
+        var stream = await HttpTunnelStream.OpenAsync(_http.Value, _options, timeout.Token);
+        return new TunnelConnection(stream, stream.Abort, "http", EndPoint, () => stream.EndReason);
     }
 
     public async ValueTask<ConnectionContext?> AcceptAsync(CancellationToken cancellationToken = default)
@@ -219,21 +295,27 @@ public sealed class TunnelListener : IConnectionListener
         _stop.Cancel();
         _accepted.Writer.TryComplete();
         try { await Task.WhenAll(_loops).WaitAsync(TimeSpan.FromSeconds(5)); } catch (Exception) { }
+        if (_http.IsValueCreated) _http.Value.Dispose();
     }
 }
 
-/// <summary>One tunnel WebSocket as a Kestrel connection.</summary>
+/// <summary>One tunnel connection (a WebSocket, or a session of the HTTP transport) as a Kestrel connection.</summary>
 internal sealed class TunnelConnection : ConnectionContext, IConnectionLifetimeFeature, IConnectionEndPointFeature, IConnectionIdFeature,
     IConnectionItemsFeature, IConnectionTransportFeature
 {
-    private readonly WebSocketStream _stream;
+    private readonly Stream _stream;
+    private readonly Action _abort;
+    private readonly Func<string?>? _endReason;
     private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _closing = new();
     private static long _next;
 
-    public TunnelConnection(WebSocketStream stream, EndPoint local)
+    public TunnelConnection(Stream stream, Action abort, string transport, EndPoint local, Func<string?>? endReason = null)
     {
         _stream = stream;
+        _abort = abort;
+        _endReason = endReason;
+        TransportName = transport;
         LocalEndPoint = local;
         ConnectionId = "tunnel-" + Interlocked.Increment(ref _next);
         Transport = new DuplexPipe(PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true)),
@@ -247,6 +329,10 @@ internal sealed class TunnelConnection : ConnectionContext, IConnectionLifetimeF
     }
 
     public Task Closed => _closed.Task;
+    /// <summary>"websocket" or "http".</summary>
+    public string TransportName { get; }
+    /// <summary>Why the connection ended, when the transport knows (the HTTP transport).</summary>
+    public string? EndReason => _endReason?.Invoke();
     public override IDuplexPipe Transport { get; set; }
     public override string ConnectionId { get; set; }
     public override IFeatureCollection Features { get; } = new FeatureCollection();
@@ -257,7 +343,7 @@ internal sealed class TunnelConnection : ConnectionContext, IConnectionLifetimeF
 
     public override void Abort(ConnectionAbortedException abortReason)
     {
-        _stream.Socket.Abort();
+        _abort();
         try { _closing.Cancel(); } catch (ObjectDisposedException) { }
         _closed.TrySetResult();
     }

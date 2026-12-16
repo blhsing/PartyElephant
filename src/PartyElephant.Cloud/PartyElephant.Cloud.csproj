@@ -16,6 +16,10 @@
   <ItemGroup>
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
+  <!-- The tunnel's HTTP transport: the framing and buffers both ends share (the online service is the client). -->
+  <ItemGroup>
+    <Compile Include="..\PartyElephant.Online\Tunnel\HttpTunnelWire.cs" Link="Tunnel\HttpTunnelWire.cs" />
+  </ItemGroup>
 
   <!-- The phone page (web/play) is copied to "play" in the build/publish output and served from there. Not "wwwroot":
        that would run the static-web-assets pipeline (fingerprinting, .gz copies) over every image and sound. -->

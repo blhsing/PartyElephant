@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
+using Tmc.InternetTunnel;
 using Yarp.ReverseProxy.Forwarder;
 
 namespace PartyElephant.Cloud.Tunnel;
@@ -17,6 +18,8 @@ public sealed class TunnelFrontOptions
     public double WaitSeconds { get; set; } = 3;
     /// <summary>Event log file; default %HOME%\LogFiles\partyelephant-tunnel.log on Azure, tunnel.log beside the app elsewhere.</summary>
     public string? EventLog { get; set; }
+    /// <summary>A session of the tunnel's HTTP transport with no request for this long expires (its connection closes).</summary>
+    public double HttpIdleSeconds { get; set; } = 60;
 }
 
 /// <summary>
@@ -46,6 +49,7 @@ public sealed class TunnelFront
     private readonly TimeSpan _wait;
     private readonly TunnelEventLog _log;
     private readonly OriginConnections _origins;
+    private readonly HttpTunnelSessions _http;
     private readonly HttpMessageInvoker _invoker;
     private readonly IHttpForwarder _forwarder;
     private readonly ForwarderRequestConfig _requestConfig = new()
@@ -67,6 +71,7 @@ public sealed class TunnelFront
                 : Path.Combine(env.ContentRootPath, "tunnel.log"));
         _log = new TunnelEventLog(logPath, lf.CreateLogger("PartyElephant.Cloud.Tunnel"));
         _origins = new OriginConnections(_log);
+        _http = new HttpTunnelSessions(TimeSpan.FromSeconds(Math.Clamp(options.HttpIdleSeconds, 5, 600)), _log, AddHttpSession);
         _forwarder = forwarder;
         // HTTP/2 to the origin; each new connection is one of its tunnel WebSockets. PING frames find dead ones.
         _invoker = new HttpMessageInvoker(new SocketsHttpHandler
@@ -101,10 +106,12 @@ public sealed class TunnelFront
     {
         var path = context.Request.Path;
         if (path.Equals(TunnelProtocol.ConnectPath, StringComparison.OrdinalIgnoreCase)) { await AcceptOriginAsync(context); return; }
+        if (path.StartsWithSegments(HttpTunnelProtocol.BasePath, StringComparison.OrdinalIgnoreCase, out var rest)) { await HttpTransportAsync(context, rest); return; }
         if (path.Equals(TunnelProtocol.StatusPath, StringComparison.OrdinalIgnoreCase))
         {
             context.Response.Headers.CacheControl = "no-store";
-            await context.Response.WriteAsJsonAsync(new { connected = _origins.Count > 0, connections = _origins.Count, lastRefusal = _lastRefusal });
+            var links = _origins.Open.Select(s => new { transport = s.Transport, since = s.Since, from = s.From }).ToList();
+            await context.Response.WriteAsJsonAsync(new { connected = links.Count > 0, connections = links.Count, links, httpSessions = _http.Count, lastRefusal = _lastRefusal });
             return;
         }
         if (!IsForwarded(path)) { await next(); return; }
@@ -144,7 +151,7 @@ public sealed class TunnelFront
         }
         context.Response.Headers[TunnelProtocol.FrontHeader] = "1";
         using var socket = await context.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext { KeepAliveInterval = KeepAlive, SubProtocol = subProtocol });
-        var stream = new TrackedStream(socket);
+        var stream = new TrackedStream(socket) { From = ClientAddress(context) };
         _origins.Add(stream);
         _log.Write($"origin connected from {ClientAddress(context)} ({_origins.Count} open)");
         // The request stays open as long as the origin's connection lives.
@@ -155,6 +162,36 @@ public sealed class TunnelFront
             _origins.Remove(stream);
             _log.Write($"origin connection closed ({_origins.Count} open)");
         }
+    }
+
+    // ---------------------------------------------------------------- the HTTP transport (proxies without WebSockets)
+
+    /// <summary><c>/_tunnel/http/...</c>: the tunnel key on every request (constant-time compare), then the session endpoints.</summary>
+    private async Task HttpTransportAsync(HttpContext context, PathString rest)
+    {
+        var presented = context.Request.Headers[TunnelProtocol.KeyHeader].ToString();
+        var keyOk = _keyDigest is not null && presented.Length > 0
+            && CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(presented)), _keyDigest);
+        if (!keyOk)
+        {
+            _lastRefusal = $"{DateTimeOffset.UtcNow:O} transport=http header={(presented.Length > 0 ? "present" : "absent")} keyOk=False proto={context.Request.Protocol}";
+            context.Response.StatusCode = 401;
+            return;
+        }
+        await _http.HandleAsync(context, (rest.Value ?? "").Trim('/'));
+    }
+
+    /// <summary>A new HTTP session becomes one of the origin's connections, exactly like an accepted tunnel WebSocket.</summary>
+    private void AddHttpSession(HttpTunnelSession session)
+    {
+        var stream = new TrackedStream(session, () => !session.IsEnded, "http", session.From);
+        _origins.Add(stream);
+        _ = Task.WhenAny(stream.Done.Task, session.Ended).ContinueWith(_ =>
+        {
+            stream.Done.TrySetResult();
+            _origins.Remove(stream);
+            _log.Write($"origin connection closed (http, {_origins.Count} open)");
+        }, TaskScheduler.Default);
     }
 
     // ---------------------------------------------------------------- browser WebSockets

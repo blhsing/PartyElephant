@@ -91,12 +91,29 @@ public sealed class WebSocketStream(WebSocket socket) : Stream
     }
 }
 
-/// <summary>The origin's tunnel WebSocket as a stream, with a signal when it ends.</summary>
-public sealed class TrackedStream(WebSocket socket) : Stream
+/// <summary>One of the origin's tunnel connections (a WebSocket, or a session of the HTTP transport) as a stream, with a
+/// signal when it ends.</summary>
+public sealed class TrackedStream : Stream
 {
-    private readonly WebSocketStream _inner = new(socket);
+    private readonly Stream _inner;
+    private readonly Func<bool> _alive;
+
+    public TrackedStream(WebSocket socket) : this(new WebSocketStream(socket), () => socket.State == WebSocketState.Open, "websocket", "") { }
+
+    public TrackedStream(Stream inner, Func<bool> alive, string transport, string from)
+    {
+        _inner = inner;
+        _alive = alive;
+        Transport = transport;
+        From = from;
+    }
+
     public TaskCompletionSource Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public bool Open => socket.State == WebSocketState.Open && !Done.Task.IsCompleted;
+    public bool Open => _alive() && !Done.Task.IsCompleted;
+    /// <summary>"websocket" or "http" (for /_tunnel/status).</summary>
+    public string Transport { get; }
+    public string From { get; set; }
+    public DateTimeOffset Since { get; } = DateTimeOffset.UtcNow;
 
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
     {
@@ -137,16 +154,19 @@ public sealed class TrackedStream(WebSocket socket) : Stream
 public sealed class OriginConnections(TunnelEventLog log)
 {
     private readonly Channel<TrackedStream> _ready = Channel.CreateUnbounded<TrackedStream>();
-    private int _open;
-    public int Count => Volatile.Read(ref _open);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<TrackedStream, byte> _open = new();
+    public int Count => _open.Count;
+
+    /// <summary>The open connections, oldest first (for /_tunnel/status).</summary>
+    public IEnumerable<TrackedStream> Open => _open.Keys.OrderBy(s => s.Since);
 
     public void Add(TrackedStream s)
     {
-        Interlocked.Increment(ref _open);
+        _open.TryAdd(s, 0);
         _ready.Writer.TryWrite(s);
     }
 
-    public void Remove(TrackedStream s) => Interlocked.Decrement(ref _open);
+    public void Remove(TrackedStream s) => _open.TryRemove(s, out _);
 
     /// <summary>Waits up to <paramref name="wait"/> until at least one tunnel connection is open.</summary>
     public async Task<bool> WaitOpenAsync(TimeSpan wait, CancellationToken ct)

@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <!-- Tests the internet front built into PartyElephant.Cloud (src/PartyElephant.Cloud/Tunnel): a fake online service that
-       opens the tunnel with the real client (Client/, copied unchanged from AIServicesPortal src/InternetTunnel/InternetTunnel.Client)
-       and checks HTTP, WebSocket echo, close codes and the 503 "offline" answers. Not part of the solution. See Program.cs. -->
+       opens the tunnel with the real client (compiled from src/PartyElephant.Online/Tunnel) over each transport (WebSocket,
+       HTTP, auto through a buffering proxy) and checks HTTP, WebSocket echo, close codes and the 503 "offline" answers.
+       Not part of the solution. See Program.cs. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
@@ -10,4 +11,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>TunnelHarness</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\PartyElephant.Online\Tunnel\*.cs" LinkBase="Client" />
+  </ItemGroup>
 </Project>

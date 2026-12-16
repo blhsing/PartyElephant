@@ -21,7 +21,7 @@ public sealed class TunnelHealthProbe(TunnelOptions options) : IOnlineHealthProb
     public string Name => "tunnel";
     public Task<HealthCheck> CheckAsync(CancellationToken ct) => Task.FromResult(
         !options.Enabled ? HealthCheck.Disabled("Internet:FrontUrl / Internet:Key not set")
-        : TunnelListener.Live > 0 ? HealthCheck.Ok(detail: $"{TunnelListener.Live} of {Math.Max(1, options.Connections)} connections")
+        : TunnelListener.Live > 0 ? HealthCheck.Ok(detail: $"{TunnelListener.Live} of {Math.Max(1, options.Connections)} connections ({TunnelListener.Transports})")
         : HealthCheck.Down(TunnelListener.LastError ?? "connecting"));
 }
 
