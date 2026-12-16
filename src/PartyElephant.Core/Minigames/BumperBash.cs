@@ -20,6 +20,25 @@ public sealed record BumperFrame(int T, float R, float Tm, BumperBall[] B, Frame
 public readonly record struct BumperBall(int Id, float X, float Y, float Z, float Vx, float Vz, int S, float D, float C,
     float Wx, float Wy, float Wz);
 
+/// <summary>
+/// The phone's live view of the whole rink (PROTOCOL "Phone views", `view` for bumper): every ball, the ice radius, the knock-out
+/// order and the recent events, the same for every player (and for a spectator). Compact: each ball is a flat int array.
+/// </summary>
+/// <param name="R">Current ice radius (m).</param>
+/// <param name="Tm">Seconds since start.</param>
+/// <param name="Al">Balls still rolling (not fallen, out or quit).</param>
+/// <param name="B">Balls: <c>[id, s, x, y, z, vx, vz, d, c]</c> with positions in cm, velocities in cm/s, dash readiness and charge in
+/// percent; a ball that is out (s = 3) is just <c>[id, 3]</c>. States as <see cref="BumperBall.S"/>.</param>
+/// <param name="Ko">Knocked-out player ids, first out first (not in practice); null when nobody is out.</param>
+/// <param name="Ev">Recent events as in <see cref="BumperFrame.Ev"/> (each stays 20 ticks: dedupe by t + k + p); null when none.</param>
+/// <param name="R0">Full messages only: the start radius (m) the rink was built for.</param>
+/// <param name="Pr">Full messages only: 1 in practice (balls respawn, the ice does not shrink).</param>
+public sealed record BumperView(float R, float Tm, int Al, int[][] B,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int[]? Ko,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] FrameEvent[]? Ev,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] float? R0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Pr);
+
 public sealed class BumperBash : SimBase
 {
     public const string Id = "bumper";
@@ -524,6 +543,52 @@ public sealed class BumperBash : SimBase
                 R1(_w[i].X), R1(_w[i].Y), R1(_w[i].Z));
         }
         return new BumperFrame(TickNo, R2(_radius), R2(TickNo * Dt), balls, RecentEvents());
+    }
+
+    /// <summary>The phone view is sampled on every <see cref="ViewEveryTicks"/>-th tick (15 Hz): between samples PhoneView is null, so
+    /// a host polling it every 33–50 ms sends about 15 views a second (the phone interpolates between them).</summary>
+    public const int ViewEveryTicks = 4;
+
+    private int BallState(int i) => Gone[i] && _st[i] != St.Fall ? 3 : _st[i] switch
+    {
+        St.Roll => _air[i] ? 4 : _dashAct[i] > 0 ? 1 : 0,
+        St.Fall => 2,
+        _ => 3,
+    };
+
+    private static int Cm(float v) => (int)MathF.Round(v * 100f);
+    private static int Pct(float v) => (int)MathF.Round(Math.Clamp(v, 0f, 1f) * 100f);
+
+    /// <summary>Every ball for a player's phone (the same picture for everyone: the phone redraws the TV's shared rink). Null for an
+    /// unknown player and between the 15 Hz samples (<see cref="ViewEveryTicks"/>); <paramref name="full"/> is never throttled.</summary>
+    public override object? PhoneView(int playerId, bool full)
+    {
+        if (!Index.ContainsKey(playerId)) return null;
+        if (!full && TickNo % ViewEveryTicks != 0) return null;
+        return SpectatorView(full);
+    }
+
+    /// <summary>The same view for a watcher who is not playing (the browser TV view); never throttled.</summary>
+    public BumperView SpectatorView(bool full)
+    {
+        var b = new int[N][];
+        int alive = 0;
+        for (int i = 0; i < N; i++)
+        {
+            int s = BallState(i);
+            if (s == 3) { b[i] = [P[i].PlayerId, 3]; continue; }
+            if (Active(i)) alive++;
+            b[i] = [P[i].PlayerId, s, Cm(_pos[i].X), Cm(_y[i]), Cm(_pos[i].Y), Cm(_vel[i].X), Cm(_vel[i].Y), Pct(Readiness(i)), Pct(ChargeLevel(i))];
+        }
+        int[]? ko = null;
+        if (!Practice)
+        {
+            var outs = Enumerable.Range(0, N).Where(i => OutSeq[i] != 0).OrderBy(i => OutSeq[i]).ThenBy(i => i).ToArray();
+            if (outs.Length > 0) ko = outs.Select(i => P[i].PlayerId).ToArray();
+        }
+        var ev = RecentEvents();
+        return new BumperView(R2(_radius), R2(TickNo * Dt), alive, b, ko, ev.Length > 0 ? ev : null,
+            full ? R2(_r0) : null, full ? (Practice ? 1 : 0) : null);
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)

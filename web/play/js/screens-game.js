@@ -12,6 +12,7 @@ import { makeDrive } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
 import { makeGlide3D, glide3dWanted } from './glidescreen.js';
 import { makeTrapdoorLand, landscapeView } from './trapdoorscreen.js';
+import { makeBumper, bumperLandscapeOn } from './bumperscreen.js';
 import { badgeImg } from './icons3d.js';
 import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels, RESOLUTIONS, resolutionPref, setResolutionPref } from './gpucaps.js';
 
@@ -432,6 +433,8 @@ export function playScreen() {
   if (sc === 'drive') return mg.id === 'pop' ? makePop(mg, { openRules, openSettings }) : makeDrive(mg, { openRules, openSettings });   // Jingle Rally: its own landscape screen
   if (mg.id === 'glide' && glide3dWanted()) return makeGlide3D(mg, { openRules, openSettings });   // online: the TV's Glide screen on the phone, landscape
   if (landscapeView(mg.id)) return makeTrapdoorLand(mg, { openRules });   // online: the TV's Trapdoor screen in landscape with the overlay controls
+  // Bumper Bash in online play: the TV's rink redrawn in landscape under the overlay controls (bumperscreen.js); the party keeps the portrait pad
+  if (mg.id === 'bumper' && bumperLandscapeOn()) return makeBumper(mg, { openRules, openSettings, mgName });
   const ctl = createController(sc, mg.id);
   if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
   const hint = h('div.hintline');
