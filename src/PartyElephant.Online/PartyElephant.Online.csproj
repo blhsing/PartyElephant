@@ -68,6 +68,8 @@
     <Content Include="..\..\game\assets\characters\lod\?-*-??.glb" LinkBase="play\models\characters\lod" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\game\assets\characters\lod_glide\?-*-??.glb" LinkBase="play\models\characters\lod_glide" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\game\assets\minigames\rally\textures\lib\*.jpg;..\..\game\assets\minigames\rally\textures\lib\*.png" LinkBase="play\models\rally\textures\lib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- online mode's music, crowd and effects (web/play/js/online/gameaudio.js; tools/web-audio/build-online-audio.mjs), not in the laptop build -->
+    <Content Include="..\..\web\online-audio\*.m4a;..\..\web\online-audio\manifest.json" LinkBase="play\audio\online" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\game\assets\minigames\rally\textures\lib_512\*.jpg;..\..\game\assets\minigames\rally\textures\lib_512\*.png" LinkBase="play\models\rally\textures\lib_512" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 

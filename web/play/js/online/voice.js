@@ -95,8 +95,13 @@ export function onSay(m) {
   return 'queued';
 }
 
+let activity = null, speakingNow = false;
+/** The voice starts or stops sounding (the online game audio ducks under it: gameaudio.js). */
+export function onVoiceActivity(f) { activity = f; }
+function speakingIs(on) { if (on === speakingNow) return; speakingNow = on; if (activity) try { activity(on); } catch { } }
+
 async function pump() {
-  if (st.playing || !st.queue.length) return;
+  if (st.playing || !st.queue.length) { if (!st.playing) speakingIs(false); return; }
   const item = st.queue.shift();
   if (Date.now() - item.at > STALE_MS) { pump(); return; }
   const mine = { item };
@@ -114,6 +119,7 @@ async function pump() {
     mine.src = src;
     src.onended = () => { if (st.playing === mine) { st.playing = null; pump(); } };
     src.start();
+    speakingIs(true);
     st.log.push({ k: 'play', clip: item.clip });
   } catch { st.playing = null; pump(); }
 }
@@ -121,6 +127,7 @@ export function stopVoice() {
   st.queue = [];
   const p = st.playing; st.playing = null;
   if (p && p.src) try { p.src.stop(); } catch { }
+  speakingIs(false);
 }
 
 // ---------------------------------------------------------------- caption (one element, moved between the screens' slots)

@@ -13,15 +13,18 @@ export function createVoice(opts = {}) {
   const now = opts.now || (() => performance.now());
   let muted = loadMuted(), cur = null, queue = [], timer = 0, audio = null, destroyed = false, blocked = false;
   const caption = (l) => { if (opts.onCaption) opts.onCaption(l); };
+  let speakingNow = false;
+  const speaking = (on) => { if (on !== speakingNow) { speakingNow = on; if (opts.onSpeaking) opts.onSpeaking(on); } };
 
   function next() {
     clearTimeout(timer);
     if (audio) { try { audio.pause(); } catch { /* */ } audio = null; }
     cur = queue.shift() || null;
     caption(cur);
-    if (!cur) return;
+    if (!cur) { speaking(false); return; }
     cur.at = now();
     let ms = cur.ms;
+    if (muted || !cur.clip) speaking(false);
     if (!muted && cur.clip) {
       const a = mkAudio();
       if (a) {
@@ -31,7 +34,7 @@ export function createVoice(opts = {}) {
         a.onerror = () => { /* no clip: the caption stays for its time */ };
         a.onloadedmetadata = () => { if (audio === a && Number.isFinite(a.duration) && a.duration > 0) { clearTimeout(timer); timer = setTimeout(() => { if (audio === a) next(); }, a.duration * 1000 + 700); } };
         const p = a.play && a.play();
-        if (p && p.catch) p.catch(() => { blocked = true; if (opts.onBlocked) opts.onBlocked(); });
+        if (p && p.then) p.then(() => { if (audio === a) speaking(true); }, () => { blocked = true; speaking(false); if (opts.onBlocked) opts.onBlocked(); });
       }
     }
     timer = setTimeout(next, ms + 400);
@@ -46,12 +49,12 @@ export function createVoice(opts = {}) {
       while (queue.length > 3) queue.shift();
       if (!cur) next();
     },
-    setMuted(m) { muted = !!m; saveMuted(muted); if (muted && audio) { try { audio.pause(); } catch { /* */ } audio = null; } },
+    setMuted(m) { muted = !!m; saveMuted(muted); if (muted && audio) { try { audio.pause(); } catch { /* */ } audio = null; speaking(false); } },
     get muted() { return muted; },
     get current() { return cur; },
     /** The browser refused to play before a click (autoplay policy): true until a play succeeds after a user gesture. */
     get blocked() { return blocked; },
     unblock() { blocked = false; },
-    destroy() { destroyed = true; clearTimeout(timer); if (audio) { try { audio.pause(); } catch { /* */ } } queue = []; cur = null; },
+    destroy() { destroyed = true; clearTimeout(timer); if (audio) { try { audio.pause(); } catch { /* */ } } queue = []; cur = null; speaking(false); },
   };
 }

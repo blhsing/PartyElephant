@@ -83,4 +83,4 @@ public sealed record HostsSay(string Lang, string Seat, string Clip, string Text
 public sealed record HostsHealth(
     bool VoiceEnabled, bool WriterEnabled, IReadOnlyList<string> Languages,
     string Tts, bool TtsKey, int CachedClips, long CachedBytes, int Rendered, int RenderFailures, int PrefetchWaiting,
-    string Writer, int LinesSaid, int LinesSkipped);
+    string Writer, int LinesSaid, int LinesSkipped, string? LastRenderError = null);

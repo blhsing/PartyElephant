@@ -61,6 +61,27 @@ public class HostsBridgeTests
     }
 
     [Fact]
+    public void A_listener_in_a_language_without_hosts_hears_the_configured_one()
+    {
+        // the live bug: hostLanguages defaults to zh-TW only, and English phones and browsers heard nothing
+        var fake = new FakeHosts();
+        var (host, _, _) = HostFactory.Create("""{"minPlayers": 3, "minigames": ["trapdoor"], "practiceCapSeconds": 0}""", bridge: new OnlineHostsBridge(fake));
+        var phone = new RecordingLink();
+        var conn = host.Connect(phone, new OnlineConnInfo(OnlineRole.Phone, "127.0.0.1", "test", new TmcIdentity("100001", "王小明")))!;
+        host.OnMessage(conn, JsonDocument.Parse("""{"t":"hello","playerKey":"x","avatarId":"elf_01","lang":"en"}""").RootElement);
+        var tv = new RecordingLink();
+        host.Connect(tv, new OnlineConnInfo(OnlineRole.Tv, "127.0.0.1", "tv", Lang: "en"));
+        host.Step(1);
+        Assert.Equal("zh-TW", host.HostsLanguageFor("en"));
+        Assert.Equal("zh-TW", host.HostsLanguageFor(null));
+
+        fake.Raise(new HostsSay("zh-TW", "pbp", "abc", "開始了！", 1200));
+        host.Step(1);
+        Assert.Equal("開始了！", Assert.Single(phone.OfType("say")).GetProperty("text").GetString());
+        Assert.Equal("開始了！", Assert.Single(tv.OfType("say")).GetProperty("text").GetString());
+    }
+
+    [Fact]
     public void Frame_events_are_read_from_any_sim_frame()
     {
         var ev = new FrameEvent(5, "fall", 2, 1f);
