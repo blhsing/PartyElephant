@@ -333,7 +333,7 @@ async function boot() {
   if (!online && (S.room || env.dev)) start();
   requestAnimationFrame(inputLoop);
   // iOS: stop double-tap zoom and rubber-band scrolling while a controller is on screen
-  document.addEventListener('touchmove', (e) => { if (document.body.dataset.screen === 'play' && !e.target.closest('.sheet')) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (document.body.dataset.screen === 'play' && !e.target.closest('.sheet, .veil')) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input,textarea,.sel')) e.preventDefault(); });
   addEventListener('pointerdown', unlockAudio, { once: true });
