@@ -25,7 +25,7 @@ export const CR = {
   gatePostOut: 1.8, kartTop: 1.45,
 };
 /** JingleRally.Critters.cs constants: the yeti's snow strip, the knock cap, the kart's height against a body. */
-export const CRIT_HIT = { yetiSnowMult: 0.55, maxKnock: 7.2, kartHeight: 1.3 };
+export const CRIT_HIT = { yetiSnowMult: 0.55, maxKnock: 4, kartHeight: 1.3 };
 /** JingleRally.StandsSolid / PhysOf / BeingTopOf: the standing critters that are solid bodies to the kart itself (mass against a 1.0 kart, radius,
  *  height). The kart is moved out of them by the masses and takes its side of a 1.3 restitution impulse (JingleRally.PushSlot). */
 export const STANDING = { snowmanRoller: { mass: 6, r: 1.05, top: 3.1 }, elfThrower: { mass: 0.4, r: 0.45, top: 1.8 }, yeti: { mass: 8, r: 1.2, top: 3.3 } };

@@ -188,16 +188,16 @@ public class SessionPickTests
         var dasher = RallyCarSheet.For(RallyCars.Dasher, "rally");
         Assert.All(dasher.Bars, v => Assert.Equal(3f, v));
         Assert.Empty(dasher.Pros); Assert.Empty(dasher.Cons);
-        // Rally-only scales change the picture: the Comet Sled starts slowly, the Snowplow grips on ice, the Big Stocking jumps higher
+        // both games run the same speed and acceleration tables; the Comet Sled is fast but slow off the line and slips on ice, the Big Stocking
+        // jumps higher in Rally only
         var comet = RallyCarSheet.For(RallyCars.CometSled, "rally");
-        Assert.True(comet.Bars[1] < RallyCarSheet.For(RallyCars.CometSled, "pop").Bars[1]);
-        Assert.Contains("speed", comet.Pros); Assert.Contains("accel", comet.Cons);
+        Assert.Equal(RallyCarSheet.For(RallyCars.CometSled, "pop").Bars, comet.Bars);
+        Assert.Contains("speed", comet.Pros); Assert.True(comet.Bars[1] < 3f);
         Assert.True(comet.Ice < 1f);
-        Assert.True(RallyCarSheet.For(RallyCars.Snowplow, "rally").Ice > RallyCarSheet.For(RallyCars.Snowplow, "pop").Ice);
         Assert.Equal(1.15f, RallyCarSheet.For(RallyCars.BigStocking, "rally").Jump);
         Assert.Equal(1f, RallyCarSheet.For(RallyCars.BigStocking, "pop").Jump);
         Assert.Equal(3f, RallyCarSheet.Place(RallyCar.TopSpeed, 26f));
-        Assert.Equal(0.5f, RallyCarSheet.Place(RallyCar.RallyAcceleration, 26.25f), 3);
+        Assert.Equal(0.5f, RallyCarSheet.Place(RallyCar.TopSpeed, 21f), 3);
         // every car has at least one pro and one con (a car worth choosing and a reason not to), except the all-round Dasher
         foreach (var c in RallyCars.All.Skip(1))
             foreach (var g in new[] { "rally", "pop" })

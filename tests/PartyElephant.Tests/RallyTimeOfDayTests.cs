@@ -157,7 +157,7 @@ public class RallyTimeOfDayTests
             if (nightTick < 0 && f.Dk == 255) { nightTick = g.TickNo; Assert.Equal(laps, leaderLap); }
             foreach (var e in f.Ev)
                 if (seenEv.Add((e.T, e.K)) && e.K == "lightsOn") { lightsOn++; lightsLap = (int)(e.V ?? 0); lastLight = e.T; Assert.True(e.P >= 0); }
-            if (g.TickNo == 8 * 60) Assert.True(g.Dusk < 0.1f, $"8 s in, lap 1: still the afternoon ({g.Dusk:0.00})");
+            if (g.TickNo == 15 * 60) Assert.True(g.Dusk < 0.1f, $"15 s in, lap 1: still the afternoon ({g.Dusk:0.00})");
         }
         Assert.True(finalLapTick > 0, "nobody reached the final lap");
         Assert.True(finishTick > finalLapTick, "nobody finished");

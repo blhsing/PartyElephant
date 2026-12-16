@@ -79,7 +79,7 @@ public class RallyToylandCircuitTests
     }
 
     [Fact]
-    public void A_normal_bot_laps_in_22_to_29_seconds_and_easy_is_slower_than_expert()
+    public void A_normal_bot_laps_in_40_to_52_seconds_and_easy_is_slower_than_expert()
     {
         var t = ToylandCircuitData.Load();
         double Lap(BotSkill s)
@@ -95,7 +95,7 @@ public class RallyToylandCircuitTests
         }
         double easy = Lap(BotSkill.Easy), normal = Lap(BotSkill.Normal), expert = Lap(BotSkill.Expert);
         _out.WriteLine($"lap (3-lap average incl. standing start): easy {easy:F1} s, normal {normal:F1} s, expert {expert:F1} s");
-        Assert.InRange(normal, 22.0, 29.0);       // 40 to 52 s at the old pace, 1.8 times slower
+        Assert.InRange(normal, 40.0, 52.0);
         Assert.InRange(easy / expert, 1.1, 1.35);
     }
 

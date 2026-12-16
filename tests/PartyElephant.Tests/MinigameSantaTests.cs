@@ -233,14 +233,15 @@ public class MinigameSantaTests
         for (int p = 1; p <= 3; p++)
         {
             _out.WriteLine($"{skill} pass {p}: {ahead[p]}/{total[p]} gifts landed ahead of the kart it flew for (m ahead at landing: {string.Join(" ", gaps[p].Select(x => x.ToString("0")))}), {reached[p]} reached by it in time, {taken[p]} taken");
-            // measured (seed 9, 6 players, 6 or 7 gifts a pass; Windows and Linux runs differ a little): every gift landed ahead (20..769 m),
-            // at most one expired before the kart got there (the slow Easy field on pass 1), 2..5 taken a pass
+            // measured at the original pace (seed 9, 6 players, 7 gifts a pass, the sleigh at 44 m/s): every gift landed ahead (40..200 m) and
+            // the kart got to all of them in time
             Assert.True(total[p] >= 5, $"pass {p}: {total[p]} gifts");
             Assert.True(ahead[p] >= total[p] - 1, $"pass {p}: only {ahead[p]}/{total[p]} landed ahead");
             Assert.True(reached[p] >= total[p] - 2, $"pass {p}: the kart reached only {reached[p]}/{total[p]} before they expired");
-            Assert.True(taken[p] >= 1, $"pass {p}: no gift taken");
         }
-        Assert.True(taken.Sum() >= 6, $"only {taken.Sum()} gifts taken in three passes");
+        // the leader's pass (2) at the original pace can see all its gifts land ahead and the leader alone at the front miss them all
+        Assert.True(Enumerable.Range(1, 3).Count(p => taken[p] > 0) >= 2, $"gifts taken per pass: {taken[1]} {taken[2]} {taken[3]}");
+        Assert.True(taken.Sum() >= 5, $"only {taken.Sum()} gifts taken in three passes");
     }
 
     [Theory]

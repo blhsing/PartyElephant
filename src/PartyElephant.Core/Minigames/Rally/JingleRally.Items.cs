@@ -245,22 +245,22 @@ public partial class JingleRally
             case RallyItems.Snowball:
             case RallyItems.SnowballTrio:
                 {
-                    target = AimTarget(i, 0.35f, 100f);
-                    var p = Spawn(RallyItems.PjSnowball, item, i, k.X + fx * 1.8f, k.Y + 0.8f, k.Z + fz * 1.8f, vf + 58f, k.Psi, (int)(1.8f * Hz));
+                    target = AimTarget(i, 0.35f, 60f);
+                    var p = Spawn(RallyItems.PjSnowball, item, i, k.X + fx * 1.8f, k.Y + 0.8f, k.Z + fz * 1.8f, vf + 32f, k.Psi, (int)(1.8f * Hz));
                     p.Target = target;
                     return true;
                 }
             case RallyItems.CurlingStone:
                 {
-                    target = AimTarget(i, 0.3f, 100f);
-                    Spawn(RallyItems.PjCurling, item, i, k.X + fx * 2f, k.Y + 0.3f, k.Z + fz * 2f, MathF.Max(54f, vf + 36f), k.Psi, 5 * Hz);
+                    target = AimTarget(i, 0.3f, 60f);
+                    Spawn(RallyItems.PjCurling, item, i, k.X + fx * 2f, k.Y + 0.3f, k.Z + fz * 2f, MathF.Max(30f, vf + 20f), k.Psi, 5 * Hz);
                     return true;
                 }
             case RallyItems.Robin:
                 {
-                    target = AheadByPlace(i, 1, 360f);
+                    target = AheadByPlace(i, 1, 200f);
                     if (target < 0) return false;
-                    var p = Spawn(RallyItems.PjRobin, item, i, k.X + fx * 1.5f, k.Y + 1.6f, k.Z + fz * 1.5f, MathF.Max(79f, vf + 25f), k.Psi, 7 * Hz);
+                    var p = Spawn(RallyItems.PjRobin, item, i, k.X + fx * 1.5f, k.Y + 1.6f, k.Z + fz * 1.5f, MathF.Max(44f, vf + 14f), k.Psi, 7 * Hz);
                     p.Target = target;
                     return true;
                 }
@@ -268,14 +268,14 @@ public partial class JingleRally
                 {
                     target = Leader();
                     if (target < 0 || target == i) return false;
-                    var p = Spawn(RallyItems.PjOwl, item, i, k.X, k.Y + 3f, k.Z, 112f, k.Psi, 25 * Hz);
+                    var p = Spawn(RallyItems.PjOwl, item, i, k.X, k.Y + 3f, k.Z, 62f, k.Psi, 25 * Hz);
                     p.Target = target; p.Tot = k.Tot;
                     return true;
                 }
             case RallyItems.CandyCane:
                 {
-                    target = AimTarget(i, 0.4f, 70f);
-                    Spawn(RallyItems.PjCandyCane, item, i, k.X + fx * 1.8f, k.Y + 1f, k.Z + fz * 1.8f, vf + 43f, k.Psi, 4 * Hz);
+                    target = AimTarget(i, 0.4f, 40f);
+                    Spawn(RallyItems.PjCandyCane, item, i, k.X + fx * 1.8f, k.Y + 1f, k.Z + fz * 1.8f, vf + 24f, k.Psi, 4 * Hz);
                     return true;
                 }
             case RallyItems.CocoaTurbo:
@@ -291,14 +291,14 @@ public partial class JingleRally
                     for (int j = 0; j < N; j++)
                     {
                         var o = _k[j];
-                        if (j == i || o.State != KS.Racing || o.Place >= k.Place || o.Tot - k.Tot > 540f) continue;
+                        if (j == i || o.State != KS.Racing || o.Place >= k.Place || o.Tot - k.Tot > 300f) continue;
                         if (Immune(j)) continue;
                         if (Block(j, i, item)) continue;
                         _ki[j].Splat = 4 * Hz; any++;
                         Emit2("splat", j, i, item, R2(Dist(k, o)));
                         Haptic(j, Haptics.Hit, 0.5f);
                     }
-                    target = AheadByPlace(i, 1, 540f);
+                    target = AheadByPlace(i, 1, 300f);
                     return true;
                 }
             case RallyItems.Blizzard:
@@ -308,7 +308,7 @@ public partial class JingleRally
                     if (j == i || o.State != KS.Racing || Immune(j)) continue;
                     if (Block(j, i, item)) continue;
                     _ki[j].Frost = (int)(2.6f * Hz);
-                    if (!NearJump(o, 400f)) o.StickyTicks = Math.Max(o.StickyTicks, (int)(1.8f * Hz));
+                    if (!NearJump(o, 220f)) o.StickyTicks = Math.Max(o.StickyTicks, (int)(1.8f * Hz));
                     if (o.Grounded && o.SpinTicks == 0 && !NearJump(o)) { o.SpinTicks = 20; o.SpinRate = o.Om >= 0 ? 6f : -6f; _ki[j].Dizzy = 20; }
                     if (o.Drifting) EndDrift(j, false);
                     Emit2("frost", j, i, item, R2(Dist(k, o)));
@@ -322,7 +322,7 @@ public partial class JingleRally
             case RallyItems.GiftSwap:
                 {
                     target = -1;
-                    for (int d = 3; d >= 1 && target < 0; d--) target = AheadByPlace(i, d, 160f);
+                    for (int d = 3; d >= 1 && target < 0; d--) target = AheadByPlace(i, d, 90f);
                     if (target < 0) return false;
                     SwapKarts(i, target);
                     Emit2("swap", i, target, item);
@@ -331,7 +331,7 @@ public partial class JingleRally
                 }
             case RallyItems.Mistletoe:
                 {
-                    target = AheadByPlace(i, 1, 160f);
+                    target = AheadByPlace(i, 1, 90f);
                     if (target < 0 || Dist(k, _k[target]) < 4f) return false;
                     q.Tow = (int)(2.4f * Hz); q.TowT = target;
                     return true;
@@ -463,7 +463,7 @@ public partial class JingleRally
         o.BoostTicks = 0; o.BoostStr = 0;
         if (launch > 0f && !o.B.Tumbling)
         {
-            o.Grounded = false; o.Vy = launch * SpeedScale; o.AirTicks = 0; o.TrickCharge = 0; o.B.TakeOff();
+            o.Grounded = false; o.Vy = launch; o.AirTicks = 0; o.TrickCharge = 0; o.B.TakeOff();
             q.Launched = (int)(1.2f * Hz);
         }
         q.Invuln = (int)(spin * Hz) + InvulnTicks; q.Dizzy = (int)(spin * Hz);
@@ -487,7 +487,7 @@ public partial class JingleRally
             var inp = inputs[i];
             if (q.Star > 0 && k.Grounded)
             {
-                var (tx, tz) = AimOnPlan(k, 29f);
+                var (tx, tz) = AimOnPlan(k, 16f);
                 float err = RallyTrackModel.Wrap(MathF.Atan2(tx - k.X, -(tz - k.Z)) - k.Psi);
                 var keep = inp.Buttons & (Buttons.C | Buttons.D | Buttons.E);
                 inputs[i] = new PlayerInput(Math.Clamp(err * 2.2f, -1f, 1f), 0f, Buttons.A | keep, 0f, 0f, 0f, inp.Seq);
@@ -520,7 +520,7 @@ public partial class JingleRally
             if (q.Shield > 0) q.Shield--;
             if (k.State != KS.Racing) { q.Star = q.Bell = q.Tow = 0; continue; }
             TouchBoxes(i);
-            if (q.Frost > 0 && k.StickyTicks > 0 && NearJump(k, 400f)) k.StickyTicks = 0;     // the frost thaws on a jump's run-up (it would drop the kart into the gap)
+            if (q.Frost > 0 && k.StickyTicks > 0 && NearJump(k, 220f)) k.StickyTicks = 0;     // the frost thaws on a jump's run-up (it would drop the kart into the gap)
             if (q.Dizzy > 0 && k.Grounded && !k.B.Tumbling)
             {
                 KeepOnRoad(k);
@@ -562,10 +562,10 @@ public partial class JingleRally
                         var tp = k.Tp;
                         float sg = k.Vx * tp.Tx + k.Vz * tp.Tz >= 0f ? 1f : -1f;
                         float sp = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
-                        float bend = Math.Clamp(1f - MathF.Max(MathF.Abs(k.M.LineCurvature(tp.S + 18f)), MathF.Abs(k.M.LineCurvature(tp.S + 45f))) * 90f, 0f, 1f);
-                        float pull = sp < k.Car.RallyTop * 1.12f ? 104f * bend : 0f;
+                        float bend = Math.Clamp(1f - MathF.Max(MathF.Abs(k.M.LineCurvature(tp.S + 10f)), MathF.Abs(k.M.LineCurvature(tp.S + 25f))) * 90f, 0f, 1f);
+                        float pull = sp < k.Car.Top * 1.12f ? 40f * bend : 0f;
                         float side = Math.Clamp((o.Tp.D - tp.D) * 0.3f, -1f, 1f) * (MathF.Abs(tp.D) < tp.Half - 1.5f ? 1f : 0f);
-                        k.Vx += (tp.Tx * sg * pull + tp.Nx * side * 15.6f) * Dt; k.Vz += (tp.Tz * sg * pull + tp.Nz * side * 15.6f) * Dt;
+                        k.Vx += (tp.Tx * sg * pull + tp.Nx * side * 6f) * Dt; k.Vz += (tp.Tz * sg * pull + tp.Nz * side * 6f) * Dt;
                         Boost(k, 0.2f, 1f);
                     }
                     if (close || q.Tow == 0)
@@ -604,7 +604,7 @@ public partial class JingleRally
         sp *= 1f - 0.5f * Dt;
         k.Vx = nx / nl * sp; k.Vz = nz / nl * sp;
         float edge = tp.Half - 1.2f;
-        if (MathF.Abs(tp.D) > edge) { float sgD = MathF.Sign(tp.D); k.Vx -= tp.Nx * sgD * 7.2f * Dt * 10f; k.Vz -= tp.Nz * sgD * 7.2f * Dt * 10f; }
+        if (MathF.Abs(tp.D) > edge) { float sgD = MathF.Sign(tp.D); k.Vx -= tp.Nx * sgD * 4f * Dt * 10f; k.Vz -= tp.Nz * sgD * 4f * Dt * 10f; }
     }
 
     /// <summary>Another solid kart is this close (turning the body there would push it into that kart; the contact solver owns that).</summary>
@@ -634,7 +634,7 @@ public partial class JingleRally
             float dx = o.X - k.X, dz = o.Z - k.Z, d2 = dx * dx + dz * dz;
             if (d2 > 2.6f * 2.6f) continue;
             float d = MathF.Max(0.3f, MathF.Sqrt(d2));
-            if (ItemHit(j, i, item, 0.9f, 0.8f, 0f, o.X, o.Z) && !NearJump(o)) { o.Vx += dx / d * 9f; o.Vz += dz / d * 9f; }     // no shove on a jump run-up
+            if (ItemHit(j, i, item, 0.9f, 0.8f, 0f, o.X, o.Z) && !NearJump(o)) { o.Vx += dx / d * 5f; o.Vz += dz / d * 5f; }     // no shove on a jump run-up
         }
     }
 
@@ -647,7 +647,7 @@ public partial class JingleRally
             case RallyItems.PjSnowball:
                 {
                     // flies straight; a gentle pull toward the kart it was aimed at (inside its cone) so a fair throw connects
-                    if (p.Target >= 0 && _k[p.Target].State == KS.Racing) Steer(p, _k[p.Target], 1.6f);
+                    if (p.Target >= 0 && _k[p.Target].State == KS.Racing) Steer(p, _k[p.Target], 0.9f);
                     p.X += p.Vx * dt; p.Z += p.Vz * dt;
                     if (!FollowGround(p, 0.8f, false)) return false;
                     if (HitsObstacle(p)) return false;
@@ -680,8 +680,8 @@ public partial class JingleRally
                     if (t < 0 || _k[t].State != KS.Racing) { p.Target = -1; p.X += p.Vx * dt; p.Z += p.Vz * dt; return ++p.Hits < 50; }     // lost its kart: flies on a little, then gone
                     var o = _k[t];
                     float sp = MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz);
-                    p.Speed = MathF.Max(p.Speed, sp + 22f);
-                    Steer(p, o, 9.9f);
+                    p.Speed = MathF.Max(p.Speed, sp + 12f);
+                    Steer(p, o, 5.5f);
                     p.X += p.Vx * dt; p.Z += p.Vz * dt;
                     p.Y += (o.Y + 1.3f - p.Y) * MathF.Min(1f, 3f * dt);
                     float dx = o.X - p.X, dz = o.Z - p.Z;
@@ -703,7 +703,7 @@ public partial class JingleRally
                     float L = _m.Length;
                     float gap = o.Tot - p.Tot;
                     float dxw = o.X - p.X, dzw = o.Z - p.Z, dw = MathF.Sqrt(dxw * dxw + dzw * dzw);
-                    if (gap > 54f && dw > 54f)
+                    if (gap > 30f && dw > 30f)
                     {
                         p.Tot += p.Speed * dt;
                         float rel = ((p.Tot % L) + L) % L;
@@ -725,7 +725,7 @@ public partial class JingleRally
                         return true;
                     }
                     // the dive
-                    p.Speed = MathF.Max(126f, MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz) + 45f);
+                    p.Speed = MathF.Max(70f, MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz) + 25f);
                     float step = p.Speed * dt;
                     if (dw <= step + 1.2f)
                     {
@@ -745,8 +745,8 @@ public partial class JingleRally
                     if (p.Phase == 1)
                     {
                         if (owner.State != KS.Racing) return false;
-                        p.Speed = MathF.Max(p.Speed, MathF.Sqrt(owner.Vx * owner.Vx + owner.Vz * owner.Vz) + 32f);
-                        Steer(p, owner, 8.1f);
+                        p.Speed = MathF.Max(p.Speed, MathF.Sqrt(owner.Vx * owner.Vx + owner.Vz * owner.Vz) + 18f);
+                        Steer(p, owner, 4.5f);
                         float dx = owner.X - p.X, dz = owner.Z - p.Z;
                         if (dx * dx + dz * dz < 2.4f * 2.4f) { Emit("catch", p.Owner, p.Item); return false; }
                     }
@@ -913,7 +913,7 @@ public partial class JingleRally
         {
             if (j == i) continue;
             var o = _k[j];
-            if ((_ki[j].Star > 0 || _ki[j].Bell > 0) && MathF.Abs(o.Tot - k.Tot) < 45f) wn |= 4;
+            if ((_ki[j].Star > 0 || _ki[j].Bell > 0) && MathF.Abs(o.Tot - k.Tot) < 25f) wn |= 4;
         }
         int fx = FxBits(i);
         var me = v.Me with
@@ -935,7 +935,7 @@ public partial class JingleRally
         foreach (var p in _projs)
         {
             float dx = p.X - k.X, dz = p.Z - k.Z;
-            if (dx * dx + dz * dz < 160f * 160f) (pj ??= new()).Add(ProjWire(p));
+            if (dx * dx + dz * dz < 90f * 90f) (pj ??= new()).Add(ProjWire(p));
         }
         return v with { Me = me, Pj = pj?.ToArray(), Ib = BoxesDownWords() };
     }
@@ -944,14 +944,14 @@ public partial class JingleRally
 public partial class JingleRally
 {
     /// <summary>On the run-up to a jump (a ramp or a gap up to 110 m ahead) or on its landing (45 m past its start): item hits there are softened.</summary>
-    private bool NearJump(Kart k, float ahead = 200f)
+    private bool NearJump(Kart k, float ahead = 110f)
     {
         var m = k.M; float s = k.Tp.S, L = m.Length;
         foreach (float js in JumpStarts(m))
         {
             float rel = js - s;
             if (!m.IsOpen) rel -= MathF.Round(rel / L) * L;
-            if (rel > -80f && rel < ahead) return true;
+            if (rel > -45f && rel < ahead) return true;
         }
         return false;
     }

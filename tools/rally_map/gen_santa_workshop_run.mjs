@@ -227,7 +227,7 @@ zone('snow',110,112,.55,1)
 el('icicle','spray',26.3,{period:4.3,warn:1.3,radius:1.6,phase:.22},.57,.57)
 el('snowballCannon','volley',38.1,{side:-1,period:9,speed:21,life:1.3,radius:.65,phase:.31})
 el('spinBlade','peppermint',58.6,{arms:2,omega:1.2,length:4.1,thick:.42},1,1)
-el('launchPad','liftoff',76.8,{vy:29,boost:1,boostSec:1.3},-1,1,77)
+el('launchPad','liftoff',76.8,{vy:16,boost:1,boostSec:1.3},-1,1,77)
 t.gaps.push({u0:77,u1:78})
 el('boostRing','aurora',78.05,{height:12,radius:5.5,boost:.86,boostSec:1.1},0,0)
 el('trapdoor','thinIce',88.45,{period:5,open:.16,warn:1.1,phase:.47},-1,-.59,88.77,undefined,'Outer ice pan cracks over a spring. Signal with blue fissures.')
@@ -283,7 +283,7 @@ function mainYNear(x,z,a,b){
  return Math.round(y*100)/100
 }
 function fork(id,nameEn,nameZh,kind,sign,fromU,toU,risk,coords,ground,support,note,bands,ceiling=0,lights='cool',trail='dirt',cave){
- const r={...road(),id,nameEn,nameZh,kind,sign,fromU,toU,risk,gainMin:0.55,gainMax:2.2}
+ const r={...road(),id,nameEn,nameZh,kind,sign,fromU,toU,risk,gainMin:1,gainMax:4}
  r.points=coords.map(([x,z,w=9])=>({x,y:0,z,w,bank:0}))
  const n=r.points.length-1
  // Keep both surfaces level until they separate to avoid switching roads over a step.

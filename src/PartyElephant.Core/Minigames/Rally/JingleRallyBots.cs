@@ -11,16 +11,15 @@ namespace PartyElephant.Core.Minigames;
 // patience behind another kart and consistency, so the field spreads across the road and splits at the forks instead of driving nose to tail.
 public partial class JingleRally
 {
-    /// <summary>The braking and the pick-up the bots plan with (m/s², a little under the kart's own), the braking of the strip envelope, and the
-    /// slowest approach that clears every jump (RallyJump: the jumps are laid out for it).</summary>
-    public const float BotBrake = 36f, BotAccel = 14f, BotBrakeEnvelope = 38f, BotJumpFloor = 42.3f;
+    /// <summary>The braking the bots plan with (m/s², the speed profile's).</summary>
+    public const float BotBrake = 13f;
 
     private float[] ProfileFor(RallyTrackModel m, Kart k, float gripUse, float topFrac)
     {
         float g = MathF.Round(gripUse * 25f) / 25f;
         float aLat = TyreGrip * k.Car.Grip * g * g * 0.92f;
-        float vTop = MathF.Round(k.Car.RallyTop * topFrac * 50f) / 50f;
-        return m.SpeedProfile(aLat, vTop, BotBrake, BotAccel);
+        float vTop = MathF.Round(k.Car.Top * topFrac * 50f) / 50f;
+        return m.SpeedProfile(aLat, vTop, BotBrake, 6f);
     }
 
     /// <summary>Driving plus the talent (D); the item buttons are added on top in JingleRallyBots.Items.cs.</summary>
@@ -28,7 +27,7 @@ public partial class JingleRally
     {
         var inp = BotDrive(playerId, rng, level);
         // the talent (not Easy bots): a simple rule per talent (JingleRally.Talents.cs), pressed on top of the driving
-        if (!Options.NoTalents && level != BotSkill.Easy && Index.TryGetValue(playerId, out int ti) && _k[ti].State == KS.Racing && _k[ti].BotMode == 0 && BotWantsTalent(ti, _k[ti]))
+        if (!Options.NoTalents && level != BotSkill.Easy && Index.TryGetValue(playerId, out int ti) && _k[ti].State == KS.Racing && BotWantsTalent(ti, _k[ti]))
             inp = inp with { Buttons = inp.Buttons | Buttons.D };
         return inp;
     }
@@ -74,7 +73,7 @@ public partial class JingleRally
         }
 
         // aim at a point on the racing line (or on the shortcut it has chosen)
-        float ld = Math.Clamp(5f + 0.38f * MathF.Max(vf, 0f), 6f, 50f) * (level == BotSkill.Easy ? 0.75f : 1f);
+        float ld = Math.Clamp(5f + 0.38f * MathF.Max(vf, 0f), 6f, 28f) * (level == BotSkill.Easy ? 0.75f : 1f);
         bool onVerge = MathF.Abs(tp.D) > tp.Half - 0.5f;     // on or at the edge of the soft verge: look closer to get back onto the road line
         if (onVerge && DebugAimOffset is null) ld = MathF.Min(ld, 4f + 0.45f * MathF.Max(vf, 0f) * 0.6f);
         var (tx, tz) = AimOnPlan(k, ld);
@@ -98,15 +97,15 @@ public partial class JingleRally
         // wedged (against a trunk or post too: counted before the trunk steering below, which would otherwise keep pushing into it) or facing the wrong way
         bool waiting = k.BotWait > 0;
         if (waiting) k.BotWait--;
-        if (TickNo > 90 && !waiting && (speed < 3.2f || (MathF.Abs(err) > 2.3f && speed < 11f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
+        if (TickNo > 90 && !waiting && (speed < 1.8f || (MathF.Abs(err) > 2.3f && speed < 6f))) k.BotStuck++; else k.BotStuck = Math.Max(0, k.BotStuck - 2);
         if (k.BotStuck > 70) { k.BotStuck = 0; k.BotMode = 75; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
         // landed or spun round facing away and nearly stopped: turn round by reversing (a forward U-turn at full lock sweeps 15 m sideways, off the road)
-        if (!DebugPlainBots && TickNo > 90 && !waiting && (MathF.Abs(err) > 2.0f || fx * tp.Tx + fz * tp.Tz < -0.3f) && speed < 7f) { k.BotStuck = 0; k.BotMode = 45; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
+        if (!DebugPlainBots && TickNo > 90 && !waiting && (MathF.Abs(err) > 2.0f || fx * tp.Tx + fz * tp.Tz < -0.3f) && speed < 4f) { k.BotStuck = 0; k.BotMode = 45; k.BotDrifting = false; return Drive(err >= 0 ? -1f : 1f, false, true); }
         // a trunk or post ahead (off the road, after a shove or a wide line): steer round it, and ease off when it is close
         if (MathF.Abs(err) < 1.4f && TrunkAhead(k, speed, tx, tz) is { } av)
         {
             if (k.Drifting) EndDrift(i, false);
-            return Drive(av.Steer, !av.Close || vf < 9f, av.Close && vf > 11f);
+            return Drive(av.Steer, !av.Close || vf < 5f, av.Close && vf > 6f);
         }
         // outside the band the bots' lanes keep to (clear of the road edges and the props beyond them): no lapse, no drift, back to the line
         var band = m.LineBand(s);
@@ -122,17 +121,17 @@ public partial class JingleRally
         k.BotNoise = k.BotNoise * 0.93f + Gauss(rng) * noiseAmp * 0.25f;
 
         // steering: feed-forward for the line's curvature, plus a correction for what the aim point says beyond that
-        float gripS = RallyTrackModel.SurfaceGrip(k.Surface) * (k.Surface is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil ? k.Car.RallyIceGrip : 1f);
+        float gripS = RallyTrackModel.SurfaceGrip(k.Surface) * (k.Surface is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil ? k.Car.IceGrip : 1f);
         float aGrip = gripS * TyreGrip * k.Car.Grip;
-        float yawMax = MathF.Max(MathF.Min(k.Car.Yaw * Math.Clamp(MathF.Abs(vf) / 9f, 0f, 1f), 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 9f)), YawFloor * k.Car.Yaw);
-        float kappa = m.LineCurvature(s + 0.2f * MathF.Max(speed, 11f));
+        float yawMax = MathF.Max(MathF.Min(k.Car.Yaw * Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f), 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f)), 0.3f * k.Car.Yaw);
+        float kappa = m.LineCurvature(s + 0.2f * MathF.Max(speed, 6f));
         float ff = Math.Clamp(kappa * MathF.Max(vf, 0f) / yawMax, -1f, 1f);
         float errExpected = m.LineCurvature(s + ld * 0.5f) * ld * 0.5f;       // what a perfect lap would show at the aim point
         float corr = RallyTrackModel.Wrap(err - errExpected);
         float lineHere = m.LineOffset(s);
         float myShift = PersonalShift(k, m, s, lineHere);
         float dev = tp.D - (lineHere + myShift);
-        float steer = ff + corr * (2.2f + 7.2f / MathF.Max(speed, 11f)) - k.Om * 0.06f + k.BotNoise;
+        float steer = ff + corr * (2.2f + 4f / MathF.Max(speed, 6f)) - k.Om * 0.06f + k.BotNoise;
         if (k.BotLapse > 0 && !DebugPlainBots && MathF.Abs(corr) > 0.3f) k.BotLapse = 0;      // it wakes up once it is visibly off its line
         if (k.BotLapse > 0) steer *= 0.15f;
 
@@ -160,10 +159,10 @@ public partial class JingleRally
             else if (k.BotPassTicks > 0) vt *= 1f + 0.035f * pr.Aggression;
             if (k.BotMistake > 0 && k.BotMistakeKind == 1) vt *= 1.07f;
             if (k.BotYield) vt *= 0.93f;
-            // right behind a kart in its line and not (yet) out of its wake: keep a gap of 12 to 22 m (about a third to half a second; the more
+            // right behind a kart in its line and not (yet) out of its wake: keep a gap of 7 to 12.5 m (about a third to half a second; the more
             // patient hang back further) instead of running nose to tail, and brake for it when closing (a pass first pulls out of the wake)
-            float keep = 12f + 10f * pr.Draft;
-            tail = k.BotTailGap < keep && k.BotTailV > 15f;      // (not behind a kart that is stopped or spinning: that one is steered round)
+            float keep = 7f + 5.5f * pr.Draft;
+            tail = k.BotTailGap < keep && k.BotTailV > 8f;      // (not behind a kart that is stopped or spinning: that one is steered round)
             if (tail) vt = MathF.Min(vt, k.BotTailV * (0.95f + 0.05f * k.BotTailGap / keep));
             vt = MathF.Max(vt, JumpFloor(k, m, s));     // nothing (a yield, an off-line corner) takes a kart under the speed a jump needs
         }
@@ -183,28 +182,28 @@ public partial class JingleRally
         }
         bool acc = vf < vt && !hold;
         float slack = DebugPlainBots ? 1.08f : 1.05f + 0.06f * pr.Brake;
-        bool brake = (vf > vt * (forRoute || tail ? 1.02f : slack) && vf > 16f) || (hold && vf > 0.6f);
+        bool brake = (vf > vt * (forRoute || tail ? 1.02f : slack) && vf > 9f) || (hold && vf > 0.6f);
         if (hold && vf <= 0.6f) { acc = false; brake = false; }
         if (k.BotLapse > 0) { acc = true; brake = false; }
         if (k.BotMistake > 0 && k.BotMistakeKind == 2 && !hold) acc = false;          // a lift
         // well off its heading (after a shove, a slide or a spin): lift, and brake when it is far off, until the nose points down its line again
-        if (!DebugPlainBots && vf > 22f && MathF.Abs(corr) > 0.45f && JumpFloor(k, m, s) <= 0f) { acc = false; if (MathF.Abs(corr) > 0.7f && vf > 29f) brake = true; }
+        if (!DebugPlainBots && vf > 12f && MathF.Abs(corr) > 0.45f && JumpFloor(k, m, s) <= 0f) { acc = false; if (MathF.Abs(corr) > 0.7f && vf > 16f) brake = true; }
         k.BotWait = hold ? 20 : k.BotWait;
 
         // drifting: long corners only
         if (k.BotDriftCd > 0) k.BotDriftCd--;
-        float c0 = m.LineCurvature(s + 5f), c1 = m.LineCurvature(s + 25f), c2 = m.LineCurvature(s + 50f);
+        float c0 = m.LineCurvature(s + 3f), c1 = m.LineCurvature(s + 14f), c2 = m.LineCurvature(s + 28f);
         if (!k.Drifting)
         {
-            bool ok = canDrift && (DebugPlainBots || (MathF.Abs(myShift) < 1.2f && MathF.Abs(dev) < 1.5f && k.BotPassTicks == 0 && !outBand)) && k.Grounded && speed >= 25f && k.BotDriftCd == 0 && !brake && !hold && k.SpinTicks == 0 && k.BotLapse == 0
+            bool ok = canDrift && (DebugPlainBots || (MathF.Abs(myShift) < 1.2f && MathF.Abs(dev) < 1.5f && k.BotPassTicks == 0 && !outBand)) && k.Grounded && speed >= 14f && k.BotDriftCd == 0 && !brake && !hold && k.SpinTicks == 0 && k.BotLapse == 0
                 && MathF.Abs(c0) > 1f / 90f && MathF.Sign(c0) == MathF.Sign(c1) && MathF.Sign(c1) == MathF.Sign(c2)
-                && MathF.Abs(c1) > 1f / 130f && MathF.Abs(c2) > 1f / 150f && MathF.Abs(dev) < 2f && NoElementNear(m, s, 72f);
+                && MathF.Abs(c1) > 1f / 130f && MathF.Abs(c2) > 1f / 150f && MathF.Abs(dev) < 2f && NoElementNear(m, s, 40f);
             if (ok) return Drive(MathF.Sign(c0) * 0.8f, true, true);
         }
         else
         {
-            float cEnd = m.LineCurvature(s + 22f);
-            bool stop = MathF.Sign(cEnd) != k.DriftDir || MathF.Abs(cEnd) < 1f / 170f || MathF.Abs(dev) > 3.5f || speed < 18f || outBand || (!DebugPlainBots && MathF.Abs(dev) > 2.5f);
+            float cEnd = m.LineCurvature(s + 12f);
+            bool stop = MathF.Sign(cEnd) != k.DriftDir || MathF.Abs(cEnd) < 1f / 170f || MathF.Abs(dev) > 3.5f || speed < 10f || outBand || (!DebugPlainBots && MathF.Abs(dev) > 2.5f);
             if (stop)
             {
                 k.BotDriftCd = 120;
@@ -212,7 +211,7 @@ public partial class JingleRally
             }
             // in a drift the path turns at dir * kf * wBase (kf 0.3..1.2 from the steering input): pick kf to match the line
             float aD = (0.5f + 0.5f * gripS) * TyreGrip * k.Car.Grip;
-            float wBase = MathF.Min(1.35f * aD / MathF.Max(speed, 11f), k.Car.Yaw * 1.1f);
+            float wBase = MathF.Min(1.35f * aD / MathF.Max(speed, 6f), k.Car.Yaw * 1.1f);
             float kfWant = MathF.Abs(kappa) * speed / MathF.Max(wBase, 0.1f);
             float sIn = Math.Clamp((kfWant - 0.75f) / 0.45f - dev * k.DriftDir * 0.3f, -1f, 1f);
             return Drive(k.DriftDir * sIn + corr * 0.4f, true, true);
@@ -230,7 +229,7 @@ public partial class JingleRally
     private (float Steer, bool Close)? TrunkAhead(Kart k, float speed, float ax, float az)
     {
         if (_obs.Items.Length == 0 && _lb.Length == 0) return null;
-        float look = Math.Clamp(3f + speed * 0.75f, 5f, 32f), halfW = k.B.Shape.HalfWidth + 0.7f;
+        float look = Math.Clamp(3f + speed * 0.75f, 5f, 18f), halfW = k.B.Shape.HalfWidth + 0.7f;
         float best = float.MaxValue; int hit = -1; float hx = 0f, hz = 0f, hLat = 0f, hX = 0f, hZ = 0f, hR = 0f;
         Span<(float X, float Z, float R, float Y, float Top, int Id)> loose = stackalloc (float, float, float, float, float, int)[24];
         for (int ray = 0; ray < 2; ray++)
@@ -241,7 +240,7 @@ public partial class JingleRally
             else { rx0 = MathF.Sin(k.Psi); rz0 = -MathF.Cos(k.Psi); }
             float len = MathF.Sqrt(rx0 * rx0 + rz0 * rz0);
             if (len < 1e-3f) continue;
-            float dx = rx0 / len, dz = rz0 / len, reach = ray == 0 ? MathF.Min(look, len) : Math.Clamp(2f + speed * 0.45f, 3f, 18f);
+            float dx = rx0 / len, dz = rz0 / len, reach = ray == 0 ? MathF.Min(look, len) : Math.Clamp(2f + speed * 0.45f, 3f, 10f);
             for (int p = 0; p < 3; p++)
             {
                 float t = reach * p * 0.5f;
@@ -386,7 +385,7 @@ public partial class JingleRally
         {
             var p = _pieces[r];
             float toFork = p.FromS - s;
-            if (toFork > 250f || toFork < -2f) { if (toFork < -RallyTrackModel.MouthLength) k.BotChoice[r] = 0; continue; }
+            if (toFork > 140f || toFork < -2f) { if (toFork < -RallyTrackModel.MouthLength) k.BotChoice[r] = 0; continue; }
             if (k.BotChoice[r] != 0 && k.BotChoiceLap[r] == k.LapsDone + 1) continue;
             bool take;
             if (DebugForceRoutes is { } force) take = force.Contains(p.RouteId);
@@ -420,7 +419,7 @@ public partial class JingleRally
             if (k.BotChoice[r] != 1) continue;
             var rt = _pieces[r];
             float toFork = rt.FromS - s;
-            if (toFork > 125f || toFork < -RallyTrackModel.MouthLength * 0.9f) continue;
+            if (toFork > 70f || toFork < -RallyTrackModel.MouthLength * 0.9f) continue;
             var prof = ProfileFor(rt, k, gripUse, topFrac);
             float local = toFork > 0 ? 0f : rt.Project(k.X, k.Z, -1, k.Y).S;
             float v0 = rt.ProfileAt(prof, local);
@@ -486,7 +485,7 @@ public partial class JingleRally
         {
             float rel = js - s;
             if (!m.IsOpen) rel -= MathF.Round(rel / L) * L;
-            if (rel > -11f && rel < 100f) return MathF.Min(k.Car.RallyTop * 0.97f, BotJumpFloor);
+            if (rel > -6f && rel < 55f) return MathF.Min(k.Car.Top * 0.97f, 23.5f);
         }
         return 0f;
     }
@@ -498,7 +497,7 @@ public partial class JingleRally
         var els = m.Elements;
         if (els.Length == 0 && _pieces.Length == 1) return vt;
         bool aware = level != BotSkill.Easy && skill >= 0.45f;
-        float v = MathF.Max(vf, 9f);
+        float v = MathF.Max(vf, 5f);
         var pos = m.PositionAt(s, m.LineOffset(s));
         foreach (var e in els)
         {
@@ -508,26 +507,26 @@ public partial class JingleRally
                 case RallyElementKind.Drawbridge:
                 case RallyElementKind.Trapdoor:
                     {
-                        if (dist < -2f || dist > 125f) break;
-                        float cross = (e.S1 - e.S0 + 6f) / MathF.Max(v, 14f);
+                        if (dist < -2f || dist > 70f) break;
+                        float cross = (e.S1 - e.S0 + 6f) / MathF.Max(v, 8f);
                         float ta = MathF.Max(0f, dist - 3f) / v;
                         bool ok = e.Kind == RallyElementKind.Drawbridge
                             ? e.DeckDown(_t + ta) && e.DeckDown(_t + ta + cross)
                             : !e.TrapOpen(_t + ta) && !e.TrapOpen(_t + ta + cross);
                         if (ok) break;
-                        vt = MathF.Min(vt, dist < 50f ? 14f : vt);
-                        if (dist < 25f && dist > -1f) vt = MathF.Min(vt, MathF.Max(0f, (dist - 6f) * 1.4f));
-                        if (dist < 9f && dist > -1f) hold = true;
+                        vt = MathF.Min(vt, dist < 28f ? 8f : vt);
+                        if (dist < 14f && dist > -1f) vt = MathF.Min(vt, MathF.Max(0f, (dist - 5f) * 0.8f));
+                        if (dist < 7f && dist > -1f) hold = true;
                         break;
                     }
                 case RallyElementKind.MovingPlatform:
                     {
-                        if (dist < -2f || dist > 108f) break;
-                        vt = MathF.Min(vt, 18f);
+                        if (dist < -2f || dist > 60f) break;
+                        vt = MathF.Min(vt, 10f);
                         float edge = e.PlatformCentre(_t) - e.Length * 0.5f;          // near edge of the platform
                         bool aligned = edge <= e.S0 + 0.6f && e.PlatformVelocity(_t) >= -0.2f;
-                        if (dist < 18f && dist > -0.5f && !aligned) { hold = true; }
-                        else if (dist < 18f) vt = MathF.Max(vt, 11f);
+                        if (dist < 12f && dist > -0.5f && !aligned) { hold = true; }
+                        else if (dist < 12f) vt = MathF.Max(vt, 6f);
                         break;
                     }
                 case RallyElementKind.SpinBlade:
@@ -537,7 +536,7 @@ public partial class JingleRally
                     {
                         if (!aware) break;
                         float d2 = e.Smid - s;
-                        if (d2 < -3f || d2 > 72f) break;
+                        if (d2 < -3f || d2 > 40f) break;
                         float ta = MathF.Max(0f, d2) / v;
                         bool danger = false;
                         for (float tt = ta - 0.45f; tt <= ta + 0.35f && !danger; tt += 0.1f)
@@ -555,8 +554,8 @@ public partial class JingleRally
                                 };
                             }
                         }
-                        float dare = DebugPlainBots ? 0f : 5.4f * k.Pers.Risk;                  // the bold slip through faster
-                        if (danger && d2 < 61f) vt = MathF.Min(vt, d2 < 22f ? 11f + dare : 20f + dare);
+                        float dare = DebugPlainBots ? 0f : 3f * k.Pers.Risk;                  // the bold slip through faster
+                        if (danger && d2 < 34f) vt = MathF.Min(vt, d2 < 12f ? 6f + dare : 11f + dare);
                         break;
                     }
                 default:
@@ -620,11 +619,11 @@ public partial class JingleRally
     /// <summary>Highest speed (m/s) from which the kart can still brake for the corners ahead (the profile, with a braking rate a little under the kart's).</summary>
     private float BrakeEnvelope(RallyTrackModel m, float[] prof, float s)
     {
-        float env = 199f;
-        foreach (float d in new[] { 6f, 12f, 20f, 30f, 45f, 60f, 80f, 110f, 145f })
+        float env = 99f;
+        foreach (float d in new[] { 6f, 12f, 20f, 30f, 45f, 60f, 80f })
         {
             float v = m.ProfileAt(prof, s + d);
-            env = MathF.Min(env, MathF.Sqrt(v * v + 2f * BotBrakeEnvelope * d));
+            env = MathF.Min(env, MathF.Sqrt(v * v + 2f * 14f * d));
         }
         return env;
     }
@@ -647,7 +646,7 @@ public partial class JingleRally
         {
             float toStart = RelAhead(m, e.S0, s), toEnd = RelAhead(m, e.S1, s);
             bool hazard = e.Zone && !e.Boost;
-            if (toStart > (hazard ? 108f : 180f) || toEnd < (hazard ? -54f : -32f)) continue;
+            if (toStart > (hazard ? 60f : 100f) || toEnd < (hazard ? -30f : -18f)) continue;
             if (!BotTakes(k, m, e)) continue;
             float half = e.Half;
             if (hazard)
@@ -661,7 +660,7 @@ public partial class JingleRally
                 bool goL = !canR || (canL && MathF.Abs(edgeL - lineMid) <= MathF.Abs(edgeR - lineMid));
                 float sh = goL ? MathF.Min(0f, edgeL - off) : MathF.Max(0f, edgeR - off);
                 if (MathF.Abs(sh) > 9f) continue;                         // too far across the road to be worth it
-                float wz = toStart > 0f ? 1f - toStart / 108f : toEnd >= 0f ? 1f : 1f + toEnd / 54f;
+                float wz = toStart > 0f ? 1f - toStart / 60f : toEnd >= 0f ? 1f : 1f + toEnd / 30f;
                 if (wz <= 0f) continue;
                 wz = wz * wz * (3f - 2f * wz);
                 if (MathF.Abs(sh * wz) > MathF.Abs(shiftSum)) shiftSum = sh * wz;
@@ -686,9 +685,9 @@ public partial class JingleRally
                 float sl = left - line, sr = right - line;
                 shift = !okR || (okL && MathF.Abs(sl) <= MathF.Abs(sr)) ? sl : sr;
             }
-            float run = MathF.Max(45f, MathF.Abs(shift) / 1.2f * 45f);
-            if (run > 135f) continue;                 // too far across the road to be worth it
-            float w = toStart > 0f ? 1f - toStart / run : toEnd >= 0f ? 1f : 1f + toEnd / 32f;
+            float run = MathF.Max(25f, MathF.Abs(shift) / 1.2f * 25f);
+            if (run > 75f) continue;                 // too far across the road to be worth it
+            float w = toStart > 0f ? 1f - toStart / run : toEnd >= 0f ? 1f : 1f + toEnd / 18f;
             if (w <= 0f) continue;
             if (MathF.Abs(shift * w) > MathF.Abs(shiftSum)) shiftSum = shift * w;
         }

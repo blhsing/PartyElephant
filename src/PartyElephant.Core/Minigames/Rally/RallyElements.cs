@@ -203,7 +203,7 @@ public sealed class RallyElementRt
         rt.Life = e.V("life", 1.6f);
         rt.Strength = e.V("boost", kind == RallyElementKind.LaunchPad ? 0.5f : 0.9f);
         rt.Seconds = e.V("boostSec", kind == RallyElementKind.BoostRing ? 1.2f : 0.8f);
-        rt.Vy = e.V("vy", 18f); rt.Height = e.V("height", 3f); rt.Clear = e.V("clear", 1.6f);
+        rt.Vy = e.V("vy", 10f); rt.Height = e.V("height", 3f); rt.Clear = e.V("clear", 1.6f);
         rt.BaseAngle = e.V("baseAngle", kind == RallyElementKind.SwingArm ? MathF.PI / 2 : 0f);
         rt.Side = e.V("side", 1f) >= 0 ? 1f : -1f;
         rt.Thick = e.V("thick", kind == RallyElementKind.SwingArm ? 1.1f : 0.6f);

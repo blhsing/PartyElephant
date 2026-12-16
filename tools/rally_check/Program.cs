@@ -231,13 +231,11 @@ static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSk
         for (int i = 0; i < n; i++)
         {
             int pid = players[i].PlayerId; var k = g.GetKart(pid);
-            if (Environment.GetEnvironmentVariable("RALLY_WATCH2") is { } watchV && watchV.Split(',') is [var wp, var wa, var wb] && int.Parse(wp) == pid && tick >= float.Parse(wa) * 60 && tick <= float.Parse(wb) * 60 && tick % 4 == 0)
-                Console.WriteLine($"  watch {pid} t={tick / 60.0:F2} S={k.S:F1} D={k.D:F1} Y={k.Y:F2} v={k.Speed:F1} fwd={k.Forward:F1} lat={k.Lateral:F1} {k.State} gr={k.Grounded} {k.Surface} drift={k.Drifting} boost={k.Boosting} route={k.Route} in={inputs[pid].StickX:F2},{inputs[pid].Buttons}");
             if (k.LapsDone > lastLaps[i]) { lapT[pid].Add((tick - lastLapTick[i]) / 60.0); lastLapTick[i] = tick; lastLaps[i] = k.LapsDone; }
             if (k.Progress > lastProg[i] + 0.05f || k.Finished)
             {
                 float secs = (tick - stallStart[i]) / 60f;
-                if (secs >= 1f && stallStart[i] > 0 && lastLaps[i] < laps) { stalls.Add((i, secs, stallAt[i], k.State)); if (secs >= 4f && Environment.GetEnvironmentVariable("RALLY_TRACE") != null) Console.WriteLine($"  stall: kart {pid} {secs:F1} s from t={stallStart[i] / 60.0:F1} at {stallAt[i]:F0} m"); }
+                if (secs >= 1f && stallStart[i] > 0 && lastLaps[i] < laps) stalls.Add((i, secs, stallAt[i], k.State));
                 lastProg[i] = MathF.Max(lastProg[i], k.Progress); stallStart[i] = tick; stallAt[i] = Loc(pid);
             }
             if (k.State is "drive" or "drift" or "air" && !k.Finished && string.IsNullOrEmpty(k.Route) && tick > 60)
@@ -256,8 +254,7 @@ static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSk
             switch (e.K)
             {
                 case "crash": crashes++; break;
-                case "flip": flips++; break;
-                case "fell": { var fk = g.GetKart(e.P); falls.Add((e.P, Loc(e.P), fk.Route)); if (Environment.GetEnvironmentVariable("RALLY_TRACE") != null) Console.WriteLine($"  fell: kart {e.P} t={tick / 60.0:F1}s at ({fk.X:F1},{fk.Y:F1},{fk.Z:F1}) v={fk.Speed:F1} prog={fk.Progress:F0} S={fk.S:F0} lap={fk.LapsDone} state={fk.State} route=\"{fk.Route}\" D={fk.Lateral:F1}"); break; }
+                case "fell": { var fk = g.GetKart(e.P); falls.Add((e.P, Loc(e.P), fk.Route)); if (Environment.GetEnvironmentVariable("RALLY_TRACE") != null) Console.WriteLine($"  fell: kart {e.P} t={tick / 60.0:F1}s at ({fk.X:F1},{fk.Y:F1},{fk.Z:F1}) v={fk.Speed:F1} prog={fk.Progress:F0} lap={fk.LapsDone} state={fk.State} route=\"{fk.Route}\" D={fk.Lateral:F1}"); break; }
                 case "jump": if ((e.V ?? 0) > 0.3f) jumps++; break;
                 case "hit": hits++; break;
                 case "hazard": critHits++; break;

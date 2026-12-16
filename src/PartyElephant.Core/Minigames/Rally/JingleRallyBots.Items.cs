@@ -26,7 +26,7 @@ public partial class JingleRally
         if (slot < 0) { q.BotHeld = 0; return false; }
         q.BotHeld++;
         if (q.BotCd > 0) { q.BotCd--; return false; }
-        if (k.SpinTicks > 0 || k.B.Tumbling || q.Star > 0 || k.BotMode > 0) return false;     // not while it backs out of trouble (a boost would fling it across the road)
+        if (k.SpinTicks > 0 || k.B.Tumbling || q.Star > 0) return false;
 
         int item = q.Item[slot];
         float react = level switch { BotSkill.Easy => 2.2f, BotSkill.Normal => 1.3f, _ => 0.9f };
@@ -34,19 +34,19 @@ public partial class JingleRally
         bool timeUp = q.BotHeld > patience;
         bool use = item switch
         {
-            RallyItems.Snowball or RallyItems.CandyCane => AimTarget(i, 0.22f, item == RallyItems.CandyCane ? 54f : 76f) >= 0 || timeUp,
-            RallyItems.CurlingStone => AimTarget(i, 0.25f, 90f) >= 0 || timeUp,
+            RallyItems.Snowball or RallyItems.CandyCane => AimTarget(i, 0.22f, item == RallyItems.CandyCane ? 30f : 42f) >= 0 || timeUp,
+            RallyItems.CurlingStone => AimTarget(i, 0.25f, 50f) >= 0 || timeUp,
             // the trio circles as a shield; it is thrown at a kart close ahead, or when the bot has held it long
-            RallyItems.SnowballTrio => AimTarget(i, 0.18f, 50f) >= 0 || q.BotHeld > patience * 2,
-            RallyItems.Robin => (AheadByPlace(i, 1, 290f) >= 0 && q.BotHeld > Hz) || timeUp,
+            RallyItems.SnowballTrio => AimTarget(i, 0.18f, 28f) >= 0 || q.BotHeld > patience * 2,
+            RallyItems.Robin => (AheadByPlace(i, 1, 160f) >= 0 && q.BotHeld > Hz) || timeUp,
             RallyItems.SnowOwl => q.BotHeld > Hz,
             RallyItems.CocoaTurbo or RallyItems.TripleCocoa or RallyItems.GoldenBell => OnStraight(k) || timeUp,
             RallyItems.ShootingStar => k.M == _m && OnStraight(k) || timeUp,
-            RallyItems.EggnogSlick or RallyItems.PrankPresent or RallyItems.JackInBox => !NearJump(k) && (RivalBehind(i, 40f) || timeUp),     // never on a jump's run-up or landing
+            RallyItems.EggnogSlick or RallyItems.PrankPresent or RallyItems.JackInBox => !NearJump(k) && (RivalBehind(i, 22f) || timeUp),     // never on a jump's run-up or landing
             RallyItems.PuddingSplat => (k.Place >= 3 && q.BotHeld > Hz) || timeUp,
             RallyItems.Blizzard => (k.Place >= 2 && q.BotHeld > Hz) || timeUp,
-            RallyItems.GiftSwap => ((AheadByPlace(i, 3, 160f) >= 0 || AheadByPlace(i, 2, 160f) >= 0) && q.BotHeld > Hz) || timeUp,
-            RallyItems.Mistletoe => (AheadByPlace(i, 1, 125f) is int t && t >= 0 && Dist(k, _k[t]) > 22f) || timeUp,
+            RallyItems.GiftSwap => ((AheadByPlace(i, 3, 90f) >= 0 || AheadByPlace(i, 2, 90f) >= 0) && q.BotHeld > Hz) || timeUp,
+            RallyItems.Mistletoe => (AheadByPlace(i, 1, 70f) is int t && t >= 0 && Dist(k, _k[t]) > 12f) || timeUp,
             RallyItems.BaubleShield => Incoming(i) || timeUp,
             _ => timeUp,
         };
@@ -62,9 +62,9 @@ public partial class JingleRally
     {
         if (!k.Grounded) return false;
         float sp = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
-        if (sp < 18f) return false;
+        if (sp < 10f) return false;
         var m = k.M; float s = k.Tp.S;
-        for (float a = 9f; a <= 81f; a += 18f) if (MathF.Abs(m.LineCurvature(s + a)) > 1f / 70f) return false;
+        for (float a = 5f; a <= 45f; a += 10f) if (MathF.Abs(m.LineCurvature(s + a)) > 1f / 70f) return false;
         return true;
     }
 
@@ -94,7 +94,7 @@ public partial class JingleRally
             if (p.Type is RallyItems.PjSnowball or RallyItems.PjCurling or RallyItems.PjCandyCane)
             {
                 float dx = k.X - p.X, dz = k.Z - p.Z, d2 = dx * dx + dz * dz;
-                if (d2 < 27f * 27f && dx * p.Vx + dz * p.Vz > 0f) return true;
+                if (d2 < 15f * 15f && dx * p.Vx + dz * p.Vz > 0f) return true;
             }
         }
         return false;

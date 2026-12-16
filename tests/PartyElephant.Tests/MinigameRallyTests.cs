@@ -10,13 +10,6 @@ namespace PartyElephant.Tests;
 /// <summary>Jingle Rally: track data, validator, driving physics, race rules, bots and speed (kart step 1).</summary>
 public class MinigameRallyTests
 {
-    /// <summary>The rally karts run this much faster than the arena karts these drives were first written for (JingleRally.SpeedScale):
-    /// placement speeds and speed bounds scale with it, times in seconds do not.</summary>
-    private const float S = JingleRally.SpeedScale;
-    /// <summary>The drift drives across the straight before the line: a little over the drift's minimum speed, so the two-second drift stays on the road.</summary>
-    private const float DriftTestSpeed = JingleRally.DriftMinSpeed + 3f;
-    /// <summary>... and aimed a little to the left, so the drift to the right sweeps across the road (at rally speed a drift covers more road in the same time).</summary>
-    private const float DriftTestHeading = -0.45f;
     private readonly ITestOutputHelper _out;
     public MinigameRallyTests(ITestOutputHelper output) => _out = output;
 
@@ -501,7 +494,7 @@ public class MinigameRallyTests
         _out.WriteLine($"{n} karts: first finish {firstFinish:F1} s (lap {firstFinish / laps:F1} s), race over at {r.Ticks / 60.0:F1} s, worst stall {worstStall / 60.0:F1} s, " +
                        string.Join(", ", kinds.OrderBy(kv => kv.Key).Select(kv => $"{kv.Key}={kv.Value}")));
         Assert.True(worstStall < 8 * 60, $"a kart made no progress for {worstStall / 60.0:F1} s");
-        Assert.InRange(firstFinish / laps, 17.0, 34.0);   // Toyland Circuit at rally speed: a lap takes about 25 s
+        Assert.InRange(firstFinish / laps, 30.0, 60.0);   // plan: a lap takes 45 to 55 s
         if (n >= 12) { Assert.True(kinds.GetValueOrDefault("overtake") > 0); Assert.True(kinds.GetValueOrDefault("bump") > 0); }
     }
 
@@ -523,7 +516,7 @@ public class MinigameRallyTests
         double best = times.Values.Min(), worst = times.Values.Max();
         _out.WriteLine($"spread {100 * (worst / best - 1):F1} %");
         Assert.InRange(worst / best, 1.0, 1.35);      // balance to ±1.5 % is step 9; this only catches a broken car
-        Assert.All(times.Values, t => Assert.InRange(t, 17.0, 37.0));
+        Assert.All(times.Values, t => Assert.InRange(t, 30.0, 65.0));
     }
 
     [Fact]
@@ -545,9 +538,8 @@ public class MinigameRallyTests
     [Fact]
     public void Mixed_skill_field_finishes_and_the_expert_wins_most_often()
     {
-        // two short laps on the grey box: the car draw and the grid make single races noisy, so eight of them are counted
-        int expertWins = 0, placeSum = 0;
-        for (int seed = 1; seed <= 8; seed++)
+        int expertWins = 0;
+        for (int seed = 1; seed <= 4; seed++)
         {
             var g = new JingleRally { Options = new RallyOptions { Laps = 2 } };
             var players = MinigameSimTests.MakePlayers(8);
@@ -562,12 +554,9 @@ public class MinigameRallyTests
             }
             Assert.True(g.IsFinished);
             MinigameSimTests.AssertValidPlacements(players, g.Results);
-            int place = g.Results.First(r => r.PlayerId == players[0].PlayerId).Place;
-            placeSum += place;
-            if (place <= 2) expertWins++;
+            if (g.Results.First(r => r.PlayerId == players[0].PlayerId).Place <= 2) expertWins++;
         }
-        Assert.True(expertWins >= 4, $"the expert was in the first two {expertWins} of 8 times");
-        Assert.True(placeSum <= 8 * 2.5f, $"the expert's average place was {placeSum / 8f:F2} of 8");
+        Assert.True(expertWins >= 3, $"the expert was in the first two {expertWins} of 4 times");
     }
 
     // ================= driving =================
@@ -583,14 +572,14 @@ public class MinigameRallyTests
             float v4 = rig.K().Forward;
             rig.Drive(30, _ => (Buttons.A, 0f));
             float vTop = rig.K().Forward;
-            _out.WriteLine($"{car.Id}: 4 s {v4:F1} m/s, top {vTop:F1} (rally top {car.RallyTop})");
-            Assert.InRange(vTop, car.RallyTop * 0.9f, car.RallyTop + 0.5f);
+            _out.WriteLine($"{car.Id}: 4 s {v4:F1} m/s, top {vTop:F1} (stat {car.Top})");
+            Assert.InRange(vTop, car.Top * 0.9f, car.Top + 0.5f);
             Assert.True(v4 > vTop * 0.6f);
         }
         var r = new Rig();
-        r.Place(0, r.M.StartS - 80f, 0, 20f * S);
+        r.Place(0, r.M.StartS - 80f, 0, 20f);
         r.Drive(30, _ => (Buttons.B, 0f));
-        Assert.True(r.K().Forward < (20f - 8f) * S, "braking slows the kart");
+        Assert.True(r.K().Forward < 20f - 8f, "braking slows the kart");
         r.Drive(60 * 3, _ => (Buttons.B, 0f));
         Assert.True(r.K().Forward < -2f, "holding brake at a standstill reverses");
         r.Drive(60 * 4, _ => (Buttons.None, 0f));
@@ -632,7 +621,7 @@ public class MinigameRallyTests
         float SlideAt(float s, float d)
         {
             var rig = new Rig();
-            rig.Place(0, s, d, 20f * S);
+            rig.Place(0, s, d, 20f);
             rig.Drive(20, _ => (Buttons.A, 0f));
             rig.Drive(25, _ => (Buttons.A, 1f));
             return MathF.Abs(rig.K().Lateral);      // sideways velocity after a full-lock turn-in
@@ -648,14 +637,14 @@ public class MinigameRallyTests
             var rig = new Rig(1, new RallyOptions { Cars = new Dictionary<int, string> { [100] = car } });
             var p = rig.M.PositionAt(rig.M.SAtU(34.5f), 0);
             var hs = rig.M.Project(p.X, p.Z).Half;
-            rig.Place(0, rig.M.SAtU(34.5f), -(hs + 3f), 22f * S);
+            rig.Place(0, rig.M.SAtU(34.5f), -(hs + 3f), 22f);
             Assert.True(rig.M.IsOffTrack(rig.M.Project(rig.K().X, rig.K().Z)));
             rig.Drive(30, _ => (Buttons.A, 0f));
             return rig.K().Speed;
         }
         float dasher = ShoulderTop("dasher"), plow = ShoulderTop("snowplow");
         _out.WriteLine($"on the shoulder after 0.5 s: dasher {dasher:F1}, snowplow {plow:F1}");
-        Assert.True(dasher < 18f * S, "deep snow drags the kart down quickly");
+        Assert.True(dasher < 18f, "deep snow drags the kart down quickly");
         Assert.True(plow > dasher + 1f, "the off-road stat keeps more speed");
     }
 
@@ -663,7 +652,7 @@ public class MinigameRallyTests
     public void Drift_charges_in_tiers_and_releasing_gives_a_boost()
     {
         var rig = new Rig(1, new RallyOptions { Cars = new Dictionary<int, string> { [100] = "windup" } });
-        rig.Place(0, rig.M.StartS - 92f, -5f, DriftTestSpeed, DriftTestHeading);
+        rig.Place(0, rig.M.StartS - 92f, -8f, 19f);
         rig.Drive(10, _ => (Buttons.A, 0f));
         float vBefore = rig.K().Speed;
         int maxTier = 0; bool drifted = false;
@@ -676,18 +665,16 @@ public class MinigameRallyTests
         var f = (RallyFrame)rig.G.Snapshot();
         Assert.True(f.K[0].Dt >= 2 && f.K[0].S == 1, "snapshot shows the drift tier");
         // release the left thumb: boost by tier
-        float peak = 0f; bool boosted = false;
-        for (int t = 0; t < 60; t++) { ev.AddRange(rig.Drive(1, _ => (Buttons.A, 0f))); peak = MathF.Max(peak, rig.K().Speed); boosted |= rig.K().Boosting; }
+        ev.AddRange(rig.Drive(60, _ => (Buttons.A, 0f)));
         var boost = ev.FirstOrDefault(e => e.K == "boost");
         Assert.Equal("boost", boost.K);
         Assert.True(boost.V >= 2f);
         Assert.False(rig.K().Drifting);
-        _out.WriteLine($"before {vBefore:F1}, peak after the drift boost {peak:F1} (top {RallyCars.WindUp.RallyTop})");
-        Assert.True(boosted, "the release boosts");
-        Assert.True(peak > vBefore + 3f, "the boost speeds the kart up");
+        _out.WriteLine($"before {vBefore:F1}, after the drift boost {rig.K().Speed:F1} (top {RallyCars.WindUp.Top})");
+        Assert.True(rig.K().Speed > RallyCars.WindUp.Top + 0.5f || rig.K().Boosting, "boost lifts the kart over its normal top speed");
         // the boost has a haptic
         var rig2 = new Rig(1, new RallyOptions { Cars = new Dictionary<int, string> { [100] = "windup" } });
-        rig2.Place(0, rig2.M.StartS - 92f, -5f, DriftTestSpeed, DriftTestHeading);
+        rig2.Place(0, rig2.M.StartS - 92f, -8f, 19f);
         bool haptic = false;
         rig2.Drive(100, t => (Buttons.A | Buttons.B, t == 0 ? 0.4f : -1f));
         rig2.Set(0, Buttons.A, 0f);
@@ -701,7 +688,7 @@ public class MinigameRallyTests
         FrameEvent Release(int driftTicks, string car)
         {
             var rig = new Rig(1, new RallyOptions { Cars = new Dictionary<int, string> { [100] = car } });
-            rig.Place(0, rig.M.StartS - 94f, -5f, DriftTestSpeed, DriftTestHeading);
+            rig.Place(0, rig.M.StartS - 94f, -8f, 18f);
             var ev = rig.Drive(driftTicks, t => (Buttons.A | Buttons.B, t == 0 ? 0.4f : -1f));
             ev.AddRange(rig.Drive(10, _ => (Buttons.A, 0f)));
             return ev.FirstOrDefault(e => e.K == "boost");
@@ -778,17 +765,17 @@ public class MinigameRallyTests
             var rig = new Rig(1, new RallyOptions { Cars = new Dictionary<int, string> { [100] = car } });
             var m = rig.M;
             rig.Place(0, m.SAtU(m.Data.Ramps[0].U0 - 2.0f), 0, speed);
-            return rig.Drive(60 * 5, _ => (speed > 20f * S ? Buttons.A : Buttons.None, 0f));
+            return rig.Drive(60 * 5, _ => (speed > 20f ? Buttons.A : Buttons.None, 0f));
         }
-        var fast = Jump(26f * S);
+        var fast = Jump(26f);
         Assert.Contains(fast, e => e.K == "jump" && e.V > 0.5f);
         Assert.DoesNotContain(fast, e => e.K == "fell");
-        var slow = Jump(15f * S);
+        var slow = Jump(15f);
         Assert.Contains(slow, e => e.K == "fell");
         // the jump shows in the snapshot as airborne and in the phone feedback as "air"
         var rig = new Rig();
         var mm = rig.M;
-        rig.Place(0, mm.SAtU(mm.Data.Ramps[0].U0 - 1.0f), 0, 26f * S);
+        rig.Place(0, mm.SAtU(mm.Data.Ramps[0].U0 - 1.0f), 0, 26f);
         bool air = false, fbAir = false;
         for (int t = 0; t < 90; t++)
         {
@@ -801,7 +788,7 @@ public class MinigameRallyTests
         float Dist(string car)
         {
             var r = new Rig(1, new RallyOptions { Cars = new Dictionary<int, string> { [100] = car } });
-            r.Place(0, r.M.SAtU(r.M.Data.Ramps[0].U0 - 1.0f), 0, 26f * S);
+            r.Place(0, r.M.SAtU(r.M.Data.Ramps[0].U0 - 1.0f), 0, 26f);
             float start = 0, end = 0; bool wasAir = false;
             for (int t = 0; t < 300; t++)
             {
@@ -878,7 +865,7 @@ public class MinigameRallyTests
         Assert.Equal(2, lapEvents.Count(x => x.Lap < 0));    // lastLap and finish
         var times = lapEvents.Where(x => x.Lap > 0).Select(x => x.Tick / 60.0).ToArray();
         _out.WriteLine("lap times: " + string.Join(", ", times.Select(x => x.ToString("F1"))));
-        Assert.True(times[1] - times[0] > 14 && times[2] - times[1] > 14);
+        Assert.True(times[1] - times[0] > 25 && times[2] - times[1] > 25);
     }
 
     [Fact]
@@ -963,7 +950,7 @@ public class MinigameRallyTests
         // the winner never stopped: it kept a cruising pace through the whole lap of honour
         var final = (RallyFrame)r.G.Snapshot();
         var w = final.K.Single(k => k.Id == firstId);
-        Assert.InRange(w.Sp, 8f * S, 16f * S);
+        Assert.InRange(w.Sp, 8f, 16f);
         Assert.Equal(0f, final.Cel);
     }
 

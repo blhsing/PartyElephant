@@ -67,7 +67,7 @@ public class RallyStripEffectTests
     [Fact]
     public void A_boost_strip_lifts_the_speed_over_the_normal_top_speed_and_it_fades_after_the_strip()
     {
-        float top = RallyCars.Dasher.RallyTop;
+        float top = RallyCars.Dasher.Top;
         var r = new Rig(WithStrips(Strip("b", "boostStrip", 18.4f, 19.5f, 1.3f)));
         r.Place(18.2f, top);
         float peak = 0; int stSeen = 0;
@@ -85,17 +85,17 @@ public class RallyStripEffectTests
         float Peak(float mult)
         {
             var r = new Rig(WithStrips(Strip("b", "boostStrip", 18.4f, 19.5f, mult)));
-            r.Place(18.2f, RallyCars.Dasher.RallyTop * 0.8f);
+            r.Place(18.2f, RallyCars.Dasher.Top * 0.8f);
             float p = 0; r.Run(50, false, k => p = MathF.Max(p, k.Speed)); return p;
         }
-        Assert.True(Peak(1.3f) > RallyCars.Dasher.RallyTop * 0.9f);
+        Assert.True(Peak(1.3f) > RallyCars.Dasher.Top * 0.9f);
         Assert.True(Peak(1.4f) > Peak(1.15f));
     }
 
     [Fact]
     public void A_slow_strip_bleeds_the_speed_off_to_its_multiplier()
     {
-        float top = RallyCars.Dasher.RallyTop;
+        float top = RallyCars.Dasher.Top;
         var r = new Rig(WithStrips(Strip("s", "slowStrip", 18.4f, 19.9f, 0.6f)));
         r.Place(18.2f, top);
         float low = 99; r.Run(100, true, k => { if (k.Forward > 0) low = MathF.Min(low, k.Speed); });
@@ -106,7 +106,7 @@ public class RallyStripEffectTests
     [Fact]
     public void Strips_know_their_direction_and_leave_an_airborne_kart_alone()
     {
-        float top = RallyCars.Dasher.RallyTop;
+        float top = RallyCars.Dasher.Top;
         // against the strip's direction (dir -1 strip, kart going along the road): no effect
         var a = new Rig(WithStrips(Strip("b", "boostStrip", 18.4f, 19.5f, 1.3f, dir: -1f)));
         a.Place(18.2f, top); float peakA = 0; a.Run(120, true, k => peakA = MathF.Max(peakA, k.Speed));
@@ -128,7 +128,7 @@ public class RallyStripEffectTests
     public void A_strip_is_announced_once_with_its_kind_and_stays_deterministic()
     {
         var r = new Rig(WithStrips(Strip("b", "boostStrip", 18.4f, 19.5f, 1.3f), Strip("s", "slowStrip", 22, 23, 0.6f, lmin: -0.5f, lmax: 0.5f)));
-        r.Place(18.2f, RallyCars.Dasher.RallyTop);
+        r.Place(18.2f, RallyCars.Dasher.Top);
         int boosts = 0; var seen = new HashSet<int>();
         r.Run(200, true, _ => { foreach (var e in ((RallyFrame)r.G.Snapshot()).Ev) if (e.K == "strip" && seen.Add(e.T) && e.V == SpeedStrips.CodeBoost) boosts++; });
         Assert.Equal(1, boosts);

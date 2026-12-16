@@ -410,7 +410,7 @@ export function makeDrive(mg, helpers = {}) {
     lapEl.classList.toggle('last', sm.lp >= st.laps);
     const sp = Math.hypot(k.vx, k.vz);
     speedNum.textContent = String(Math.round(sp * 3.6));
-    const top = k.car.rallyTop * 1.3;
+    const top = k.car.top * 1.3;
     fill.style.transform = `scaleX(${clamp(sp / top, 0, 1).toFixed(3)})`;
     boostFill.style.transform = `scaleX(${clamp(k.boostTicks / 60 / 1.6, 0, 1).toFixed(3)})`;
     meter.classList.toggle('boosting', k.boostTicks > 0);

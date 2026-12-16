@@ -140,23 +140,20 @@ public partial class JingleRally : SimBase, IKartGround
     public double ExtraFinaleSeconds => Practice ? 0 : 11;
 
     // ---------------- tuning ----------------
-    // The rally karts are fast (RallyCar.RallyTopSpeed, about 1.8 times Jingle Pop's): gravity is strong enough that a jump at race speed flies
-    // the same arc over the same gap, the tyres hold a bend at about 1.6 times the old speed, and the brakes stop the kart in a similar distance.
-    // Everything a player feels in seconds (warnings, items, spins, drift tiers, boosts) stays in real seconds.
-    public const float Gravity = 71.3f;
-    public const float TyreGrip = 58.3f;          // m/s² lateral on road for a grip-1 car (18 x 1.8², so a line holds at rally speed as it did at the old pace)
+    public const float Gravity = 22f;
+    public const float TyreGrip = 18f;            // m/s² lateral on road for a grip-1 car
     public const float KartRadius = 0.85f;
-    public const float BrakeDecel = 66f;
+    public const float BrakeDecel = 24f;
     public const float ReverseAccel = 10f, ReverseMax = 9f;
     public const float WalkSpeed = 3f;
     public const float YawResponse = 14f;
-    public const float DriftMinSpeed = 18f;
-    public const float DriftEndSpeed = 13f;
+    public const float DriftMinSpeed = 10f;
+    public const float DriftEndSpeed = 7f;
     public static readonly float[] DriftTierSeconds = [0.8f, 1.6f, 2.6f];     // charge needed for blue, gold, red
     public static readonly float[] DriftBoostSeconds = [0.55f, 1.0f, 1.6f];
     public static readonly float[] DriftBoostStrength = [0.7f, 0.85f, 1.0f];
     public const float BoostTopFactor = 0.3f;     // +30 % top speed at strength 1
-    public const float BoostAccel = 53f;
+    public const float BoostAccel = 22f;
     public const int FallTicks = 50;              // visible fall, then the elf picks the kart up
     public const int CarryTicks = 100;            // 2.5 s in total
     public const int RespawnGhostTicks = 90;
@@ -171,18 +168,12 @@ public partial class JingleRally : SimBase, IKartGround
     /// <summary>Banked bend: extra lateral grip share per unit of tan(bank) when turning into the raised outside (a little; "banks matter a bit").</summary>
     public const float BankGrip = 1.1f;
     /// <summary>Seconds of "trick" (brake held in the air) that earn the landing boost, and the trick boost.</summary>
-    public const float TrickMinSeconds = 0.2f;     // the strong gravity makes the jumps short: a third of a second in the air is a big one
+    public const float TrickMinSeconds = 0.35f;
     public const int HazardCooldownTicks = 75;
     /// <summary>Seconds of the victory lap between the decided race and the results (RallyOptions.CelebrateSeconds).</summary>
     public const float DefaultCelebrateSeconds = 6f;
     /// <summary>Cool-down cruise after the flag: the autopilot holds about this speed (m/s) for 10 s, then eases to <see cref="CruiseSlow"/>.</summary>
-    public const float CruiseFast = 23f, CruiseSlow = 18f;
-    /// <summary>How much faster the rally karts run than the arena karts the shared pieces were tuned for. The kart body (KartBody: suspension,
-    /// lean, lips, landings) is fed the rally kart's speeds ÷ this and its accelerations ÷ this², so it leans, hops and lands like an arena kart at
-    /// the same share of its speed; a speed strip's afterglow is this much shorter in time, so it lasts the same stretch of road.</summary>
-    public const float SpeedScale = 1.8f;
-    /// <summary>Share of the full-lock yaw rate the nose turns at however little grip there is (0.3 × SpeedScale).</summary>
-    public const float YawFloor = 0.54f;
+    public const float CruiseFast = 13f, CruiseSlow = 10f;
 
     public RallyOptions Options { get; set; } = new();
 
@@ -456,13 +447,6 @@ public partial class JingleRally : SimBase, IKartGround
             Collide();
         }
         TalentsAfterStep();
-        // a kart spun out by a hazard or a critter slides on along the road while it spins (as one spun by an item does, JingleRally.Items.cs):
-        // at rally speed the tyres would otherwise swing its velocity round with the nose and fling it off the road
-        for (int i = 0; i < N; i++)
-        {
-            var k = _k[i];
-            if (k.State == KS.Racing && k.SpinTicks > 0 && k.Grounded && !k.B.Tumbling && !(i < _ki.Length && _ki[i].Dizzy > 0)) KeepOnRoad(k);
-        }
         for (int i = 0; i < N; i++) PostKart(i);
         PropsTick();
         CritterTick();
@@ -507,11 +491,11 @@ public partial class JingleRally : SimBase, IKartGround
         {
             // autopilot after the flag: a cool-down lap on the racing line, easing off from race pace to a relaxed cruise (it never stops: the
             // winner celebrates on the move until the results). Gas only below the cruise speed, else it rolls: no braking jolts.
-            var (tx, tz) = AimOnPlan(k, 25f);
+            var (tx, tz) = AimOnPlan(k, 14f);
             float err = RallyTrackModel.Wrap(MathF.Atan2(tx - k.X, -(tz - k.Z)) - k.Psi);
             k.Steer = Math.Clamp(err * 1.8f, -1f, 1f);
             float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
-            k.Accel = v < MathF.Max(k.StateTicks < 10 * Hz ? CruiseFast : CruiseSlow, JumpFloor(k, k.M, k.Tp.S)); k.Brake = false;     // never too slow for a jump
+            k.Accel = v < (k.StateTicks < 10 * Hz ? CruiseFast : CruiseSlow); k.Brake = false;
             k.Drifting = false;
             k.StateTicks++;
             return;
@@ -616,7 +600,7 @@ public partial class JingleRally : SimBase, IKartGround
         if (surf is RallySurface.Snow or RallySurface.DeepSnow) { capMul = 1f - (1f - capMul) * (1f - ignore); gripS = 1f - (1f - gripS) * (1f - 0.5f * ignore); }
         if (surf == RallySurface.Verge) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
         if (surf is RallySurface.Mud or RallySurface.Slush or RallySurface.Jelly or RallySurface.Trail) { capMul = 1f - (1f - capMul) * (1f - 0.5f * ignore); gripS = 1f - (1f - gripS) * (1f - 0.25f * ignore); }
-        if (surf is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil) gripS *= car.RallyIceGrip;
+        if (surf is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil) gripS *= car.IceGrip;
         if (k.StickyTicks > 0) capMul *= 0.55f;
         gripS *= RinkGripAt(i, k);         // an ice rink (talent) under the kart
         if (surf == RallySurface.Boost && k.Grounded && k.BoostTicks < 20)
@@ -626,7 +610,7 @@ public partial class JingleRally : SimBase, IKartGround
         }
 
         bool boosting = k.BoostTicks > 0;
-        float topBase = car.RallyTop * capMul * (boosting ? 1f + BoostTopFactor * k.BoostStr : 1f);
+        float topBase = car.Top * capMul * (boosting ? 1f + BoostTopFactor * k.BoostStr : 1f);
         float topNow = topBase * k.Strip.Cap;
         bool stripBoost = k.Strip.Boosting && !k.Brake;
         bool acc = k.Accel, br = k.Brake;
@@ -642,10 +626,10 @@ public partial class JingleRally : SimBase, IKartGround
             else
             {
                 // longitudinal
-                if ((acc || boosting || stripBoost) && !(br && !acc))       // braking (without the throttle) holds a boost back: at rally speed a pad or a turbo must not carry a kart past a bend
+                if (acc || boosting || stripBoost)
                 {
                     float r = Math.Clamp(vf / topNow, 0f, 1f);
-                    float a = vf < 0 ? car.RallyAcc * 1.2f : (car.RallyAcc + (boosting ? BoostAccel * k.BoostStr : 0f)) * (1f - r * r);
+                    float a = vf < 0 ? car.Acc * 1.2f : (car.Acc + (boosting ? BoostAccel * k.BoostStr : 0f)) * (1f - r * r);
                     vf += MathF.Max(0f, a) * dt;
                 }
                 else if (br)
@@ -655,22 +639,19 @@ public partial class JingleRally : SimBase, IKartGround
                 }
                 else if (vf != 0)
                 {
-                    float c = (4.3f + 0.0025f * vf * vf) * dt;
+                    float c = (1.8f + 0.0025f * vf * vf) * dt;
                     vf = MathF.Abs(vf) <= c ? 0f : vf - MathF.Sign(vf) * c;
                 }
                 // gravity along the road: uphill slows, downhill speeds up (a kart at rest does not roll away)
                 if (pull != 0f) vf -= pull * dt * Math.Clamp(MathF.Abs(vf) / 2f + (acc ? 1f : 0f), 0f, 1f);
                 vf = SpeedStrips.StepSpeed(k.Strip, vf, topBase, dt);
-                // above the cap (off a boost, a strip, a downhill run) the speed bleeds off, slower for a heavy kart: the Snowplow carries its momentum
-                if (vf > topNow) vf -= (vf - topNow) * MathF.Min(1f, (slope < -0.03f ? 1.3f : 2.4f) / car.Weight_ * dt);
+                if (vf > topNow) vf -= (vf - topNow) * MathF.Min(1f, (slope < -0.03f ? 1.3f : 2.4f) * dt);
 
                 // yaw
-                float ramp = Math.Clamp(MathF.Abs(vf) / 9f, 0f, 1f);
+                float ramp = Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f);
                 float aGrip = gripS * TyreGrip * car.Grip * BankFactor(k, tp);
-                float yawMax = MathF.Min(car.Yaw * ramp, 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 9f));
-                // the nose always answers the wheel a little (on ice more than the tyres can follow: the kart slides); the share is SpeedScale times
-                // the arena karts' 0.3, so a slide on ice covers the same arc of road at rally speed
-                yawMax = MathF.Max(yawMax, YawFloor * car.Yaw * ramp);
+                float yawMax = MathF.Min(car.Yaw * ramp, 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f));
+                yawMax = MathF.Max(yawMax, 0.3f * car.Yaw * ramp);
                 float target = k.SpinTicks > 0 ? k.SpinRate : k.Steer * yawMax * (vf < -0.5f ? -1f : 1f);
                 k.Om += (target - k.Om) * MathF.Min(1f, YawResponse * dt);
                 k.Psi += k.Om * dt;
@@ -696,7 +677,7 @@ public partial class JingleRally : SimBase, IKartGround
             float target = k.Steer * 0.55f * car.Yaw;
             k.Om += (target - k.Om) * MathF.Min(1f, 3f * dt);
             k.Psi += k.Om * dt;
-            float ad = 1f - RallyJump.AirDrag * dt; k.Vx *= ad; k.Vz *= ad;
+            float ad = 1f - 0.08f * dt; k.Vx *= ad; k.Vz *= ad;
             if (br && k.AirTicks > 6) k.TrickCharge = MathF.Min(1.5f, k.TrickCharge + dt);
         }
         // yaw from kart contacts (the tyres take it out)
@@ -781,9 +762,7 @@ public partial class JingleRally : SimBase, IKartGround
         {
             float ax = (k.Vx - vx0) / dt, az = (k.Vz - vz0) / dt;
             float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
-            const float bs2 = SpeedScale * SpeedScale;
-            int r = b.GroundStep(this, i, k.X, k.Y, k.Z, k.Psi, sp / SpeedScale, (ax * -fz + az * fx) / bs2, (ax * fx + az * fz) / bs2, dt, out float hop);
-            hop *= SpeedScale;
+            int r = b.GroundStep(this, i, k.X, k.Y, k.Z, k.Psi, sp, ax * -fz + az * fx, ax * fx + az * fz, dt, out float hop);
             if (r == 2) StartTumble(i, k, k.Y);
             else if (r == 1)
             {
@@ -795,7 +774,7 @@ public partial class JingleRally : SimBase, IKartGround
         else
         {
             if (wasGrounded) b.TakeOff();
-            b.AirStep(this, i, k.X, k.Y, k.Z, k.Psi, sp / SpeedScale, k.Vy / SpeedScale, dt, true);
+            b.AirStep(this, i, k.X, k.Y, k.Z, k.Psi, sp, k.Vy, dt, true);
         }
     }
 
@@ -854,15 +833,6 @@ public partial class JingleRally : SimBase, IKartGround
             b.EndTumble();
             k.Grounded = true; k.Vy = 0f; k.VyG = 0f; k.AirTicks = 0; k.Om = 0f;
             if (hasG) k.Y = m.GroundHeight(tp);
-            if (k.State == KS.Racing) Emit("upright", i);
-        }
-        else if (b.Righting && b.TumbleTicks * dt > KartBody.TumbleMaxSeconds + 3f && hasG && k.Y < m.GroundHeight(tp) + 1.2f)
-        {
-            // the righting hop came down the wrong way up again (a pile of karts, a bank): the body would lie there until the stuck timer,
-            // so it is put back on its wheels where it lies
-            b.EndTumble();
-            k.Grounded = true; k.Vy = 0f; k.VyG = 0f; k.AirTicks = 0; k.Om = 0f; k.Vx *= 0.3f; k.Vz *= 0.3f;
-            k.Y = m.GroundHeight(tp);
             if (k.State == KS.Racing) Emit("upright", i);
         }
     }
@@ -928,34 +898,34 @@ public partial class JingleRally : SimBase, IKartGround
         float v = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
         k.VyG = slope * v;
         k.Vy = 0;
-        if (airS > 0.17f)
+        if (airS > 0.3f)
         {
             Emit("jump", i, R2(airS));
             float flightAngle = MathF.Atan2(-impact, MathF.Max(v, 1f));
-            bool flat = MathF.Abs(MathF.Atan(slope) - flightAngle) < 0.3f && impact < 21f;
-            if (flat && airS > 0.25f && k.TrickCharge >= TrickMinSeconds)
+            bool flat = MathF.Abs(MathF.Atan(slope) - flightAngle) < 0.3f && impact < 12f;
+            if (flat && airS > 0.45f && k.TrickCharge >= TrickMinSeconds)
             {
                 Boost(k, 1.1f, 0.85f);
                 Emit("trick", i, R2(k.TrickCharge));
                 Emit("boost", i, 0);
                 Haptic(i, Haptics.Boost, 0.7f);
             }
-            else if (flat && airS > 0.25f)
+            else if (flat && airS > 0.45f)
             {
                 Boost(k, 0.7f, 0.5f);
                 Emit("boost", i, 0);
                 Haptic(i, Haptics.Land, 0.6f);
             }
-            else Haptic(i, Haptics.Land, Math.Clamp(impact / 25f, 0.3f, 1f));
-            if (impact > 32f)
+            else Haptic(i, Haptics.Land, Math.Clamp(impact / 14f, 0.3f, 1f));
+            if (impact > 18f)
             {
                 Emit("landHard", i, R2(impact));
-                float lose = Math.Clamp((impact - 32f) * 0.011f, 0f, 0.3f);
+                float lose = Math.Clamp((impact - 18f) * 0.02f, 0f, 0.3f);
                 k.Vx *= 1f - lose; k.Vz *= 1f - lose;
             }
         }
         k.AirTicks = 0; k.TrickCharge = 0; k.RoofBumped = false;
-        if (k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi, MathF.Max(0f, impact + k.VyG) / SpeedScale)) StartTumble(i, k, gy);     // came down on its side or roof
+        if (k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi, MathF.Max(0f, impact + k.VyG))) StartTumble(i, k, gy);     // came down on its side or roof
     }
 
     private void StartFall(int i, Kart k, in TrackPos tp)
@@ -1026,7 +996,7 @@ public partial class JingleRally : SimBase, IKartGround
         float sIn = k.Steer * dir;
         float kf = 0.75f + 0.45f * sIn;                              // 0.3 (wide) .. 1.2 (tight)
         float aDrift = (0.5f + 0.5f * gripS) * TyreGrip * car.Grip;
-        float wv = dir * kf * MathF.Min(1.35f * aDrift / MathF.Max(v, 11f), car.Yaw * 1.1f);
+        float wv = dir * kf * MathF.Min(1.35f * aDrift / MathF.Max(v, 6f), car.Yaw * 1.1f);
         psiV += wv * dt;
         float beta = dir * (0.28f + 0.26f * (0.5f + 0.5f * sIn));
         float oldPsi = k.Psi;
@@ -1038,9 +1008,9 @@ public partial class JingleRally : SimBase, IKartGround
         if (acc || boosting)
         {
             float r = Math.Clamp(v / topD, 0f, 1f);
-            v += MathF.Max(0f, (car.RallyAcc + (boosting ? BoostAccel * k.BoostStr : 0f)) * 0.8f * (1f - r * r)) * dt;
+            v += MathF.Max(0f, (car.Acc + (boosting ? BoostAccel * k.BoostStr : 0f)) * 0.8f * (1f - r * r)) * dt;
         }
-        v -= 2.9f * dt + pull * dt;
+        v -= 1.2f * dt + pull * dt;
         v = SpeedStrips.StepSpeed(k.Strip, v, topBase * 0.97f, dt);
         if (v > topD) v -= (v - topD) * MathF.Min(1f, 2.4f * dt);
         v = MathF.Max(v, 0f);
@@ -1088,24 +1058,24 @@ public partial class JingleRally : SimBase, IKartGround
         // scrub the along-wall speed
         float tx = -nz, tz = nx;
         float vt = k.Vx * tx + k.Vz * tz;
-        float loss = MathF.Min(0.4f, 0.011f * into + 0.004f);
+        float loss = MathF.Min(0.4f, 0.02f * into + 0.004f);
         k.Vx -= tx * vt * loss; k.Vz -= tz * vt * loss;
         // swing the nose along the wall, towards the way the kart now moves (a quarter of the angle for a glancing hit); smooth in the angle and
         // none for a square hit either way (bounced straight back: sin 2a is 0 at 0, 90 and 180 degrees), so no hit is a knife edge
         float heading = MathF.Atan2(k.Vx, -k.Vz);
-        if (into > 2.7f && !k.Drifting)
+        if (into > 1.5f && !k.Drifting)
             k.Psi += 0.125f * MathF.Sin(2f * RallyTrackModel.Wrap(heading - k.Psi));
-        if (into > 9f && k.Drifting) EndDrift(i, false);
-        if (into >= 14f && k.CrashCd == 0 && k.State == KS.Racing)
+        if (into > 5f && k.Drifting) EndDrift(i, false);
+        if (into >= 9f && k.CrashCd == 0 && k.State == KS.Racing)
         {
             k.CrashCd = 40;
             Emit("crash", i, R2(into));
-            Haptic(i, Haptics.Hit, Math.Clamp(into / 29f, 0.4f, 1f));
+            Haptic(i, Haptics.Hit, Math.Clamp(into / 16f, 0.4f, 1f));
         }
-        else if (into >= 4.5f && k.ScrapeCd == 0)
+        else if (into >= 2.5f && k.ScrapeCd == 0)
         {
             k.ScrapeCd = 14;
-            Haptic(i, Haptics.Bump, Math.Clamp(into / 22f, 0.15f, 0.6f));
+            Haptic(i, Haptics.Bump, Math.Clamp(into / 12f, 0.15f, 0.6f));
         }
     }
 
@@ -1208,7 +1178,7 @@ public partial class JingleRally : SimBase, IKartGround
             else
             {
                 k.Om = k.B.AddContactYaw(k.Om, b.W - _cbW[i]);
-                if (b.Jx != 0f || b.Jz != 0f) k.B.Kick(dvx / SpeedScale, dvz / SpeedScale, k.Psi, k.Grounded);
+                if (b.Jx != 0f || b.Jz != 0f) k.B.Kick(dvx, dvz, k.Psi, k.Grounded);
             }
             // the push may not carry a kart through a wall: clamp again
             if ((dx != 0f || dz != 0f) && !k.B.Tumbling)
@@ -1227,7 +1197,7 @@ public partial class JingleRally : SimBase, IKartGround
             if (c.A >= N || c.B >= N) { PropContact(c); continue; }
             float closing = c.Closing;
             TalentContact(c);
-            if (R2(closing) <= 6.3f) continue;     // "bump" V = closing speed, more than 6.3 m/s
+            if (R2(closing) <= 3.5f) continue;     // "bump" V = closing speed, more than 3.5 m/s
             int ia = c.A, ib = c.B;
             var ka = _k[ia]; var kb = _k[ib];
             float ma = ka.Car.Weight_, mb = kb.Car.Weight_, inv = 1f / (ma + mb);
@@ -1237,12 +1207,12 @@ public partial class JingleRally : SimBase, IKartGround
                 // the call is about the kart that got the worst of it: the lighter one
                 int hit = ma <= mb ? ia : ib;
                 Emit("bump", hit, R2(closing));
-                float str = Math.Clamp(closing / 25f, 0.2f, 1f);
+                float str = Math.Clamp(closing / 14f, 0.2f, 1f);
                 Haptic(ia, Haptics.Bump, str * (mb * inv) * 1.4f);
                 Haptic(ib, Haptics.Bump, str * (ma * inv) * 1.4f);
             }
-            if (ka.Drifting && closing > 14f) EndDrift(ia, false);
-            if (kb.Drifting && closing > 14f) EndDrift(ib, false);
+            if (ka.Drifting && closing > 8f) EndDrift(ia, false);
+            if (kb.Drifting && closing > 8f) EndDrift(ib, false);
             // a violent hit: the lighter kart rides up over the other's wheel and leaves the ground
             if (closing > KartBody.RideUpSpeed)
             {
@@ -1545,7 +1515,7 @@ public partial class JingleRally : SimBase, IKartGround
         float sp = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
         return fb with
         {
-            Level = Math.Clamp(sp / k.Car.RallyTop, 0f, 1.6f),
+            Level = Math.Clamp(sp / k.Car.Top, 0f, 1.6f),
             Detail = [k.Place, Math.Min(k.LapsDone + 1, _laps), _laps, k.Drifting ? k.DriftTier * k.DriftDir : 0, k.BoostTicks > 0 ? 1 : 0, k.WrongWay > 45 ? 1 : 0],
         };
     }

@@ -81,8 +81,7 @@ public partial class JingleRally
     private void ApplyElements(int i, Kart k, RallyTrackModel m, in TrackPos tp, float dt)
     {
         var els = m.Elements;
-        if (els.Length == 0 || k.State is not (KS.Racing or KS.Finished)) return;
-        bool done = k.State == KS.Finished;      // the lap after the flag: the pads and the moving floors still carry it (the cruise reaches the jumps)
+        if (els.Length == 0 || k.State != KS.Racing) return;
         bool hasG = m.HasGroundAt(tp, _t);
         float gy = hasG ? m.GroundHeight(tp) : k.Y;
         float above = k.Y - gy;
@@ -90,7 +89,6 @@ public partial class JingleRally
         {
             var e = els[n];
             if (MathF.Abs(tp.S - e.Smid) > e.Reach) continue;
-            if (done && e.Kind is not (RallyElementKind.LaunchPad or RallyElementKind.Conveyor or RallyElementKind.RotatingDisc or RallyElementKind.MovingPlatform)) continue;
             switch (e.Kind)
             {
                 case RallyElementKind.LaunchPad:
@@ -148,7 +146,7 @@ public partial class JingleRally
                 case RallyElementKind.SlowStrip:
                     if (k.Grounded && e.InZone(tp.S, tp.D, tp.Half) && SpeedStrips.DirectionMatches(e.Dir, k.Vx, k.Vz, tp.Tx, tp.Tz))
                     {
-                        if (k.Strip.Touch(e.Mult, SpeedScale))
+                        if (k.Strip.Touch(e.Mult))
                         {
                             k.Strip.MarkEvent();
                             bool up = e.Mult > 1f;
@@ -222,9 +220,8 @@ public partial class JingleRally
     private void Hit(int i, Kart k, RallyElementRt e)
     {
         k.HazardCd = HazardCooldownTicks;
-        k.SpinTicks = HitSpinTicks(k.Car, 0.9f); k.SpinRate = k.Om >= 0 ? 9f : -9f;
-        float keep = HitKeep(k.Car, 0.55f);
-        k.Vx *= keep; k.Vz *= keep; k.BoostTicks = 0; k.BoostStr = 0;
+        k.SpinTicks = (int)(0.9f * Hz); k.SpinRate = k.Om >= 0 ? 9f : -9f;
+        k.Vx *= 0.55f; k.Vz *= 0.55f; k.BoostTicks = 0; k.BoostStr = 0;
         if (k.Drifting) EndDrift(i, false);
         Emit("hit", i, (int)e.Kind);
         Haptic(i, Haptics.Hit, 0.9f);

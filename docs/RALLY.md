@@ -697,9 +697,9 @@ practice. Code: `SantaSky` (`src/PartyElephant.Core/Minigames/Common/SantaSky.cs
   (strips allowed) within its reach + 4 m, timed ground (trapdoor, bridge) solid for its life, no other road above. Pop: along the chord with a
   lateral spread; topmost surface a plain floor (no lift, trapdoor, ice plate, element footprint, solid, carousel ring, item box within 3 m), inside
   the open zone at landing and at expiry minus 3 m. A present leaves the sleigh when it is nearest the landing spot, falls 1.5..2.5 s (seeded) and
-  waits 20 s on the ground. At race pace (test `Rally_gifts_land_ahead_of_the_kart_the_pass_flies_for_at_race_pace`, 6 bots, Easy to
-  Expert) every gift lands 20..770 m ahead of the kart its pass flies for, that kart reaches all but at most one before they expire, and karts
-  take 2 to 5 on every pass.
+  waits 20 s on the ground. The sleigh flies 44 m/s, faster than any kart, so at race pace (test
+  `Rally_gifts_land_ahead_of_the_kart_the_pass_flies_for_at_race_pace`, 6 bots, Easy to Expert) the gifts land ahead of the kart its pass
+  flies for and that kart reaches them before they expire.
 - **Taking one.** Radius 1.9 m, height 1.8 m, after the landing tick; one per kart per 3 s (so one kart cannot sweep a drop). Rally: the gift
   box boost (1.4 s at 0.9) and haptic `boost`; Pop: an item exactly like an item box (a free slot needed). Everyone gets haptic `bell` (no buzz) when
   a pass starts.
