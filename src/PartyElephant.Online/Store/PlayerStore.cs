@@ -33,7 +33,7 @@ public sealed record RoundEntry(string EmployeeId, int Place, int Points);
 
 public sealed record RotationEntry(string EmployeeId, int Place, int Points, int RoundsPlayed);
 
-public sealed record MinigameStats(string Minigame, int Played, int Wins, int BestPlace, int Points);
+public sealed record MinigameStats(string Minigame, int Played, int Wins, int BestPlace, int Points, double AvgPlace = 0);
 
 /// <summary>What the hosts and the profile page say about a player's record.</summary>
 public sealed record PlayerSummary(string EmployeeId, int Rounds, int Wins, int Podiums, int Points, int Rotations,
@@ -293,14 +293,14 @@ public sealed class PlayerStore : Hosts.IHostsHistory
         int rounds = 0, wins = 0, podiums = 0, points = 0;
         DateTimeOffset? last = null;
         using (var cmd = Cmd(c, """
-            SELECT minigame, COUNT(*), SUM(place = 1), MIN(place), SUM(points), SUM(place <= 3), MAX(at) FROM rounds
+            SELECT minigame, COUNT(*), SUM(place = 1), MIN(place), SUM(points), SUM(place <= 3), MAX(at), AVG(place) FROM rounds
             WHERE employee_id = $id GROUP BY minigame ORDER BY COUNT(*) DESC
             """, ("$id", employeeId)))
         using (var r = cmd.ExecuteReader())
         {
             while (r.Read())
             {
-                var s = new MinigameStats(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4));
+                var s = new MinigameStats(r.GetString(0), r.GetInt32(1), r.GetInt32(2), r.GetInt32(3), r.GetInt32(4), Math.Round(r.GetDouble(7), 2));
                 games.Add(s);
                 rounds += s.Played; wins += s.Wins; points += s.Points; podiums += r.GetInt32(5);
                 var at = ParseIso(r.GetString(6));
@@ -378,14 +378,44 @@ public sealed class PlayerStore : Hosts.IHostsHistory
         return (r.GetInt32(0), r.GetInt32(1), r.GetInt32(2));
     }
 
-    /// <summary>Every recorded round as CSV (employee id, name, department, source, game, round, rotation, minigame, place,
-    /// points, field, time). Excel opens it as UTF-8 (BOM written by the caller).</summary>
-    public void ExportCsv(TextWriter w)
+    /// <summary>The players for the admin's list: id, name, last seen, rounds recorded, ban flag (most recent first).</summary>
+    public IReadOnlyList<(StoredPlayer Player, int Rounds)> PlayerList(string? q, int limit = 200)
     {
-        w.WriteLine("employeeId,name,department,source,gameId,round,rotation,minigame,place,points,field,at");
+        var players = SearchPlayers(q, limit);
+        if (players.Count == 0) return [];
+        using var c = Open();
+        var counts = new Dictionary<string, int>();
+        using (var cmd = Cmd(c, "SELECT employee_id, COUNT(*) FROM rounds GROUP BY employee_id"))
+        using (var r = cmd.ExecuteReader())
+            while (r.Read()) counts[r.GetString(0)] = r.GetInt32(1);
+        return players.Select(p => (p, counts.GetValueOrDefault(p.EmployeeId))).ToList();
+    }
+
+    public sealed record RotationResult(int Rotation, string GameId, DateTimeOffset FinishedAt, int Place, int Field, int Points, int RoundsPlayed);
+
+    /// <summary>The player's finished rotations, newest first.</summary>
+    public IReadOnlyList<RotationResult> Rotations(string employeeId, int limit = 100)
+    {
         using var c = Open();
         using var cmd = Cmd(c, """
-            SELECT r.employee_id, p.name, p.department, r.source, r.game_id, r.round_index, r.rotation, r.minigame, r.place, r.points, r.field, r.at
+            SELECT r.rotation, r.game_id, r.finished_at, rr.place, r.field, rr.points, rr.rounds_played
+            FROM rotation_results rr JOIN rotations r ON r.id = rr.rotation_id WHERE rr.employee_id = $id ORDER BY r.finished_at DESC LIMIT $n
+            """, ("$id", employeeId), ("$n", Math.Clamp(limit, 1, 10000)));
+        using var r = cmd.ExecuteReader();
+        var list = new List<RotationResult>();
+        while (r.Read())
+            list.Add(new(r.GetInt32(0), r.GetString(1), ParseIso(r.GetString(2)), r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt32(6)));
+        return list;
+    }
+
+    /// <summary>Every recorded round as CSV (<c>date,source,rotation,game,employeeId,name,place,of,points</c>, the admin UI's
+    /// export). Excel opens it as UTF-8 (BOM written by the caller).</summary>
+    public void ExportCsv(TextWriter w)
+    {
+        w.WriteLine("date,source,rotation,game,employeeId,name,place,of,points");
+        using var c = Open();
+        using var cmd = Cmd(c, """
+            SELECT r.at, r.source, r.rotation, r.minigame, r.employee_id, p.name, r.place, r.field, r.points
             FROM rounds r LEFT JOIN players p ON p.employee_id = r.employee_id ORDER BY r.at, r.id
             """);
         using var r = cmd.ExecuteReader();
@@ -393,7 +423,7 @@ public sealed class PlayerStore : Hosts.IHostsHistory
         while (r.Read())
         {
             sb.Clear();
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 9; i++)
             {
                 if (i > 0) sb.Append(',');
                 sb.Append(CsvField(r.IsDBNull(i) ? "" : Convert.ToString(r.GetValue(i), CultureInfo.InvariantCulture) ?? ""));

@@ -79,6 +79,8 @@ public static class OnlineApp
 
         var url = builder.Configuration[$"{OnlineOptions.Section}:Url"] ?? new OnlineOptions().Url;
         builder.WebHost.UseUrls(url);
+        // each browser WebSocket through the internet tunnel is one HTTP/2 stream on a tunnel connection (default limit 100)
+        builder.WebHost.ConfigureKestrel(k => k.Limits.Http2.MaxStreamsPerConnection = 1000);
 
         var app = builder.Build();
         Configure(app);
@@ -99,8 +101,8 @@ public static class OnlineApp
                 && !HttpMethods.IsGet(ctx.Request.Method) && !HttpMethods.IsHead(ctx.Request.Method) && !HttpMethods.IsOptions(ctx.Request.Method)
                 && ctx.Request.Headers["X-PE"] != "1")
             {
-                ctx.Response.StatusCode = 403;
-                await ctx.Response.WriteAsJsonAsync(new { ok = false, error = "xpe" });
+                ctx.Response.StatusCode = 400;
+                await ctx.Response.WriteAsJsonAsync(new { ok = false, error = "missingHeader" });
                 return;
             }
             if (p.StartsWithSegments("/api/online")) ctx.Response.Headers.CacheControl = "no-store";
@@ -111,6 +113,7 @@ public static class OnlineApp
         OnlineApi.Map(app);
         AdminApi.Map(app);
         app.MapGet("/api/online/health", () => Results.Ok(new { ok = true }));
+        app.MapGet("/admin", (HttpContext ctx) => Results.Redirect(ctx.Request.PathBase + "/admin/"));
 
         app.UseResponseCompression();
         ServeStatic(app, options);

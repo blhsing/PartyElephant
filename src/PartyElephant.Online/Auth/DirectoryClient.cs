@@ -49,6 +49,27 @@ public sealed class DirectoryClient : IDirectoryClient
 
     public bool Enabled => _http is not null;
 
+    /// <summary>Admin health: is DirectoryLookup reachable (any HTTP answer from its address counts; no credentials are sent)?</summary>
+    public async Task<Hosting.HealthCheck> CheckAsync(CancellationToken ct)
+    {
+        if (_http is null) return Hosting.HealthCheck.Down("no Directory:Key");
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(5));
+            using var r = await _http.GetAsync("directory/v1/health", cts.Token);
+            long ms = sw.ElapsedMilliseconds;
+            string detail = $"HTTP {(int)r.StatusCode}" + (LastProblem is { } p ? $"; last sign-in check: {p}" : LastReached is { } at ? $"; last sign-in check OK {at:HH:mm}" : "");
+            return (int)r.StatusCode >= 500 || LastProblem is not null ? Hosting.HealthCheck.Degraded(detail, ms)
+                : ms > 2000 ? Hosting.HealthCheck.Degraded(detail + "; slow", ms) : Hosting.HealthCheck.Ok(ms, detail);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return Hosting.HealthCheck.Down(ex is TaskCanceledException ? "timeout" : ex.Message, sw.ElapsedMilliseconds);
+        }
+    }
+
     public async Task<DirectoryResult> VerifyAsync(string account, string password, CancellationToken ct)
     {
         if (_http is null) return new(DirectoryOutcome.Unavailable);

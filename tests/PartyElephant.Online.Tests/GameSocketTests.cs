@@ -73,16 +73,24 @@ public class GameSocketTests
     public async Task Hello_without_sign_in_is_refused_and_a_tmc_key_cannot_be_claimed()
     {
         await using var server = await TestServer.StartAsync();
+        // a phone socket without a sign-in is closed with 4401 (the page signs in again)
         var phone = await WsClient.ConnectAsync(server.WsUri());
-        await phone.SendAsync(Hello());
-        var r = await phone.WaitForTypeAsync("reject");
-        Assert.Equal("invalid", S(r, "reason"));
-        Assert.Equal("auth", S(r, "detail"));
-
-        await phone.SendAsync(new { t = "hello", playerKey = "tmc:902216", avatarId = "elf_01", auth = "v1.forged.token" });
-        Assert.Equal("auth", S(await phone.WaitForTypeAsync("reject"), "detail"));
+        await phone.WaitClosedAsync();
+        Assert.Equal(4401, phone.CloseStatus);
+        var forged = await WsClient.ConnectAsync(server.WsUri("?auth=v1.forged.token"));
+        await forged.WaitClosedAsync();
+        Assert.Equal(4401, forged.CloseStatus);
         Assert.Equal(0, await server.Host.Query(s => s.Players.Count(p => !p.IsBot)));
-        await phone.DisposeAsync();
+
+        // a signed-in phone cannot pick a TMC key itself, and gets pongs for its keep-alive pings
+        var (_, token) = await server.SignInAsync("100001");
+        var ok = await WsClient.ConnectAsync(server.WsUri("?auth=" + Uri.EscapeDataString(token)));
+        await ok.SendAsync(new { t = "ping", at = 12.5 });
+        Assert.Equal(12.5, (await ok.WaitForTypeAsync("pong")).GetProperty("at").GetDouble());
+        await ok.SendAsync(new { t = "hello", playerKey = "tmc:902216", avatarId = "elf_01", lang = "en" });
+        await ok.WaitForTypeAsync("welcome");
+        Assert.True(await server.Host.Query(s => s.FindByKey("tmc:902216") is null && s.FindByKey("tmc:100001") is not null));
+        await phone.DisposeAsync(); await forged.DisposeAsync(); await ok.DisposeAsync();
     }
 
     [Fact]

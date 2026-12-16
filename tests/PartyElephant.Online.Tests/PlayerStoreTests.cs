@@ -86,9 +86,8 @@ public class PlayerStoreTests : IDisposable
         var w = new StringWriter();
         s.ExportCsv(w);
         var lines = w.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
-        Assert.StartsWith("employeeId,name", lines[0]);
-        Assert.Contains("\"'=HYPERLINK(\"\"x\"\")\"", lines[1]);   // formula defused and quoted
-        Assert.Contains("\"Sales, North\"", lines[1]);
+        Assert.StartsWith("date,source,rotation,game,employeeId,name,place,of,points", lines[0]);
+        Assert.Contains(",online,1,pop,100002,\"'=HYPERLINK(\"\"x\"\")\",1,4,9", lines[1]);   // formula defused and quoted
     }
 
     [Theory]

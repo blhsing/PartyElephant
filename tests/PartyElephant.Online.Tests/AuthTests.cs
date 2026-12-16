@@ -50,8 +50,9 @@ public class AuthTests
     {
         await using var server = await TestServer.StartAsync();
         var c = server.Client();
-        var me0 = await c.GetFromJsonAsync<JsonElement>("api/online/auth/me");
-        Assert.False(me0.GetProperty("signedIn").GetBoolean());
+        var me0 = await c.GetAsync("api/online/auth/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, me0.StatusCode);
+        Assert.False((await me0.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("ok").GetBoolean());
 
         var r = await c.PostAsJsonAsync("api/online/auth/signin", new { account = @"TMCNET\902216", password = "pw-902216" });
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
@@ -79,8 +80,7 @@ public class AuthTests
         Assert.Equal(0, hist.GetProperty("summary").GetProperty("rounds").GetInt32());
 
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsync("api/online/auth/signout", null)).StatusCode);
-        var me2 = await c.GetFromJsonAsync<JsonElement>("api/online/auth/me");
-        Assert.False(me2.GetProperty("signedIn").GetBoolean());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await c.GetAsync("api/online/auth/me")).StatusCode);
     }
 
     [Fact]
@@ -101,7 +101,8 @@ public class AuthTests
         var noHeader = server.Client();
         noHeader.DefaultRequestHeaders.Remove("X-PE");
         var r = await noHeader.PostAsJsonAsync("api/online/auth/signin", new { account = "902216", password = "pw-902216" });
-        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Equal("missingHeader", (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         Assert.Equal(HttpStatusCode.OK, (await noHeader.GetAsync("api/online/config")).StatusCode);
     }
 

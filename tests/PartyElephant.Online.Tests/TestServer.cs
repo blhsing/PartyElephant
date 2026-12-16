@@ -125,6 +125,7 @@ public sealed class WsClient : IAsyncDisposable
     private readonly SemaphoreSlim _signal = new(0);
     private Task? _reader;
     public bool Closed { get; private set; }
+    public int? CloseStatus { get; private set; }
 
     public static async Task<WsClient> ConnectAsync(Uri uri)
     {
@@ -152,6 +153,7 @@ public sealed class WsClient : IAsyncDisposable
             }
         }
         catch (Exception) { }
+        CloseStatus = (int?)_ws.CloseStatus;
         Closed = true;
         _signal.Release();
     }

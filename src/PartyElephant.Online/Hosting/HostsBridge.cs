@@ -40,7 +40,7 @@ public interface IHostsBridge
     /// <summary>A cached clip (Opus in Ogg) for <c>GET /api/online/speech/{clipId}.ogg</c>; null = not found.</summary>
     Task<Stream?> OpenClipAsync(string clipId, CancellationToken ct);
     /// <summary>Health lines for the admin (TTS, the writer, ...): name → status object.</summary>
-    Task<IReadOnlyDictionary<string, object?>> HealthAsync(CancellationToken ct);
+    Task<IReadOnlyDictionary<string, HealthCheck>> HealthAsync(CancellationToken ct);
 }
 
 /// <summary>No hosts: silence, no clips.</summary>
@@ -51,13 +51,26 @@ public sealed class NullHostsBridge : IHostsBridge
     public void OnTick(Session session, long nowMs) { }
     public void Configure(bool voiceEnabled, bool writerEnabled, IReadOnlyList<string>? languages = null) { }
     public Task<Stream?> OpenClipAsync(string clipId, CancellationToken ct) => Task.FromResult<Stream?>(null);
-    public Task<IReadOnlyDictionary<string, object?>> HealthAsync(CancellationToken ct) =>
-        Task.FromResult<IReadOnlyDictionary<string, object?>>(new Dictionary<string, object?> { ["hosts"] = new { ok = true, status = "none" } });
+    public Task<IReadOnlyDictionary<string, HealthCheck>> HealthAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<string, HealthCheck>>(new Dictionary<string, HealthCheck>
+        {
+            ["tts"] = HealthCheck.Disabled("no hosts"),
+            ["writer"] = HealthCheck.Disabled("no hosts"),
+        });
 }
 
 /// <summary>Extra admin health lines (the deploy helper's tunnel, ...). Register any number as singletons.</summary>
 public interface IOnlineHealthProbe
 {
     string Name { get; }
-    Task<object?> CheckAsync(CancellationToken ct);
+    Task<HealthCheck> CheckAsync(CancellationToken ct);
+}
+
+/// <summary>One line of the admin health view (<c>{state:'ok'|'degraded'|'down'|'disabled', ms, detail, checkedAt}</c>).</summary>
+public sealed record HealthCheck(string State, long? Ms, string? Detail, DateTimeOffset CheckedAt)
+{
+    public static HealthCheck Ok(long? ms = null, string? detail = null) => new("ok", ms, detail, DateTimeOffset.UtcNow);
+    public static HealthCheck Degraded(string? detail, long? ms = null) => new("degraded", ms, detail, DateTimeOffset.UtcNow);
+    public static HealthCheck Down(string? detail, long? ms = null) => new("down", ms, detail, DateTimeOffset.UtcNow);
+    public static HealthCheck Disabled(string? detail) => new("disabled", null, detail, DateTimeOffset.UtcNow);
 }

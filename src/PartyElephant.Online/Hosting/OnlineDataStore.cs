@@ -14,6 +14,7 @@ public sealed record OnlineSettings
     public int MinPlayers { get; init; } = 8;
     public double PracticeCapSeconds { get; init; } = 60;
     public double PodiumSeconds { get; init; } = 20;
+    public double IdleGraceSeconds { get; init; } = 15;
     /// <summary>null = every registered minigame.</summary>
     public string[]? Minigames { get; init; }
     public int RallyLaps { get; init; } = 3;
@@ -27,6 +28,7 @@ public sealed record OnlineSettings
         MinPlayers = MinPlayers,
         PracticeCapSeconds = PracticeCapSeconds,
         PodiumSeconds = PodiumSeconds,
+        IdleGraceSeconds = IdleGraceSeconds,
         FillSkill = BotSkill.Easy,
         Minigames = Minigames,
     };
@@ -40,6 +42,7 @@ public sealed record OnlineSettings
             MinPlayers = p.MinPlayers,
             PracticeCapSeconds = p.PracticeCapSeconds,
             PodiumSeconds = p.PodiumSeconds,
+            IdleGraceSeconds = p.IdleGraceSeconds,
             Minigames = p.Minigames?.ToArray(),
             RallyLaps = Math.Clamp(RallyLaps, 1, 9),
             HostLanguages = HostLanguages?.Where(l => l is "zh-TW" or "en").Distinct().ToArray() is { Length: > 0 } langs ? langs : null,

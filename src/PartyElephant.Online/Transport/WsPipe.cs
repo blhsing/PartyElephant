@@ -16,6 +16,7 @@ public sealed class WsPipe
     private readonly Channel<string> _out = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
     private readonly CancellationTokenSource _cts = new();
     private string? _closeReason;
+    private int _closeCode = 1000;
 
     public WsPipe(WebSocket ws) => _ws = ws;
 
@@ -31,9 +32,10 @@ public sealed class WsPipe
         if (!_out.Writer.TryWrite(text)) Interlocked.Decrement(ref _pending);
     }
 
-    public void Close(string reason)
+    public void Close(string reason, int code = 1000)
     {
         _closeReason = reason;
+        _closeCode = code;
         _out.Writer.TryComplete();
     }
 
@@ -68,7 +70,7 @@ public sealed class WsPipe
             try
             {
                 if (_ws.State is WebSocketState.Open or WebSocketState.CloseReceived)
-                    await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, _closeReason ?? "bye", CancellationToken.None);
+                    await _ws.CloseOutputAsync((WebSocketCloseStatus)_closeCode, _closeReason ?? "bye", CancellationToken.None);
             }
             catch { }
         }
@@ -87,7 +89,7 @@ public sealed class WsPipe
             // Writer completed by Close(): close the socket so the receive loop ends.
             if (_closeReason is not null && _ws.State == WebSocketState.Open)
             {
-                await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, _closeReason, CancellationToken.None);
+                await _ws.CloseOutputAsync((WebSocketCloseStatus)_closeCode, _closeReason, CancellationToken.None);
                 _cts.Cancel();
             }
         }

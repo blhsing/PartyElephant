@@ -214,6 +214,13 @@ public sealed partial class OnlineGameHost
             HandleWatch(c, Bool(m, "on") ?? true);
             return;
         }
+        if (t == "ping")
+        {
+            // the page's keep-alive (and its round-trip clock)
+            if (m.TryGetProperty("at", out var at) && at.ValueKind == JsonValueKind.Number) Send(c, new { t = "pong", at = at.GetDouble() });
+            else Send(c, new { t = "pong" });
+            return;
+        }
         if (c.Role == OnlineRole.Tv) return;               // the TV view only listens
         if (c.PlayerId is not { } pid) return;             // everything else needs a hello first
         switch (t)

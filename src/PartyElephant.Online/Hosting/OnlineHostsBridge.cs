@@ -119,18 +119,26 @@ public sealed class OnlineHostsBridge(IOnlineHosts hosts) : IHostsBridge, IDispo
         return new FileStream(clip.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 64 * 1024, useAsync: true);
     }
 
-    public async Task<IReadOnlyDictionary<string, object?>> HealthAsync(CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, HealthCheck>> HealthAsync(CancellationToken ct)
     {
         var h = hosts.Health();
-        bool speech;
-        try { speech = await hosts.CheckSpeechAsync(ct).WaitAsync(TimeSpan.FromSeconds(5), ct); }
-        catch (Exception) { speech = false; }
-        return new Dictionary<string, object?>
+        HealthCheck tts;
+        if (!h.VoiceEnabled) tts = HealthCheck.Disabled("voice off in settings");
+        else if (!h.TtsKey) tts = HealthCheck.Down("no Tts:Key");
+        else
         {
-            ["hosts"] = new { ok = true, h.VoiceEnabled, h.WriterEnabled, h.Languages, h.LinesSaid, h.LinesSkipped, h.CachedClips, h.CachedBytes },
-            ["tts"] = new { ok = !h.VoiceEnabled || speech, status = h.Tts, key = h.TtsKey, reachable = speech, h.Rendered, h.RenderFailures, h.PrefetchWaiting },
-            ["writer"] = new { ok = true, status = h.Writer },
-        };
+            var sw = Stopwatch.StartNew();
+            bool speech;
+            try { speech = await hosts.CheckSpeechAsync(ct).WaitAsync(TimeSpan.FromSeconds(5), ct); }
+            catch (Exception) { speech = false; }
+            string detail = $"{h.Tts}; {h.CachedClips} clips cached, {h.Rendered} rendered, {h.RenderFailures} failed, {h.LinesSaid} lines said";
+            tts = speech ? (h.RenderFailures > 0 && h.RenderFailures * 4 > h.Rendered ? HealthCheck.Degraded(detail, sw.ElapsedMilliseconds) : HealthCheck.Ok(sw.ElapsedMilliseconds, detail))
+                : HealthCheck.Down(detail, sw.ElapsedMilliseconds);
+        }
+        var writer = !h.WriterEnabled ? HealthCheck.Disabled("off in settings")
+            : h.Writer.Contains("error", StringComparison.OrdinalIgnoreCase) || h.Writer.Contains("not configured", StringComparison.OrdinalIgnoreCase)
+                ? HealthCheck.Degraded(h.Writer) : HealthCheck.Ok(null, h.Writer);
+        return new Dictionary<string, HealthCheck> { ["tts"] = tts, ["writer"] = writer };
     }
 
     public void Dispose() => hosts.Dispose();

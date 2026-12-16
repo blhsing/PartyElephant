@@ -23,8 +23,14 @@ public static class OnlineApi
 {
     public const string HostKeyHeader = "X-PE-Host-Key";
 
-    public static IResult Error(int status, string error, object? extra = null) =>
-        Results.Json(new { ok = false, error, extra }, statusCode: status);
+    public static IResult Error(int status, string error) => Results.Json(new { ok = false, error }, statusCode: status);
+
+    /// <summary>429 with <c>retryAfter</c> (seconds) in the body and the Retry-After header.</summary>
+    private static IResult Throttled(HttpContext http, int seconds)
+    {
+        http.Response.Headers.RetryAfter = seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Results.Json(new { ok = false, error = "throttled", retryAfter = seconds }, statusCode: 429);
+    }
 
     public static void Map(WebApplication app)
     {
@@ -44,7 +50,7 @@ public static class OnlineApi
 
         api.MapGet("/auth/me", (HttpContext http, TmcAuth auth, PlayerStore store, IOptions<OnlineOptions> options) =>
         {
-            if (auth.FromRequest(http) is not { } id) return Results.Ok(new { ok = true, signedIn = false });
+            if (auth.FromRequest(http) is not { } id) return Results.Json(new { ok = false, signedIn = false }, statusCode: 401);
             return Results.Ok(new
             {
                 ok = true, signedIn = true, employeeId = id.EmployeeId, name = id.Name,
@@ -165,15 +171,15 @@ public static class OnlineApi
         var password = input.Password ?? "";
         if (account.Length is 0 or > 256 || password.Length is 0 or > 512) return (null, Error(400, "invalid"));
         var client = throttlePrefix + TmcAuth.ClientAddress(http);
-        if (throttle.Blocked(client, account)) return (null, Error(429, "throttled"));
+        if (throttle.Blocked(client, account)) return (null, Throttled(http, (int)SignInThrottle.Window.TotalSeconds));
         var result = await directory.VerifyAsync(account, password, ct);
         switch (result.Outcome)
         {
-            case DirectoryOutcome.Unavailable: return (null, Error(503, "unavailable"));
-            case DirectoryOutcome.Throttled: return (null, Error(429, "throttled"));
+            case DirectoryOutcome.Unavailable: return (null, Error(503, "directoryDown"));
+            case DirectoryOutcome.Throttled: return (null, Throttled(http, 900));
             case DirectoryOutcome.Invalid:
                 throttle.Fail(client, account);
-                return (null, Error(401, "wrongPassword"));
+                return (null, Error(401, "badCredentials"));
         }
         throttle.Clear(client, account);
         var user = result.User!;
