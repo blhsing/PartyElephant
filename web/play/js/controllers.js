@@ -94,8 +94,9 @@ function panController() {
   let usable = null, state = '', needleTimer = null, link = '';
   const v3d = attach3D(pad, el);
   // ---- the split-screen watch view once this player's run is over (finished or out): the own 3D view gives its GPU context back
-  let watch = null, watchDead = false, fp = 0, ownS = 0;
+  let watch = null, watchDead = false, watchStarted = false, fp = 0, ownS = 0;
   function startWatch() {
+    watchStarted = true;   // once: the module loads while more views arrive
     el.classList.add('watching');
     document.documentElement.classList.add('szw-on');
     const root = el.closest('.play-root'); if (root) root.dataset.watch = '1';
@@ -180,7 +181,7 @@ function panController() {
     view(m) {
       if (m && typeof m.fp === 'number') fp = m.fp;
       if (m && typeof m.s === 'number') ownS = m.s;
-      if (m && Array.isArray(m.w) && m.w.length && !watch && !watchDead) startWatch();
+      if (m && Array.isArray(m.w) && m.w.length && !watchStarted) startWatch();
       if (watch) { watch.feed(m); return; }
       v3d.feed && v3d.feed(m);
     },

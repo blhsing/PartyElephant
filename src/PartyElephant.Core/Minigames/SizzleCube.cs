@@ -104,8 +104,8 @@ public sealed class SizzleCube : SimBase
         public float Tx, Ty;
         public string? LastHint;
         public int HintTick = -1000;
-        public SizzlePan? DoneSnap;
-        public int[]? LastPh;                           // the physics state last put in a view (Steady)                     // the pan as it was when all six faces were done (the finished phone's frozen own view)
+        public SizzlePan? DoneSnap;                     // the pan as it was when all six faces were done (the finished phone's frozen own view)
+        public int[]? LastPh;                           // the physics state last put in a view (Steady)
         // bot
         public int BotFlickAt = -1, BotStuck;
         public float BotTiltX, BotTiltY, BotAimX, BotAimY, BotFlick;
