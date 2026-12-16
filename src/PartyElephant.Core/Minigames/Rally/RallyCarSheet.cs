@@ -4,8 +4,9 @@ namespace PartyElephant.Core.Minigames;
 
 /// <summary>
 /// What the kart pick shows about a car (the stat bars and its pros and cons), DERIVED from the numbers the physics uses (RallyCar), never
-/// hand-written: each bar is the car's physics value placed back on the 1..5 stat table ("effective stat": Jingle Rally's acceleration
-/// includes RallyAccScale, so the Comet Sled's slow start and the Snowplow's push show), clamped to 0.5..5.5. Two trait rows appear only where
+/// hand-written: each bar is the car's physics value placed back on the 1..5 stat table ("effective stat": Jingle Rally's speed and
+/// acceleration include the Rally scales RallyTopScale and RallyAccScale, so the Comet Sled's slow start and the Snowplow's push show),
+/// clamped to 0.5..5.5. Two trait rows appear only where
 /// a car differs from the norm: ice grip (Pop: IceGrip; Rally: RallyIceGrip) and jump height (JumpLift, Rally only).
 /// Pros and cons are the biggest gains and losses against the Dasher (the all-3 car) in "stat steps"; the phone and the TV word them from
 /// i18n templates (<c>pick.car.pro.&lt;trait&gt;</c>, <c>pick.car.con.&lt;trait&gt;</c>).
@@ -29,6 +30,7 @@ public static class RallyCarSheet
         bool rally = game == "rally";
         float speed = Place(RallyCar.TopSpeed, rally ? c.RallyTop : c.Top);
         float accel = Place(RallyCar.Acceleration, rally ? c.RallyAcc : c.Acc);
+        // handling: the steering rate (Rally's small grip scales, at most 8%, stay inside the car's handling step and are not shown)
         float handling = Place(RallyCar.YawRate, c.Yaw);
         float weight = Place(RallyCar.Mass, c.Weight_);
         float drift = Place(RallyCar.DriftRate, c.DriftCharge);
