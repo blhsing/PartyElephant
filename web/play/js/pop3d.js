@@ -22,6 +22,7 @@ import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, build
 import { createFullModels, buildDriverGeo, LOW_DPR, partMatrix, qX, qY, qZ } from './models3d.js';
 import { PopDebris, PopDecals, DECAL_RING } from './popart.js';
 import { renderDpr, onResolutionChange } from './gpucaps.js';
+import { createPopBalloons } from './popballoons.js';
 import { MAT, matCol, createPopScenery, createGroundPass, createBackdrop, plateCracksGeo, CRACK_ORIGIN } from './popscenery.js';
 
 // a surprise gift a kart drives through is gone in a blink and pops back when it respawns (the TV does the same)
@@ -610,8 +611,11 @@ export function createPop3D(opts) {
   const plainG = new Geo(); annulus(plainG, 0, 0, model.rimRadius, model.rimRadius + 260, -0.03, matCol(P.deepSnow, MAT.powder)); meshes.plain = mk(plainG);
   meshes.rimCurb = mk(wallGeo(model.rimRadius, 1.2));
   const wheels = new WheelTracker(), spray = new SnowSpray(gl, opts.sprayMax ?? 160), shadows = new SoftShadows(gl);
+  // the latex balloons (popballoons.js) where the full models are drawn (WebGL2), Standard and High; Low and Basic keep the light faceted bunch
+  let latex = null;
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes above only
   const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'pop', mode: opts.models, onDemote: () => { lowerDpr(); if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
+  if (full) { try { latex = createPopBalloons(gl); } catch (e) { console.warn('pop balloons', e); } }
   // the TV's textured Pop item / guard models (models3d MODEL_SPECS pop*) where this phone draws full models; false: draw the light mesh
   const fit = (key, pos, yaw, pitch, scale, o) => !!full && full.fit(key, pos, yaw, pitch, scale, o);
   const JACK_HIDE = new Set(['Head']);
@@ -1303,12 +1307,16 @@ export function createPop3D(opts) {
         blendOn(); drawAt(u.flame, [x + bx * 1.8, y + 0.6, z + bz * 1.8], kt.h, 0, [0.7, 0.7, 0.6 + 0.25 * Math.sin(t * 50 + kt.id)], { a: hex('FF8A1F'), b: hex('FFC93C') }, 1, 0.6); blendOff();
       }
     }
-    const drawKart = (kt, own) => {
+    const drawKart = (kt, own, far = false) => {
       if (kt.s >= 5 && kt.s !== 7 && kt.s !== 9) return;           // knocked out, gone, a wound-down gremlin: nothing to see
       if (kt.iv > 0 && ((state.t * 12) | 0) % 2 === 0) return;      // invulnerable: blinks
       const c = slotCol(kt.paint || kt.slot), L = CAR_LOOK[kt.car] || CAR_LOOK[0], pitch = kt.pitch || 0;
+      const camD = Math.hypot(kt.x - camPos[0], kt.z - camPos[2]);
       if (kt.s === 7) {                                             // a gremlin: a small imp, the owner's colour as a bobble
         drawAt(meshes.u.gremlin, [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.6 : 1);
+      } else if (far) {
+        // a kart past the detailed ones (the nearest few): its light body, one draw, so its balloons still sit on a kart
+        drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.55 : 1);
       } else {
         const roll2 = own ? Math.max(-0.12, Math.min(0.12, (state.steer || 0) * -0.06)) : 0;
         const seat = full && full.kart(kt, c, pitch, roll2, wheels, own, wdt, own ? 0 : Math.hypot(kt.x - camPos[0], kt.z - camPos[2]), { alpha: kt.gh ? 0.55 : 1, fade: own ? [0, 0] : [3.5, 8], ground: groundFor(kt) });
@@ -1320,13 +1328,22 @@ export function createPop3D(opts) {
           drawAt(meshes.kart[kt.car] || meshes.kart[0], [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, 0, kt.gh ? 0.55 : 1, roll2);
           if (L.wheel > 0) drawWheels(kt, L, pitch, own);
         }
-        const nb = Math.max(0, Math.min(5, kt.b | 0));
-        if (nb > 0 && kt.s !== 3) {
+      }
+      // the balloons, on every kart drawn at any distance (they are its score): the latex ones on Standard and High (popballoons.js, a near and a
+      // far mesh, strings near), the light faceted bunch on Low and Basic
+      const nb = Math.max(0, Math.min(5, kt.b | 0));
+      if (nb > 0 && kt.s !== 3 && kt.s !== 7) {
+        const blink = nb === 1 && ((state.t * 6) | 0) % 2 === 0;
+        if (latex && !full.lite) {
+          const sp = kt.sp || 0;
+          latex.kart(own ? -1 : kt.id, { x: kt.x, y: kt.y, z: kt.z, h: kt.h, vx: own ? me.vx : sp * Math.sin(kt.h), vz: own ? me.vz : -sp * Math.cos(kt.h) }, c.a, nb, state.t, wdt, camD, blink ? 0.3 : 0);
+        } else {
           const sway = Math.sin(state.t * 3 + (kt.id | 0)) * 0.05 + Math.max(-0.2, Math.min(0.2, (own ? me.vx * Math.cos(kt.h) + me.vz * Math.sin(kt.h) : 0) * 0.004));
-          const last = nb === 1 && ((state.t * 6) | 0) % 2 === 0;
-          drawAt(meshes.u.balloons[nb], [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, last ? 0.5 : 0, 1, sway);
+          drawAt(meshes.u.balloons[nb], [kt.x, kt.y, kt.z], kt.h, pitch, [1, 1, 1], c, blink ? 0.5 : 0, 1, sway);
         }
-        const fx = kt.fx | 0, mirror = kt.mi > 0 || (fx & FX.mirror) !== 0, t = state.t;
+      }
+      if (kt.s !== 7 && !far) {
+        const fx =kt.fx | 0, mirror = kt.mi > 0 || (fx & FX.mirror) !== 0, t = state.t;
         if (kt.sh > 0 || kt.ho > 0) {
           blendOn();
           if (kt.sh > 0) drawAt(meshes.u.sphere, [kt.x, kt.y + 1.0, kt.z], 0, 0, [2.0, 1.5, 2.0], tc(P.blue), 0.5, 0.28);
@@ -1345,12 +1362,14 @@ export function createPop3D(opts) {
       }
     };
     shadows.begin();
+    if (latex) latex.begin();
     const maxOthers = [6, 10, 14][detail] ?? 10;
     let n = 0;
     for (const o of state.others) {
-      if (n >= maxOthers) break;
       const d = Math.hypot(o.x - me.x, o.z - me.z);
-      if (d > fogFar * 0.95 || !vis(o.x, o.y + 1, o.z, 3)) continue;
+      if (d > fogFar * 0.95 || !vis(o.x, o.y + 1.5, o.z, 3.5)) continue;
+      // past the nearest few: a light body and its balloons (never hidden: they are the score), no tag or status pieces
+      if (n >= maxOthers) { drawKart(o, false, true); continue; }
       n++;
       gl.uniform2f(U.uFade, 3.5, 8);                 // a rival right next to the camera dissolves instead of filling the screen
       drawKart(o, false);
@@ -1360,6 +1379,7 @@ export function createPop3D(opts) {
     drawKart({ ...me, h: me.psi, id: -1, slot: state.myslot, paint: state.mypaint }, true);
     project(me.x, me.y + TAG_ANCHOR, me.z, -1, 0, true, me.b);
     shadows.draw(VP);
+    if (latex) latex.draw({ VP, view, cam: camPos, light: LIGHT, sunCol: [1, 0.97, 0.92], amb: 0.6, fog: FOG, fogR: [fogFar * 0.35, fogFar], now: state.t, dt: wdt });
     gl.useProgram(prog.p);
 
     // snow thrown up by the wheels: own kart and the nearest rivals
@@ -1439,7 +1459,7 @@ export function createPop3D(opts) {
     /** draws / verts / tris of the last frame (static chunks drawn + the dynamic meshes), the JS time of the last render call. */
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), jsMs: +perf.jsMs.toFixed(2), draws: seen.draws, staticDraws: seen.staticDraws, dynDraws: seen.dyn, verts: seen.verts, tris: seen.tris,
       chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, vertsTotal: meshes.track.verts + meshes.props.verts, trisTotal: meshes.track.tris + meshes.props.tris, spray: spray.drawn, cull: !noCull, frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
-      models: full ? full.stats() : { mode: 'light' },
+      models: full ? full.stats() : { mode: 'light' }, balloons: latex && !full.lite ? latex.stats() : null,
       scenery: scenery ? { level, ready: scenery.ready, ground: !!(groundPass && groundPass.ready), band: !!(backdrop && backdrop.ready), ...scenery.stats, groundKb: groundPass ? groundPass.stats.kb : 0, bandKb: backdrop ? backdrop.stats.kb : 0 } : null }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() { destroyed = true; if (ro) ro.disconnect(); offRes(); if (scenery) scenery.destroy(); if (groundPass) groundPass.destroy(); if (backdrop) backdrop.destroy(); if (full) full.destroy(); const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); },

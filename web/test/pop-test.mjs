@@ -233,5 +233,24 @@ test('the natural ice outline matches the C# PopOutline (golden values of PopOut
 });
 if (process.argv.includes('--report')) for (const [l, s, r] of report) console.log(JSON.stringify({ net: l, scenario: s, shownVsServer: { mean: +r.mean.toFixed(3), p95: +r.p95.toFixed(3), max: +r.max.toFixed(3) }, replayMiss: r.miss }));
 
+// ---- the latex balloons on Standard and High (popballoons.js): the TV's mesh (PopBalloonMeshes.Balloon) and size
+const { balloonProfile, latheMesh, BALLOON_SCALE, BALLOON_STRING, FAR } = await import('../play/js/popballoons.js');
+const { readFileSync } = await import('node:fs');
+test('balloons: the TV profile (knot at the origin, 1.0 wide, about 1.4 tall), a smooth closed lathe, the TV size and string', () => {
+  const p = balloonProfile(14);
+  assert.equal(p[0][0], 0); assert.ok(Math.abs(p[0][1] + 0.02) < 1e-9, 'the knot tip just under the origin');
+  for (let i = 1; i < p.length; i++) assert.ok(p[i][1] > p[i - 1][1], 'rising profile');
+  const w = Math.max(...p.map((q) => q[0])) * 2, h = p[p.length - 1][1] - p[0][1];
+  assert.ok(w > 0.95 && w < 1.05, 'width ' + w); assert.ok(h > 1.35 && h < 1.45, 'height ' + h);
+  assert.equal(p[p.length - 1][0], 0, 'closed at the top');
+  const m = latheMesh(p, 16);
+  assert.equal(m.pos.length, p.length * 17 * 3); assert.equal(m.idx.length, (p.length - 1) * 16 * 6);
+  for (let i = 0; i < m.nrm.length; i += 3) assert.ok(Math.abs(Math.hypot(m.nrm[i], m.nrm[i + 1], m.nrm[i + 2]) - 1) < 1e-6, 'unit normals');
+  const tv = readFileSync(new URL('../../game/src/Minigames/Pop/PopKartRig.cs', import.meta.url), 'utf8');
+  assert.ok(tv.includes('BalloonScale = ' + BALLOON_SCALE + 'f, BalloonString = ' + BALLOON_STRING + 'f'), 'the TV rig size');
+  assert.ok(FAR >= 40 && FAR <= 90);
+  assert.ok(latheMesh(balloonProfile(6), 8).idx.length < m.idx.length / 3, 'the far mesh is much lighter');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
