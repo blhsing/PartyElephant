@@ -41,8 +41,9 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
 2. **Steering wheel.** The wheel angle is the angle of gravity in the plane of the landscape UI (device vector -> viewport by
    `screen.orientation.angle` -> UI by its CSS turn, `deviceToUi`); level is straight ahead, so there is no calibration tap and no
    re-centre button. `deviceorientation` (beta, gamma) is the source (one sign convention on every platform); the accelerometer is the
-   fallback, its sign learnt from deviceorientation while both arrive (`GravitySource`). Dead zone 2 degrees, full lock 45 / 35 / 28
-   degrees (Driving settings: sensitivity). **Stable horizon:** the 3D views roll the camera by exactly the wheel angle (`rally3d.js`,
+   fallback, its sign learnt from deviceorientation while both arrive (`GravitySource`). Dead zone 2 degrees, full lock 35 / 25 / 20
+   degrees (Driving settings: sensitivity; 45 / 35 / 28 until 2026-12-16: at the original pace the kart answered a usual 15-20 degree tilt
+   slowly, a Dasher at top speed took 1.6 s to turn 45 degrees on a 20 degree tilt, 1.2 s now; the sim's turn rate is unchanged). **Stable horizon:** the 3D views roll the camera by exactly the wheel angle (`rally3d.js`,
    `pop3d.js`; up to +-180 degrees), the 2D fallbacks turn their canvas by it about the screen centre (`rally2d.js`, `pop2d.js`), so a
    phone turned 20 degrees clockwise shows the scene turned 20 degrees counter-clockwise and the horizon stays level with the real one.
    Only the world view turns: the HUD, the kart tags' overlay positions and the touch areas stay put. The renderers size their canvas from

@@ -71,7 +71,8 @@ public static class OnlineApp
             services.TryAddSingleton<PartyElephant.Online.Hosts.IOnlineHosts>(sp => new PartyElephant.Online.Hosts.OnlineHosts(
                 PartyElephant.Online.Hosts.HostsOptions.From(k => sp.GetRequiredService<IConfiguration>()[k],
                     sp.GetRequiredService<IOptions<OnlineOptions>>().Value.ResolveDataDir()),
-                history: sp.GetRequiredService<PlayerStore>()));
+                history: sp.GetRequiredService<PlayerStore>(),
+                log: m => sp.GetRequiredService<ILoggerFactory>().CreateLogger("PartyElephant.Online.Hosts").LogWarning("{Message}", m)));
             services.TryAddSingleton<IHostsBridge>(sp => new OnlineHostsBridge(sp.GetRequiredService<PartyElephant.Online.Hosts.IOnlineHosts>()));
         }
         services.TryAddSingleton<IHostsBridge, NullHostsBridge>();

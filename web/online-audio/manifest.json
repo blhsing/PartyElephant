@@ -1,0 +1,305 @@
+{
+ "version": 1,
+ "notes": "Built by tools/web-audio/build-online-audio.mjs from game/assets/audio. AAC in m4a. loopStart in seconds (the TV's loop_offset).",
+ "music": {
+  "title": {
+   "file": "music_title.m4a",
+   "bytes": 472798,
+   "loop": true,
+   "loopStart": 17.076,
+   "duration": 57.076
+  },
+  "sizzle": {
+   "file": "music_sizzle.m4a",
+   "bytes": 562427,
+   "loop": true,
+   "loopStart": 18.164,
+   "duration": 67.992
+  },
+  "trapdoor": {
+   "file": "music_trapdoor.m4a",
+   "bytes": 588171,
+   "loop": true,
+   "loopStart": 19.934667,
+   "duration": 70.461
+  },
+  "bumper": {
+   "file": "music_bumper.m4a",
+   "bytes": 408310,
+   "loop": true,
+   "loopStart": 1.14,
+   "duration": 49.17
+  },
+  "glide_1": {
+   "file": "music_glide_1.m4a",
+   "bytes": 716426,
+   "loop": true,
+   "loopStart": 2.505333,
+   "duration": 86.513
+  },
+  "rally": {
+   "file": "music_rally.m4a",
+   "bytes": 730163,
+   "loop": true,
+   "loopStart": 1.566667,
+   "duration": 88.231
+  },
+  "rally_final": {
+   "file": "music_rally_final.m4a",
+   "bytes": 664123,
+   "loop": true,
+   "loopStart": 1.42425,
+   "duration": 80.21
+  },
+  "pop_lobby": {
+   "file": "music_pop_lobby.m4a",
+   "bytes": 447496,
+   "loop": true,
+   "loopStart": 1.332,
+   "duration": 54.121
+  },
+  "pop": {
+   "file": "music_pop.m4a",
+   "bytes": 622333,
+   "loop": true,
+   "loopStart": 2.676,
+   "duration": 74.862
+  },
+  "results_jingle_synth": {
+   "file": "music_results_jingle_synth.m4a",
+   "bytes": 29403,
+   "loop": false,
+   "duration": 3.468
+  },
+  "rally_sting_final_lap": {
+   "file": "music_rally_sting_final_lap.m4a",
+   "bytes": 33957,
+   "loop": false,
+   "duration": 4.014
+  },
+  "rally_sting_win": {
+   "file": "music_rally_sting_win.m4a",
+   "bytes": 33578,
+   "loop": false,
+   "duration": 3.973
+  },
+  "pop_sting_win": {
+   "file": "music_pop_sting_win.m4a",
+   "bytes": 35041,
+   "loop": false,
+   "duration": 4.157
+  }
+ },
+ "sfx": {
+  "countdown_beep": {
+   "files": [
+    "sfx_countdown_beep.m4a"
+   ],
+   "loop": false
+  },
+  "countdown_go": {
+   "files": [
+    "sfx_countdown_go.m4a"
+   ],
+   "loop": false
+  },
+  "whistle_end": {
+   "files": [
+    "sfx_whistle_end.m4a"
+   ],
+   "loop": false
+  },
+  "cheer_big": {
+   "files": [
+    "sfx_cheer_big.m4a"
+   ],
+   "loop": false
+  },
+  "cheer_small": {
+   "files": [
+    "sfx_cheer_small.m4a"
+   ],
+   "loop": false
+  },
+  "confetti": {
+   "files": [
+    "sfx_confetti.m4a"
+   ],
+   "loop": false
+  },
+  "applause": {
+   "files": [
+    "sfx_applause.m4a"
+   ],
+   "loop": false
+  },
+  "drumroll_loop": {
+   "files": [
+    "sfx_drumroll_loop.m4a"
+   ],
+   "loop": true
+  },
+  "drumroll_end": {
+   "files": [
+    "sfx_drumroll_end.m4a"
+   ],
+   "loop": false
+  },
+  "podium_hit_1": {
+   "files": [
+    "sfx_podium_hit_1.m4a"
+   ],
+   "loop": false
+  },
+  "score_up": {
+   "files": [
+    "sfx_score_up.m4a"
+   ],
+   "loop": false
+  },
+  "timer_warning": {
+   "files": [
+    "sfx_timer_warning.m4a"
+   ],
+   "loop": false
+  },
+  "elimination_fall": {
+   "files": [
+    "sfx_elimination_fall.m4a"
+   ],
+   "loop": false
+  },
+  "player_out": {
+   "files": [
+    "sfx_player_out.m4a"
+   ],
+   "loop": false
+  },
+  "bump": {
+   "files": [
+    "sfx_bump.m4a"
+   ],
+   "loop": false
+  },
+  "bump_big": {
+   "files": [
+    "sfx_bump_big.m4a"
+   ],
+   "loop": false
+  },
+  "boing": {
+   "files": [
+    "sfx_boing.m4a"
+   ],
+   "loop": false
+  },
+  "dash_whoosh": {
+   "files": [
+    "sfx_dash_whoosh.m4a"
+   ],
+   "loop": false
+  },
+  "cook_ding": {
+   "files": [
+    "sfx_cook_ding.m4a"
+   ],
+   "loop": false
+  },
+  "cube_land": {
+   "files": [
+    "sfx_cube_land.m4a"
+   ],
+   "loop": false
+  },
+  "cube_flyoff": {
+   "files": [
+    "sfx_cube_flyoff.m4a"
+   ],
+   "loop": false
+  },
+  "sizzle_complete": {
+   "files": [
+    "sfx_sizzle_complete.m4a"
+   ],
+   "loop": false
+  },
+  "obstacle_hit": {
+   "files": [
+    "sfx_obstacle_hit.m4a"
+   ],
+   "loop": false
+  },
+  "glider_out": {
+   "files": [
+    "sfx_glider_out.m4a"
+   ],
+   "loop": false
+  },
+  "danger_freeze": {
+   "files": [
+    "sfx_danger_freeze.m4a"
+   ],
+   "loop": false
+  },
+  "steal_whoosh": {
+   "files": [
+    "sfx_steal_whoosh.m4a"
+   ],
+   "loop": false
+  }
+ },
+ "crowd": {
+  "beds": {
+   "murmur": {
+    "file": "crowd_bed_murmur.m4a",
+    "bytes": 105322
+   },
+   "lively": {
+    "file": "crowd_bed_lively.m4a",
+    "bytes": 105328
+   },
+   "roaring": {
+    "file": "crowd_bed_roaring.m4a",
+    "bytes": 94943
+   }
+  },
+  "oneshots": {
+   "cheer": [
+    "crowd_cheer_1.m4a",
+    "crowd_cheer_2.m4a"
+   ],
+   "roar": [
+    "crowd_roar_1.m4a",
+    "crowd_roar_2.m4a"
+   ],
+   "gasp": [
+    "crowd_gasp_1.m4a",
+    "crowd_gasp_2.m4a"
+   ],
+   "ooh": [
+    "crowd_ooh_1.m4a",
+    "crowd_ooh_2.m4a"
+   ],
+   "laugh": [
+    "crowd_laugh_1.m4a",
+    "crowd_laugh_2.m4a"
+   ],
+   "groan": [
+    "crowd_groan_1.m4a",
+    "crowd_groan_2.m4a"
+   ],
+   "boo": [
+    "crowd_boo_1.m4a",
+    "crowd_boo_2.m4a"
+   ],
+   "applause": [
+    "crowd_applause_1.m4a",
+    "crowd_applause_2.m4a"
+   ],
+   "chant": [
+    "crowd_chant_1.m4a",
+    "crowd_chant_2.m4a"
+   ]
+  }
+ }
+}

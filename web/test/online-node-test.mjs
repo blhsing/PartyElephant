@@ -262,6 +262,16 @@ const net = await import('../play/js/net/connection.js');
   s2.open();
   check(s2.sent[0] && s2.sent[0].t === 'hello' && s2.sent[0].auth === 'tok1', 'online: the bare protocol, hello first with the token', s2.sent);
   check(on.directEnabled === false, 'online: no WebRTC');
+  // the round trip for the kart prediction: a ping right after the hello (and every 2 s), the pong read here, not handed to the page
+  const ping = s2.sent.find((m) => m.t === 'ping');
+  check(ping && typeof ping.at === 'number', 'online: a ping with its clock right after the hello', s2.sent);
+  const delivered = [];
+  on.handlers.onMessage = (m) => delivered.push(m);
+  s2.recv({ t: 'pong', at: performance.now() - 180 });
+  check(on.rtt >= 170 && on.rtt < 400, 'online: the pong sets the round trip', on.rtt);
+  for (const ms of [190, 2900, 175]) s2.recv({ t: 'pong', at: performance.now() - ms });
+  check(on.rtt >= 170 && on.rtt < 400, 'online: one stalled pong does not move it (median)', on.rtt);
+  check(!delivered.some((m) => m.t === 'pong'), 'online: pongs are not handed to the page', delivered);
   s2.shut(4401);
   check(states.some(([s, r]) => s === 'offline' && r === 'auth') && sockets.length === 1, 'online: 4401 → offline, reason auth, no reconnect', states);
   on.close();

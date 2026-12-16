@@ -70,8 +70,8 @@ console.log('steering');
 test('dead zone, linear, full lock', () => {
   assert.equal(steerFromDegrees(1.9), 0);
   assert.equal(steerFromDegrees(-2), 0);
-  near(steerFromDegrees(18.5, 1), 0.5, 1e-9);
-  assert.equal(steerFromDegrees(35, 1), 1);
+  near(steerFromDegrees(13.5, 1), 0.5, 1e-9);
+  assert.equal(steerFromDegrees(25, 1), 1); assert.equal(steerFromDegrees(35, 0), 1);
   assert.equal(steerFromDegrees(-80, 1), -1);
   assert.ok(steerFromDegrees(20, 2) > steerFromDegrees(20, 1) && steerFromDegrees(20, 1) > steerFromDegrees(20, 0));
 });

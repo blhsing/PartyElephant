@@ -7,7 +7,9 @@
 //   - the phone connects to online/ws (net/connection.js `online`), sending the auth token in hello and as the `auth=` query;
 //   - lobby and wait become the online lobby (rotation strip, "you'll join at the next minigame", the rotation's ranking, the
 //     "Watch the TV view" switch), the podium becomes the rotation podium; there is no White Elephant;
-//   - the hosts speak: `say` → voice.js (its own audio channel, muteable in the settings), with a caption.
+//   - the hosts speak: `say` → voice.js (its own audio channel, muteable in the settings), with a caption;
+//   - the TV's music and effects play on the phone too (gameaudio.js, the phone mix; music and effects volume in the settings), ducked
+//     under the host voice: in the landscape games the phone is the player's only screen.
 // The service (src/PartyElephant.Online): `welcome` adds {online, tmc:{employeeId, name}, prefs}, `state` adds `perpetual` (rotation, idle,
 // minigames, standings), a hello without a sign-in gets reject{invalid, auth}, `watch {on}` turns this socket into a TV feed ({t:'tv'}
 // frames, handed to the TV view) and back (the service replays the hello: the player returns at the next minigame).
@@ -17,7 +19,8 @@ import { env, prefs, savePrefs } from '../base.js';
 import { S, hooks, changed, onChange, send, avatarTaken } from '../store.js';
 import { detectOnline, wantsTvView, whoAmI, signIn, signOut, speechUrl } from './api.js';
 import { startPrefs, presetPick, notePref, flushPrefs, adoptPrefs } from './prefs.js';
-import { enableVoice, onSay, unlockVoice, setVoiceMuted, setVoiceVolume, voiceVolume, stopVoice } from './voice.js';
+import { enableVoice, onSay, unlockVoice, setVoiceMuted, setVoiceVolume, voiceVolume, stopVoice, onVoiceActivity } from './voice.js';
+import { enableGameAudio } from './gameaudio.js';
 import { settingsRows, syncCaptionSlot } from './screens.js';
 import { setAdminAccess, hasAdminAccess, onAdminChange, adminHeaderButton } from './adminlink.js';
 
@@ -47,6 +50,7 @@ export async function initOnline({ start, detect = detectOnline } = {}) {
   S.online = true;
   if (typeof document !== 'undefined' && document.body) document.body.classList.add('online');
   enableVoice(speechUrl, config.voice);
+  startGameAudio();
   hooks.settingsRows = settingsRows;
   hooks.signOut = doSignOut;
   hooks.enterTvView = enterTvView;
@@ -62,7 +66,7 @@ export async function initOnline({ start, detect = detectOnline } = {}) {
   onChange(() => { if (S.phase === 'pick') presetPick(send); }); // a kart pick starts: ask for the saved car, talent and colour
   if (typeof addEventListener === 'function') {
     // iOS starts audio inside touchend / click, Android inside pointerdown: listen to all three
-    for (const k of ['pointerdown', 'touchend', 'click']) addEventListener(k, unlockVoice, { capture: true, passive: true });
+    for (const k of ['pointerdown', 'touchend', 'click']) addEventListener(k, unlockAll, { capture: true, passive: true });
     addEventListener('pagehide', () => { flushPrefs(); });
   }
   if (wantsTvView()) {   // no sign-in needed to watch; an admin's cookie still shows the Admin control
@@ -72,6 +76,33 @@ export async function initOnline({ start, detect = detectOnline } = {}) {
   }
   await resumeSession();
   return true;
+}
+
+// ---------------------------------------------------------------- the game audio on the phone (online mode only)
+let phaseKey = '', phaseAt = 0;
+function startGameAudio() {
+  const ga = enableGameAudio({
+    role: 'phone',
+    // music waits until the screen's own downloads (the minigame's models) had a head start
+    ready: () => Date.now() - phaseAt > (['practice', 'countdown', 'playing'].includes(S.phase) ? 4000 : 2000),
+  });
+  onVoiceActivity((on) => ga.speaking(on));
+  hooks.volumesChanged = () => ga.volumesChanged();
+  hooks.haptic = (name, strength) => ga.haptic(name, strength);
+  hooks.view = (m) => { if (Array.isArray(m.ev) && S.st && S.st.minigame && !S.st.practice) ga.events(S.st.minigame.id, m.ev); };
+  onChange(() => {
+    if (O.tv || O.watching) return;                    // the TV view drives the audio while it is open
+    const st = S.st || {};
+    const game = (st.minigame && st.minigame.id) || '';
+    const key = S.phase + '|' + game + '|' + st.round;
+    if (key !== phaseKey) { phaseKey = key; phaseAt = Date.now(); }
+    ga.state({ phase: S.phase, game, round: st.round, endsIn: typeof st.phaseEndsIn === 'number' ? st.phaseEndsIn : null });
+  });
+}
+function unlockAll() {
+  unlockVoice();
+  const ga = enableGameAudio();
+  if (ga) ga.unlock();
 }
 
 /** TMC: the cookie's session (or the remembered token when this browser drops cookies), then prefs, then the socket. */

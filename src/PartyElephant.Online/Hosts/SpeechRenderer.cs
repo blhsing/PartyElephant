@@ -24,6 +24,9 @@ public interface ISpeechRenderer
 
     /// <summary>True when this renderer can speak in that voice (the clone route needs its reference clips).</summary>
     bool HasVoice(string voiceId) => true;
+
+    /// <summary>Why the last render failed (e.g. "HTTP 401", "timeout", "no reference clip"; never the key), null after a success.</summary>
+    string? LastError => null;
 }
 
 /// <summary>
@@ -64,9 +67,11 @@ public sealed class HttpSpeechRenderer(HttpClient http, Uri baseUri, string? key
     public static int Seed(string voice, string lang, string level, string text) =>
         (int)(Convert.ToUInt32(Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes($"{voice}|{lang}|{level}|{text}")))[..8], 16) & 0x7FFFFFFF);
 
+    public string? LastError { get; private set; }
+
     public async Task<RenderedSpeech?> RenderAsync(SpeechJob job, CancellationToken ct)
     {
-        if (Body(job) is not { } body) return null;
+        if (Body(job) is not { } body) { LastError = $"no reference clip for {job.VoiceId}/{job.Lang}/{job.Level}"; return null; }
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(timeout ?? DefaultTimeout);
         using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(_base, SpeechPath)) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
@@ -74,14 +79,16 @@ public sealed class HttpSpeechRenderer(HttpClient http, Uri baseUri, string? key
         try
         {
             using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) return null;
+            if (!resp.IsSuccessStatusCode) { LastError = $"HTTP {(int)resp.StatusCode}{(string.IsNullOrEmpty(key) ? " (no key)" : "")}"; return null; }
             int rate = resp.Headers.TryGetValues("X-Audio-Sample-Rate", out var v) && int.TryParse(v.FirstOrDefault(), out int r) && r is >= 8000 and <= 48000 ? r : 24000;
             var data = await resp.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
-            return Decode(data, rate);
+            var speech = Decode(data, rate);
+            LastError = speech is null ? $"undecodable answer ({resp.Content.Headers.ContentType?.MediaType ?? "no type"}, {data.Length} bytes)" : null;
+            return speech;
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }    // our own time-out
-        catch (HttpRequestException) { return null; }
-        catch (IOException) { return null; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { LastError = "timeout"; return null; }    // our own time-out
+        catch (HttpRequestException e) { LastError = "connect: " + e.Message; return null; }
+        catch (IOException e) { LastError = "io: " + e.Message; return null; }
     }
 
     /// <summary>A WAV (PCM 16-bit; the first channel of a stereo one) or raw 16-bit PCM at <paramref name="rawRate"/>; null when empty or another format.</summary>

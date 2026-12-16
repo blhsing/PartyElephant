@@ -155,6 +155,7 @@ function onMessage(m) {
       if (cur && cur.ctl && cur.ctl.view) cur.ctl.view(m);
       return;
     case 'view': // Jingle Rally / Pop: this player's own kart and the nearest karts; Glide (online): the whole scene; 12-30/s, straight to the view
+      if (S.online && hooks.view) hooks.view(m);   // online: the scene's events → the game audio's effects
       if (cur && cur.ctl && cur.ctl.driveView) { S.fullView = null; cur.ctl.driveView(m); }
       else if (m.trk != null || m.arena != null || m.ro != null || m.ids != null || m.r0 != null) S.fullView = m;  // the full first message (Rally: trk, Pop: arena, Glide: ro, Trapdoor: ids, Bumper: r0) can beat the screen (page reload mid-race): keep it for the screen
       return;
@@ -165,7 +166,7 @@ function onMessage(m) {
         S.fb = { state: m.state, progress: m.progress, lives: m.lives, hint: m.hint, level: m.level, detail: m.detail };
         if (cur && cur.onFb) cur.onFb(S.fb);
       }
-      if (hname) onHaptic(hname, strength);
+      if (hname) { onHaptic(hname, strength); if (S.online && hooks.haptic) hooks.haptic(hname, strength); }
       return; // no re-render: cues go straight to the controller
     }
     case 'we': onWe(m.view); break;
@@ -339,7 +340,7 @@ async function boot() {
   if (!online && (S.room || env.dev)) start();
   requestAnimationFrame(inputLoop);
   // iOS: stop double-tap zoom and rubber-band scrolling while a controller is on screen
-  document.addEventListener('touchmove', (e) => { if (document.body.dataset.screen === 'play' && !e.target.closest('.sheet')) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (document.body.dataset.screen === 'play' && !e.target.closest('.sheet, .veil')) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input,textarea,.sel')) e.preventDefault(); });
   addEventListener('pointerdown', unlockAudio, { once: true });

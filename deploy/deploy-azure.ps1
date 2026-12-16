@@ -132,6 +132,9 @@ if ($StaticOnly) {
     New-Item -ItemType Directory -Force -Path (Join-Path $cdst "lod_glide") | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $repo "game\assets\characters\lod_glide") -Filter "?-*-??.glb" | Copy-Item -Destination (Join-Path $cdst "lod_glide")   # Glide (online): the riders lying on their planes
     foreach ($t in "lib", "lib_512") { Get-ChildItem -LiteralPath (Join-Path $src "textures\$t") -File | Where-Object { $_.Extension -in ".jpg", ".png" } | Copy-Item -Destination (Join-Path $dst "textures\$t") }
+    # online mode's music, crowd and effects (web/play/js/online/gameaudio.js): web\online-audio -> play\audio\online
+    $adst = Join-Path $stage "audio\online"; New-Item -ItemType Directory -Force -Path $adst | Out-Null
+    Get-ChildItem -LiteralPath (Join-Path $repo "web\online-audio") -File | Where-Object { $_.Extension -in ".m4a", ".json" } | Copy-Item -Destination $adst
     $zip = Join-Path $repo "publish\partyelephant-static.zip"
     New-Zip $stage $zip
     Write-Host "== upload play/ (app keeps running) =="

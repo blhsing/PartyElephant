@@ -1,7 +1,7 @@
 // Party Elephant phone page: header, settings, lobby, waiting, controller (practice / countdown / playing),
 // round results, podium, finished, internet-provider flow.
 import { h, t, has, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
-import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
+import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, turnedScroll, navGuard, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
 import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe, setBusy, demoRunning, hooks, phaseSecondsLeft } from './store.js';
 import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, stopLoops, preloadSound } from './fx.js';
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
@@ -201,7 +201,7 @@ export function openSettings(opts = {}) {
     ...(S.online && hooks.settingsRows ? hooks.settingsRows(row, toggle, slider) : []), // online: Host voice, the signed-in account
     row('volume', t('settings.sfx'), toggle(prefs.sfxOn, (v) => { savePrefs({ sfxOn: v }); applyVolumes(); if (v) play('ready'); }, t('settings.sfx')),
       slider(prefs.sfxVol, (v) => { savePrefs({ sfxVol: v }); applyVolumes(); }, t('settings.sfxVol'))),
-    audioInfo.hasMusic && row('music', t('settings.music'), toggle(prefs.musicOn, (v) => { savePrefs({ musicOn: v }); applyVolumes(); }, t('settings.music')),
+    (audioInfo.hasMusic || S.online) && row('music', t('settings.music'), toggle(prefs.musicOn, (v) => { savePrefs({ musicOn: v }); applyVolumes(); }, t('settings.music')),
       slider(prefs.musicVol, (v) => { savePrefs({ musicVol: v }); applyVolumes(); }, t('settings.musicVol'))),
     row('vibrate', t('settings.vibration'), toggle(prefs.vibration, (v) => {
       savePrefs({ vibration: v }); send({ t: 'prefs', vibration: v });
@@ -437,7 +437,7 @@ export function playScreen() {
   const sc = scheme(mg);
   if (sc === 'drive') return mg.id === 'pop' ? makePop(mg, { openRules, openSettings }) : makeDrive(mg, { openRules, openSettings });   // Jingle Rally: its own landscape screen
   if (mg.id === 'glide' && glide3dWanted()) return makeGlide3D(mg, { openRules, openSettings });   // online: the TV's Glide screen on the phone, landscape
-  if (landscapeView(mg.id)) return makeTrapdoorLand(mg, { openRules });   // online: the TV's Trapdoor screen in landscape with the overlay controls
+  if (landscapeView(mg.id)) return makeTrapdoorLand(mg, { openRules, openSettings });   // online: the TV's Trapdoor screen in landscape with the overlay controls
   // Bumper Bash in online play: the TV's rink redrawn in landscape under the overlay controls (bumperscreen.js); the party keeps the portrait pad
   if (mg.id === 'bumper' && bumperLandscapeOn()) return makeBumper(mg, { openRules, openSettings, mgName });
   const ctl = createController(sc, mg.id);
@@ -659,6 +659,8 @@ export function openUplink() {
 // ---------------------------------------------------------------- overlays: pause, reconnecting
 export function makeOverlays(pauseEl, linkEl) {
   let sig = '', lsig = '';
+  // a tall card on a short landscape screen scrolls inside its veil (app.css .veil), also when the veil is turned with the UI
+  turnedScroll(pauseEl); turnedScroll(linkEl); navGuard();
   return {
     update() {
       const st = S.st;

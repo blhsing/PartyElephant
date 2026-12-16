@@ -1,7 +1,7 @@
 // Party Elephant phone page: sounds (Web Audio), haptics, screen flash / edge glow, confetti, wake lock.
 import { h, prefs, env, clamp } from './base.js';
 import { onTap } from './widgets.js';
-import { S, inMinigame, onChange } from './store.js';
+import { S, inMinigame, onChange, hooks } from './store.js';
 
 // ---------------------------------------------------------------- audio
 // The phone is silent except on Sizzle Cube's play screen (its sizzle loops and cues): every sound path below (play,
@@ -39,6 +39,7 @@ function ensureCtx() {
   return ctx;
 }
 export function applyVolumes() {
+  if (S.online && hooks.volumesChanged) hooks.volumesChanged();   // online mode's game audio (online/gameaudio.js) follows the same settings
   if (sfxGain) sfxGain.gain.value = prefs.sfxOn ? clamp(prefs.sfxVol, 0, 1) : 0;
   if (musicGain) musicGain.gain.value = prefs.musicOn ? clamp(prefs.musicVol, 0, 1) * 0.6 : 0;
   if (musicEl) { musicEl.volume = prefs.musicOn ? clamp(prefs.musicVol, 0, 1) * 0.6 : 0; if (!prefs.musicOn || !soundAllowed()) musicEl.pause(); else musicEl.play().catch(() => { }); }
