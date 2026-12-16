@@ -109,7 +109,8 @@ public class RallyVergeTests
         var m = new RallyTrackModel(t);
         var pp = m.PositionAt(m.WrapS(m.StartS - 60f), 0); var p = m.Project(pp.X, pp.Z);
         var (lo, hi) = m.GroundExtent(p);
-        Assert.Equal(-18f, lo, 1); Assert.Equal(18f, hi, 1);
+        Assert.Equal(-m.GroundLimit(p, false), lo, 3); Assert.Equal(m.GroundLimit(p, true), hi, 3);      // the verge and the land beyond it (RallyLand)
+        Assert.InRange(-lo, 18f, 18f + RallyLand.Width); Assert.InRange(hi, 18f, 18f + RallyLand.Width);
         Assert.Equal(18f, m.VergeLimit(p.Section, p.Half), 1);
         Assert.Equal(float.PositiveInfinity, m.GroundExtent(m.Project(m.PositionAt(m.SAtU(60f), 0).X, m.PositionAt(m.SAtU(60f), 0).Z)).Right);
     }
@@ -216,28 +217,37 @@ public class RallyVergeTests
     [Theory]
     [InlineData(18f)]
     [InlineData(26f)]
-    public void Past_the_end_of_the_verge_the_kart_falls_and_is_carried_back_without_a_crash(float limit)
+    public void Past_the_end_of_the_verge_and_its_land_the_kart_is_put_back_on_the_road_without_a_fall_or_a_crash(float limit)
     {
+        // out of bounds (RallyLand, RallyLandTests): no fall through the snow first, the elf picks the kart up where it stops having ground
         var t = Flat with { VergeMaxDistance = limit, Sections = Toy.Sections.Select(s => s with { VergeLimit = null }).ToArray() };
         var rig = new Rig(t, obstacles: false);           // the verge itself (the roadside trunks would stop the kart first)
         var m = rig.M;
         rig.Place(StraightRel(m), 8f, 20f, 0.6f);          // a shallow angle off the road, towards the right
-        float maxD = 0; float dAtFall = float.NaN;
+        float maxD = 0; float dAtOut = float.NaN, endAtOut = float.NaN; bool fellFirst = false; float backD = float.NaN; bool backGrounded = false;
         rig.Hand(60 * 9, each: () =>
         {
             var k = rig.K;
             if (k.State == "drive") maxD = MathF.Max(maxD, k.D);
-            if (float.IsNaN(dAtFall) && !k.Grounded) dAtFall = k.D;
+            if (k.State == "falling" && float.IsNaN(dAtOut)) fellFirst = true;      // before it is put back (afterwards it drives on down the road)
+            if (!float.IsNaN(dAtOut) && float.IsNaN(backD) && k.State == "drive") { backD = k.D; backGrounded = k.Grounded; }      // the first tick back on its wheels
+            if (float.IsNaN(dAtOut) && k.State == "carried")
+            {
+                dAtOut = maxD;
+                var tp = m.Project(k.X, k.Z, -1);
+                endAtOut = m.GroundLimit(tp, true);
+            }
         });
-        _out.WriteLine($"limit {limit}: fell at D={dAtFall:F1}, furthest D while driving {maxD:F1}");
-        Assert.Contains(rig.Events, e => e.K == "fell");
+        _out.WriteLine($"limit {limit}: put back after D={dAtOut:F1} (the ground ends at {endAtOut:F1} there)");
+        Assert.False(fellFirst, "no fall through the snow");
+        Assert.Equal(1f, rig.Events.First(e => e.K == "fell").V);      // out of bounds
         Assert.DoesNotContain(rig.Events, e => e.K == "crash");
-        Assert.InRange(dAtFall, limit - 0.5f, limit + 1.5f);
-        Assert.InRange(maxD, limit - 3f, limit + 0.6f);
-        // the usual 2.5 s trip, then it drives again on the road
+        Assert.InRange(dAtOut, limit - 0.5f, endAtOut + 0.6f);
+        Assert.InRange(endAtOut, limit, limit + RallyLand.Width);
+        // the carry (no fall first), then it drives again on the road
         var fell = rig.Events.First(e => e.K == "fell"); var back = rig.Events.First(e => e.K == "respawn");
-        Assert.InRange(back.T - fell.T, JingleRally.FallTicks + JingleRally.CarryTicks - 3, JingleRally.FallTicks + JingleRally.CarryTicks + 3);
-        Assert.True(MathF.Abs(rig.K.D) < 6f && rig.K.Grounded);
+        Assert.InRange(back.T - fell.T, JingleRally.CarryTicks - 3, JingleRally.CarryTicks + 3);
+        Assert.True(MathF.Abs(backD) < 6f && backGrounded, $"back on the road: D {backD:F1}");
         // inside the limit nothing happens
         var calm = new Rig(t, obstacles: false);
         calm.Place(StraightRel(calm.M), limit - 2.5f, 22f);
@@ -296,8 +306,8 @@ public class RallyVergeTests
         float want = MathF.Atan2(pb.X - pa.X, -(pb.Z - pa.Z));
         float tangent = MathF.Atan2(pa.Tx, -pa.Tz);
         d.G.DebugPlace(d.P.PlayerId, md.RelToStart(sA), 0f, 20f, RallyTrackModel.Wrap(want - tangent));
-        float start = d.K.Progress, maxJump = 0, prev = start, minDist = float.MaxValue;
-        d.Hand(60 * 6, each: () => { minDist = MathF.Min(minDist, MathF.Sqrt((d.K.X - pb.X) * (d.K.X - pb.X) + (d.K.Z - pb.Z) * (d.K.Z - pb.Z))); maxJump = MathF.Max(maxJump, MathF.Abs(d.K.Progress - prev)); prev = d.K.Progress; });
+        float start = d.K.Progress, maxJump = 0, prev = start, minDist = float.MaxValue; bool reset = false;
+        d.Hand(60 * 6, each: () => { minDist = MathF.Min(minDist, MathF.Sqrt((d.K.X - pb.X) * (d.K.X - pb.X) + (d.K.Z - pb.Z) * (d.K.Z - pb.Z))); if (d.K.State is "drive" or "drift" or "air" && !reset) maxJump = MathF.Max(maxJump, MathF.Abs(d.K.Progress - prev)); else reset = true; prev = d.K.Progress; });      // jumps while driving (a kart put back out of bounds is moved by the elf, not credited)
         float dist = MathF.Sqrt((d.K.X - pb.X) * (d.K.X - pb.X) + (d.K.Z - pb.Z) * (d.K.Z - pb.Z));
         _out.WriteLine($"cross-country: progress {d.K.Progress - start:F1} m (the other road is {md.RelToStart(sB) - md.RelToStart(sA):F0} m ahead), largest step {maxJump:F2} m, closest approach {minDist:F1} m, now {dist:F0} m away, state {d.K.State}");
         Assert.True(maxJump < 3f * 24f / 60f + 3f, "progress never jumps");
@@ -455,7 +465,7 @@ public class RallyVergeTests
     public void Bots_finish_three_laps_without_stalls(int n, bool mirrored)
     {
         // Santa's gift boosts and the items are left out: this measures the bots' own driving (a fall resets progress a little, which reads as a stall)
-        var g = new JingleRally { Options = new RallyOptions { Laps = 3, Track = Toy, Mirrored = mirrored, FinishCountdownSeconds = 150f, Santa = false, NoTalents = true, Items = false } };   // the bots' own driving (the talents knock karts about on purpose)
+        var g = new JingleRally { Options = new RallyOptions { Laps = 3, Track = Toy, Mirrored = mirrored, FinishCountdownSeconds = 150f, LastKartSeconds = 150f, Santa = false, NoTalents = true, Items = false } };   // the bots' own driving (the talents knock karts about on purpose)
         var players = MinigameSimTests.MakePlayers(n);
         var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(31 * n + p.PlayerId));
         g.Start(players, 100 + n, false);

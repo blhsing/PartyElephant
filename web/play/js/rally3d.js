@@ -306,10 +306,11 @@ function addPiece(g, model, isMain, detail, pg = g, skin = false) {
       const edge = sgn < 0 ? sec.leftEdge : sec.rightEdge;
       if (edge !== 'open' && !trail) strip(k, k2, e0, e0 - w, e1, e1 - w, rumK, 0.012);   // rumble strips
       if (edge === 'verge') {
-        // no wall: soft ground out to the limit (past it the kart falls and is carried back), then a drop
+        // no wall: soft ground out to the end of the land (past it the kart is out of bounds and put back), then a drop
         const vc = skin ? K(VERGE_NAMES[sec.vergeGround] || 'vergeSnow', VERGE_COL.snow) : VERGE_COL[sec.vergeGround] || VERGE_COL.snow;
         // drawn only as far as RallyVergeDraw allows (never over another road it would lie above: a shortcut's verge at its fork or rejoin)
-        const lim0 = Math.min(model.vergeLimit(model.section[k], h0), model.drawnVerge(k, sgn)), lim1 = Math.min(model.vergeLimit(model.section[k2], h1), model.drawnVerge(k2, sgn));
+        // out to the land's end (RallyLand: the verge and the land beyond it are the drivable ground)
+        const lim0 = Math.min(model.vergeLimit(model.section[k], h0) + model.landAt(k, sgn), model.drawnVerge(k, sgn)), lim1 = Math.min(model.vergeLimit(model.section[k2], h1) + model.landAt(k2, sgn), model.drawnVerge(k2, sgn));
         const rim0 = Math.max(h0, lim0 - 1.6), rim1 = Math.max(h1, lim1 - 1.6);
         const q4 = (da0, da1, db0, db1, color) => {
           const A = posG(k, sgn * da0), B = posG(k, sgn * db0), C = posG(k2, sgn * db1), E = posG(k2, sgn * da1);
@@ -409,7 +410,7 @@ function addPiece(g, model, isMain, detail, pg = g, skin = false) {
     if (inGap(model.U[k]) || rnd() < 0.15) continue;
     const sec = D.sections[model.section[k]];
     const edge = sgn < 0 ? sec.leftEdge : sec.rightEdge;
-    const out = (edge === 'verge' ? model.vergeLimit(model.section[k], model.Half[k]) : model.Half[k] + (edge === 'shoulder' ? sec.shoulderWidth : 0)) + 3 + rnd() * 9;
+    const out = (edge === 'verge' ? model.groundLimitAt(k, sgn) : model.Half[k] + (edge === 'shoulder' ? sec.shoulderWidth : 0)) + 3 + rnd() * 9;
     const p = pos(k, sgn * out);
     const s = 0.8 + rnd() * 0.9;
     if (rnd() < 0.78) {

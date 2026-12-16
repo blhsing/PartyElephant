@@ -12,6 +12,8 @@ import { buildElement, isTimedGround, deckDown, trapOpen, platformCentre, platfo
 export const SURF = { road: 0, snow: 1, deepSnow: 2, ice: 3, icing: 4, boost: 5, verge: 6, mud: 7, slush: 8, oil: 9, jelly: 10, trail: 11 };
 /** Constants of RallyVerge (RallyTrack.cs): the soft ground beside the road, no wall. */
 export const VERGE = { grip: 0.55, speedCap: 0.62, drag: 0.6, minWidth: 6, defaultMaxDistance: 18 };
+/** RallyLand.Width: the most land (m) past the verge limit. The land itself comes with the track JSON (`land`, baked by the server). */
+export const LAND_WIDTH = 10;
 const SURF_IDX = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 export const surfaceGrip = (s) => [1, 0.72, 0.62, 0.28, 0.4, 1, VERGE.grip, 0.55, 0.5, 0.18, 0.45, 0.86][s] ?? 1;
 export const surfaceCap = (s) => [1, 0.8, 0.5, 1, 0.95, 1, VERGE.speedCap, 0.58, 0.72, 1, 0.5, 0.95][s] ?? 1;
@@ -102,6 +104,7 @@ export function mirrorTrack(t) {
     loose: (t.loose || []).map(mirrorLooseRow),
     rocks: (t.rocks || []).map((o) => [-o[0], o[1], -o[2], o[3], o[4], o[5], o[6]]),
     vergeDraw: (t.vergeDraw || []).map((v) => [v[0], v[1], -v[2], v[3]]),
+    land: (t.land || []).map((v) => [v[0], v[1], -v[2], v[3]]),
   };
 }
 
@@ -119,6 +122,8 @@ export class TrackModel {
       this.loose = new LooseProps(track.loose);      // the loose props (logs, stones, presents) the server moves: their spots and the poses from the views
       // where the renderer stops a verge short (RallyVergeDraw): [piece, sample, side (-1 left, 1 right), metres from the centreline]
       this.vergeDraw = new Map((track.vergeDraw || []).map((v) => [`${v[0]}:${v[1]}:${v[2]}`, v[3]]));
+      // the land beyond the verge (RallyLand): [piece, sample, side (-1 left, 1 right), metres past the verge limit]
+      this.land = new Map((track.land || []).map((v) => [`${v[0]}:${v[1]}:${v[2]}`, v[3]]));
     }
     this.routeId = route ? route.id : '';
     const open = this.isOpen = !!track.open;
@@ -333,6 +338,37 @@ export class TrackModel {
 
   /** Distance from the centreline (m) where the verge of a section ends (RallyTrackModel.VergeLimit). */
   vergeLimit(section, half) { return Math.max(this.data.sections[section].vergeLimit ?? this.data.vergeMaxDistance, half + VERGE.minWidth); }
+  /** Metres of land (RallyLand) past the verge limit at sample k on side sgn (-1 left, 1 right): RallyTrackModel.LandAt. */
+  landAt(k, sgn) {
+    const n = this.count; k = this.isOpen ? Math.min(Math.max(k, 0), n - 1) : ((k % n) + n) % n;
+    return (this.parent || this).land?.get(`${this.pieceIndex}:${k}:${sgn}`) ?? 0;
+  }
+  /** RallyTrackModel.LandAtS: the land at arc length s (interpolated between the samples, as positionAt). */
+  landAtS(s, sgn) {
+    s = this.wrapS(s);
+    const a = Math.min(this.isOpen ? this.count - 2 : this.count - 1, Math.floor(s / this._ds)), b = this._nx(a);
+    const sb = b === 0 ? this.length : this.S[b], t = Math.min(1, Math.max(0, (s - this.S[a]) / (sb - this.S[a])));
+    const la = this.landAt(a, sgn), lb = this.landAt(b, sgn);
+    return la + (lb - la) * t;
+  }
+  /** Where the drivable ground beside a verge ends at sample k on side sgn: the verge limit plus the land (RallyTrackModel.GroundLimitAt). */
+  groundLimitAt(k, sgn) {
+    const n = this.count, i = this.isOpen ? Math.min(Math.max(k, 0), n - 1) : ((k % n) + n) % n;
+    return this.vergeLimit(this.section[i], this.Half[i]) + this.landAt(i, sgn);
+  }
+  /** RallyTrackModel.GroundLimit: the end of the drivable ground at a projected position, on the right or the left, interpolated between the samples. */
+  groundLimit(p, right) {
+    const sgn = right ? 1 : -1, a = this.landAt(p.seg, sgn), b = this.landAt(this._nx(p.seg), sgn);
+    return this.vergeLimit(p.section, p.half) + a + (b - a) * p.t;
+  }
+  /** RallyTrackModel.OutOfBounds: past the end of the verge and its land (a gap, an open edge or a trapdoor is a real drop, not this). */
+  outOfBounds(p) {
+    for (const g of this.data.gaps) if (p.u > g.u0 && p.u < g.u1) return false;
+    if (Math.abs(p.d) <= p.half) return false;
+    const right = p.d > 0;
+    if (this.edgeAt(p, right) !== 'verge') return false;
+    return Math.abs(p.d) > this.groundLimit(p, right);
+  }
   /** How far the verge of sample k is drawn on side sgn (drawing only; the physics keeps vergeLimit). Infinity = to the verge limit. */
   drawnVerge(k, sgn) { return (this.parent || this).vergeDraw?.get(`${this.pieceIndex}:${k}:${sgn}`) ?? Infinity; }
 
@@ -340,7 +376,7 @@ export class TrackModel {
    *  For the renderer. */
   groundExtent(p) {
     const s = this.data.sections[p.section];
-    const v = (e, sign) => (e === 'verge' ? sign * this.vergeLimit(p.section, p.half) : e === 'wall' ? sign * p.half : e === 'shoulder' ? sign * (p.half + s.shoulderWidth) : sign * Infinity);
+    const v = (e, sign) => (e === 'verge' ? sign * this.groundLimit(p, sign > 0) : e === 'wall' ? sign * p.half : e === 'shoulder' ? sign * (p.half + s.shoulderWidth) : sign * Infinity);
     return [v(s.leftEdge, -1), v(s.rightEdge, 1)];
   }
 
@@ -358,8 +394,8 @@ export class TrackModel {
     const s = this.data.sections[p.section];
     if (p.d > p.half + 0.8 && s.rightEdge === 'open') return false;
     if (p.d < -(p.half + 0.8) && s.leftEdge === 'open') return false;
-    if (p.d > p.half && s.rightEdge === 'verge' && p.d > this.vergeLimit(p.section, p.half)) return false;      // past the end of the verge: the kart falls and is carried back
-    if (p.d < -p.half && s.leftEdge === 'verge' && -p.d > this.vergeLimit(p.section, p.half)) return false;
+    if (p.d > p.half && s.rightEdge === 'verge' && p.d > this.groundLimit(p, true)) return false;      // past the verge and its land: out of bounds, the kart is put back
+    if (p.d < -p.half && s.leftEdge === 'verge' && -p.d > this.groundLimit(p, false)) return false;
     return true;
   }
 

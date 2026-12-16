@@ -45,8 +45,9 @@ export class TerrainField {
     for (const p of main.pieces) {
       const D = p.data, inGap = (u) => D.gaps.some((g) => u > g.u0 && u < g.u1);
       for (let i = 0; i < p.count; i++) {
-        const sec = p.section[i], lim = p.vergeLimit(sec, p.Half[i]);
-        const smp = { x: p.X[i], y: p.Y[i], z: p.Z[i], lim, half: p.Half[i], tx: p.Tx[i], tz: p.Tz[i], bank: p.Bank[i], kind: KIND[D.sections[sec].vergeGround] ?? K_SNOW, ground: !inGap(p.U[i]) };
+        // the drivable ground beside a verge ends at the land's end (RallyLand): the cornice drops there, on each side its own; the box stays the verge's
+        const sec = p.section[i], lim = p.vergeLimit(sec, p.Half[i]), limL = p.groundLimitAt(i, -1), limR = p.groundLimitAt(i, 1);
+        const smp = { x: p.X[i], y: p.Y[i], z: p.Z[i], lim: Math.max(limL, limR), limL, limR, half: p.Half[i], tx: p.Tx[i], tz: p.Tz[i], bank: p.Bank[i], kind: KIND[D.sections[sec].vergeGround] ?? K_SNOW, ground: !inGap(p.U[i]) };
         s.push(smp);
         x0 = Math.min(x0, smp.x - lim); x1 = Math.max(x1, smp.x + lim); z0 = Math.min(z0, smp.z - lim); z1 = Math.max(z1, smp.z + lim);
       }
@@ -90,11 +91,12 @@ export class TerrainField {
       for (const i of list) {
         const m = this.s[i], d = Math.hypot(x - m.x, z - m.z);
         if (d > m.lim + 40) continue;
-        const e = Math.max(0, d - m.lim), ry = this.refY(m, x, z);
+        const sLim = -(x - m.x) * m.tz + (z - m.z) * m.tx < 0 ? m.limL : m.limR;      // the side the point is on: its verge and land
+        const e = Math.max(0, d - sLim), ry = this.refY(m, x, z);
         const cap = ry - CORNICE + 0.38 * e;
         if (cap < h) { h = cap; capped = true; }
-        if (m.ground && d <= m.lim) drive = Math.min(drive, ry - 0.3);
-        if (m.ground && d <= m.lim + 60) {
+        if (m.ground && d <= sLim) drive = Math.min(drive, ry - 0.3);
+        if (m.ground && d <= sLim + 60) {
           const ey = ry - CORNICE - 0.62 * e - 0.0035 * e * e;
           if (ey > h - 0.02) emb.push([ey, i]);
         }

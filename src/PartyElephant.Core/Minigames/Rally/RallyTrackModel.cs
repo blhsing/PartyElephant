@@ -52,7 +52,7 @@ public sealed class RallyTrackModel
     /// <summary>Arc length of the start line (0 for a shortcut).</summary>
     public float StartS { get; }
     public float GridLength { get; }
-    /// <summary>The widest verge limit (m from the centreline) anywhere on the track.</summary>
+    /// <summary>The widest verge limit (m from the centreline) anywhere on the track (the land beyond it, <see cref="RallyLand"/>, lies only beside the main loop, clear of every other road).</summary>
     public float MaxVerge { get; }
 
     /// <summary>True for a shortcut: an open spline from its first to its last point.</summary>
@@ -86,6 +86,10 @@ public sealed class RallyTrackModel
     public readonly float[] CheckpointRel;
     public readonly float[] RespawnRel, RespawnLat;
     public readonly float[] RespawnS;
+
+    // the land beyond the verge of every piece (RallyLand; lazy, on the main model)
+    private readonly Lazy<(float[] Left, float[] Right)[]>? _land;
+    private (float[] Left, float[] Right) Land => Pieces[0]._land!.Value[PieceIndex];
 
     // racing line (lazy)
     private float[]? _lineD, _lineCurv, _lineLock, _lineLo, _lineHi, _lineFree;
@@ -197,6 +201,7 @@ public sealed class RallyTrackModel
         _rampS0 = track.Ramps.Select(r => SAtU(r.U0)).ToArray(); _rampTan = track.Ramps.Select(r => MathF.Tan(r.Pitch)).ToArray();
 
         MaxVerge = track.Sections.Select(s => s.VergeLimit ?? track.VergeMaxDistance).Append(track.VergeMaxDistance).Max();
+        if (parent is null) _land = new(() => RallyLand.Bake(this), LazyThreadSafetyMode.ExecutionAndPublication);
         StartS = SAtU(track.StartU);
         int rows = (36 + track.Grid.Columns - 1) / track.Grid.Columns;
         GridLength = track.Grid.FirstRowGap + rows * track.Grid.RowSpacing;
@@ -434,15 +439,54 @@ public sealed class RallyTrackModel
     public float VergeLimit(int section, float half) =>
         MathF.Max(Data.Sections[section].VergeLimit ?? Data.VergeMaxDistance, half + RallyVerge.MinWidth);
 
+    /// <summary>Metres of land (<see cref="RallyLand"/>) past the verge limit at sample <paramref name="k"/> on side <paramref name="sgn"/> (-1 left, 1 right).</summary>
+    public float LandAt(int k, int sgn) { var l = Land; return (sgn < 0 ? l.Left : l.Right)[Ix(k)]; }
+
+    /// <summary><see cref="LandAt"/> at arc length <paramref name="s"/> (interpolated between the samples, as <see cref="PositionAt"/>).</summary>
+    public float LandAtS(float s, int sgn)
+    {
+        s = WrapS(s);
+        int a = Math.Min(IsOpen ? Count - 2 : Count - 1, (int)(s / _ds)), b = Nx(a);
+        float sb = b == 0 ? Length : S[b];
+        float t = Math.Clamp((s - S[a]) / (sb - S[a]), 0f, 1f);
+        float la = LandAt(a, sgn), lb = LandAt(b, sgn);
+        return la + (lb - la) * t;
+    }
+
+    /// <summary>Where the drivable ground beside a verge ends at sample <paramref name="k"/> on side <paramref name="sgn"/>: the verge limit plus the land.
+    /// The renderers draw the verge strip to here.</summary>
+    public float GroundLimitAt(int k, int sgn) => VergeLimit(_section[Ix(k)], Half[Ix(k)]) + LandAt(k, sgn);
+
+    /// <summary>Where the drivable ground beside a verge ends at the position (m from the centreline) on the right or the left: the verge limit plus
+    /// the land, interpolated between the samples. Past it the kart is out of bounds (<see cref="OutOfBounds"/>).</summary>
+    public float GroundLimit(in TrackPos p, bool right)
+    {
+        var l = right ? Land.Right : Land.Left;
+        float a = l[p.Seg], b = l[Nx(p.Seg)];
+        return VergeLimit(p.Section, p.Half) + a + (b - a) * p.T;
+    }
+
+    /// <summary>True when the position is past the end of the drivable ground beside a verge (the verge and the land beyond it): out of bounds.
+    /// A kart that drives (or comes down) there is picked up and put back on the road at once; it does not fall through the snow. A gap, an
+    /// open edge or an open trapdoor is a real drop, not this.</summary>
+    public bool OutOfBounds(in TrackPos p)
+    {
+        foreach (var g in Data.Gaps) if (p.U > g.U0 && p.U < g.U1) return false;
+        if (MathF.Abs(p.D) <= p.Half) return false;
+        bool right = p.D > 0;
+        if (EdgeAt(p, right) != RallyEdge.Verge) return false;
+        return MathF.Abs(p.D) > GroundLimit(p, right);
+    }
+
     /// <summary>Lateral extent (m from the centreline, left negative) of the drivable ground on both sides: the road edge for a wall, the
-    /// verge limit for a verge, -/+infinity for an open edge. Meant for the renderers.</summary>
+    /// verge limit plus the land beyond it for a verge (GroundLimit), -/+infinity for an open edge. Meant for the renderers.</summary>
     public (float Left, float Right) GroundExtent(in TrackPos p)
     {
         var s = Data.Sections[p.Section];
-        int sectionIx = p.Section; float half = p.Half;
+        float gl = GroundLimit(p, false), gr = GroundLimit(p, true), half = p.Half;
         float V(RallyEdge e, float sign) => e switch
         {
-            RallyEdge.Verge => sign * VergeLimit(sectionIx, half),
+            RallyEdge.Verge => sign * (sign < 0 ? gl : gr),
             RallyEdge.Wall => sign * half,
             RallyEdge.Shoulder => sign * (half + s.ShoulderWidth),
             _ => sign * float.PositiveInfinity,
@@ -450,15 +494,15 @@ public sealed class RallyTrackModel
         return (V(s.LeftEdge, -1f), V(s.RightEdge, 1f));
     }
 
-    /// <summary>Whether there is ground at the position (not in a gap, not beyond an open edge, not past the end of a verge). Static ground only; see <see cref="HasGroundAt"/> for the timed elements.</summary>
+    /// <summary>Whether there is ground at the position (not in a gap, not beyond an open edge, not past the end of a verge and its land: out of bounds). Static ground only; see <see cref="HasGroundAt"/> for the timed elements.</summary>
     public bool HasGround(in TrackPos p)
     {
         foreach (var g in Data.Gaps) if (p.U > g.U0 && p.U < g.U1) return false;
         var s = Data.Sections[p.Section];
         if (p.D > p.Half + 0.8f && s.RightEdge == RallyEdge.Open) return false;
         if (p.D < -(p.Half + 0.8f) && s.LeftEdge == RallyEdge.Open) return false;
-        if (p.D > p.Half && s.RightEdge == RallyEdge.Verge && p.D > VergeLimit(p.Section, p.Half)) return false;
-        if (p.D < -p.Half && s.LeftEdge == RallyEdge.Verge && -p.D > VergeLimit(p.Section, p.Half)) return false;
+        if (p.D > p.Half && s.RightEdge == RallyEdge.Verge && p.D > GroundLimit(p, true)) return false;        // past the verge and the land: out of bounds
+        if (p.D < -p.Half && s.LeftEdge == RallyEdge.Verge && -p.D > GroundLimit(p, false)) return false;
         return true;
     }
 

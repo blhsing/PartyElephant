@@ -107,5 +107,31 @@ for (const name of ['toyland-circuit', 'santa-workshop-run']) {
   });
 }
 
+// The user: "i can (and must) drive through the big red santa in the middle of the road as if he wasn't there in order to make the jump". The
+// phone's Santa stand-in (a solid 43 m figure) stood on the landmark's spot, which on the TV is the middle of the arch the road runs through.
+{
+  const { landmarkFootprints, LANDMARK_CLEAR } = await import('../play/js/rallyworld.js');
+  for (const [name, mirror] of [['toyland-circuit', false], ['santa-workshop-run', false], ['santa-workshop-run', true]]) {
+    const json = JSON.parse(fs.readFileSync(new URL(`../play/data/rally/${name}.json`, import.meta.url), 'utf8'));
+    const m = new TrackModel(mirror ? mirrorTrack(json) : json);
+    test(`landmark footprints ${name}${mirror ? ' mirrored' : ''}: every stand-in keeps ${LANDMARK_CLEAR} m off the drivable ground (Santa moved beside the road)`, () => {
+      const fp = landmarkFootprints(m);
+      for (const f of fp) {
+        for (const p of m.pieces) for (let k = 0; k < p.count; k++) {
+          const sec = p.data.sections[p.section[k]];
+          const reach = Math.max(...[[sec.leftEdge, -1], [sec.rightEdge, 1]].map(([e, s]) => (e === 'verge' ? p.groundLimitAt(k, s) : e === 'shoulder' ? p.Half[k] + sec.shoulderWidth : p.Half[k] + 0.8)));
+          const d = Math.hypot(p.X[k] - f.x, p.Z[k] - f.z);
+          assert.ok(d >= f.r + reach + LANDMARK_CLEAR - 1e-6, `${f.id} (${f.kind}, r ${f.r.toFixed(1)}) ${(d - f.r - reach).toFixed(1)} m from the drivable ground of piece ${p.pieceIndex} sample ${k}`);
+        }
+      }
+      if (name === 'santa-workshop-run') {
+        const santa = fp.find((f) => f.kind === 'santa'), lm = m.data.landmarks.find((l) => l.kind === 'santa');
+        assert.ok(santa.moved, 'Santa stood on the road: moved');
+        assert.ok(Math.hypot(santa.x - lm.x, santa.z - lm.z) < 60, 'and still beside the Buckle Leap');
+      }
+    });
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

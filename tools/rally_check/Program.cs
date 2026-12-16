@@ -119,7 +119,7 @@ static int Classes(RallyTrack track, string[] a)
             int seed = 500 + r * 7;
             var players = Enumerable.Range(0, n).Select(i => new MinigamePlayer(100 + i * 3, i, $"Bot{i}", $"av{i}", true)).ToList();
             var cars = players.Select((p, i) => (p.PlayerId, RallyCars.All[(i + r) % nc].Id)).ToDictionary(x => x.PlayerId, x => x.Id);
-            var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, FinishCountdownSeconds = 150f, Cars = cars, Items = Environment.GetEnvironmentVariable("RALLY_ITEMS") != "0", NoTalents = Environment.GetEnvironmentVariable("RALLY_TALENTS") == "0" } };
+            var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, FinishCountdownSeconds = 150f, LastKartSeconds = 150f, Cars = cars, Items = Environment.GetEnvironmentVariable("RALLY_ITEMS") != "0", NoTalents = Environment.GetEnvironmentVariable("RALLY_TALENTS") == "0" } };
             var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(seed * 31 + p.PlayerId));
             g.Start(players, seed, false);
             var inputs = new Dictionary<int, PlayerInput>();
@@ -181,7 +181,7 @@ static int Routes(RallyTrack track)
 
 static double ForcedLap(RallyTrack track, BotSkill skill, IReadOnlySet<string> routes, int seed)
 {
-    var g = new JingleRally { Options = new RallyOptions { Laps = 3, Track = track, FinishCountdownSeconds = 100f, GhostSeconds = 0, Cars = new Dictionary<int, string> { [100] = "dasher" } }, DebugForceRoutes = routes };
+    var g = new JingleRally { Options = new RallyOptions { Laps = 3, Track = track, FinishCountdownSeconds = 100f, LastKartSeconds = 100f, GhostSeconds = 0, Cars = new Dictionary<int, string> { [100] = "dasher" } }, DebugForceRoutes = routes };
     var players = new List<MinigamePlayer> { new(100, 0, "Bot", "av", true) };
     g.Start(players, seed, false);
     var rng = new Random(seed);
@@ -200,7 +200,7 @@ static double ForcedLap(RallyTrack track, BotSkill skill, IReadOnlySet<string> r
 
 static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSkill skill, int laps, int seed, IReadOnlySet<string>? force)
 {
-    var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror, FinishCountdownSeconds = 150f, Items = Environment.GetEnvironmentVariable("RALLY_ITEMS") != "0", NoTalents = Environment.GetEnvironmentVariable("RALLY_TALENTS") == "0" }, DebugForceRoutes = force };
+    var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror, FinishCountdownSeconds = 150f, LastKartSeconds = 150f, Items = Environment.GetEnvironmentVariable("RALLY_ITEMS") != "0", NoTalents = Environment.GetEnvironmentVariable("RALLY_TALENTS") == "0" }, DebugForceRoutes = force };
     var players = Enumerable.Range(0, n).Select(i => new MinigamePlayer(100 + i * 3, i, $"Bot{i}", $"av{i}", true)).ToList();
     var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(seed * 31 + p.PlayerId));
     g.Start(players, seed, false);

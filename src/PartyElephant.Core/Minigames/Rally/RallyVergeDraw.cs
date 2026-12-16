@@ -2,7 +2,7 @@ namespace PartyElephant.Core.Minigames;
 
 /// <summary>
 /// How far the renderers (TV <c>RallyTrackScene.BuildPiece</c>, phone <c>rally3d.js addPiece</c>) draw the flat verge strip of each road
-/// piece. The sim's verge reaches <see cref="RallyTrackModel.VergeLimit"/> (default 18 m) from the centreline at the road's own height; where
+/// piece. The sim's verge reaches <see cref="RallyTrackModel.VergeLimit"/> (default 18 m) from the centreline, and the land beyond it <see cref="RallyTrackModel.GroundLimitAt"/>, at the road's own height; where
 /// a shortcut runs beside the main loop toward its fork or rejoin (or two stretches of a loop pass close at different heights) that flat
 /// strip lay over the other road a little above it: a slab of snow the karts on the lower road drove under. The drawn strip stops
 /// <see cref="Gap"/> before any other road (kerb included) or lower verge less than <see cref="Clearance"/> below it; higher than that it
@@ -39,7 +39,7 @@ public static class RallyVergeDraw
                     long k = Key(m.X[j], m.Z[j]);
                     if (!Grid.TryGetValue(k, out var l)) Grid[k] = l = new();
                     l.Add((p, j));
-                    Reach = MathF.Max(Reach, m.VergeLimit(m.SectionAt(j), m.Half[j]));
+                    Reach = MathF.Max(Reach, MathF.Max(m.GroundLimitAt(j, -1), m.GroundLimitAt(j, 1)));
                 }
             }
         }
@@ -83,13 +83,14 @@ public static class RallyVergeDraw
         for (int i = 0; i < piece.Count; i++)
         {
             int sec = piece.SectionAt(i);
-            float half = piece.Half[i], lim = piece.VergeLimit(sec, half);
-            left[i] = right[i] = lim;
+            // the strip is drawn to the end of the drivable ground: the verge and the land beyond it (RallyLand)
+            float half = piece.Half[i], limL = piece.GroundLimitAt(i, -1), limR = piece.GroundLimitAt(i, 1), lim = MathF.Max(limL, limR);
+            left[i] = limL; right[i] = limR;
             ix.Near(piece.X[i], piece.Z[i], lim + ix.Reach + 2f, self, piece.S[i], cand);
             if (cand.Count == 0) continue;
             for (int side = -1; side <= 1; side += 2)
             {
-                for (float d = half + Step * 0.5f; d <= lim + Cornice + Step; d += Step)
+                for (float d = half + Step * 0.5f; d <= (side < 0 ? limL : limR) + Cornice + Step; d += Step)
                 {
                     var q = piece.PositionAt(piece.S[i], side * d);
                     if (!InTheWay(ix.All, cand, q.X, q.Y, q.Z)) continue;
@@ -128,7 +129,7 @@ public static class RallyVergeDraw
             float half = o.Half[j];
             bool road = MathF.Abs(lat) <= half + Gap;
             var edge = lat < 0 ? sc.LeftEdge : sc.RightEdge;
-            bool verge = !road && edge == RallyEdge.Verge && sc.Ceiling <= 0 && MathF.Abs(lat) <= o.VergeLimit(sec, half);
+            bool verge = !road && edge == RallyEdge.Verge && sc.Ceiling <= 0 && MathF.Abs(lat) <= o.GroundLimitAt(j, lat < 0 ? -1 : 1);
             if (!road && !verge) continue;
             var g = o.PositionAt(o.S[j] + along, lat);
             if (!g.HasGround) continue;
@@ -149,7 +150,7 @@ public static class RallyVergeDraw
     {
         var ix = new Index(main);
         var all = ix.All;
-        var ext = all.Select(p => useCuts ? Of(p, ix) : (Full(p), Full(p))).ToArray();
+        var ext = all.Select(p => useCuts ? Of(p, ix) : (Full(p, -1), Full(p, 1))).ToArray();
         var res = new List<(float, string)>();
         var cand = new List<(int P, int J)>();
         for (int a = 0; a < all.Length; a++)
@@ -195,10 +196,10 @@ public static class RallyVergeDraw
         return res;
     }
 
-    private static float[] Full(RallyTrackModel p)
+    private static float[] Full(RallyTrackModel p, int sgn)
     {
         var f = new float[p.Count];
-        for (int i = 0; i < p.Count; i++) f[i] = p.VergeLimit(p.SectionAt(i), p.Half[i]);
+        for (int i = 0; i < p.Count; i++) f[i] = p.GroundLimitAt(i, sgn);
         return f;
     }
 }

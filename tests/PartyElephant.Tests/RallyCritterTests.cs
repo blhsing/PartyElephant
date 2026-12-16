@@ -184,7 +184,7 @@ public class RallyCritterTests
     [InlineData(BotSkill.Expert)]
     public void Bots_get_through_critter_country(BotSkill skill)
     {
-        var g = new JingleRally { Options = new RallyOptions { Track = Santa, Laps = 1, FinishCountdownSeconds = 150f, Items = false, NoTalents = true } };
+        var g = new JingleRally { Options = new RallyOptions { Track = Santa, Laps = 1, FinishCountdownSeconds = 150f, LastKartSeconds = 150f, Items = false, NoTalents = true } };
         var players = MinigameSimTests.MakePlayers(8);
         g.Start(players, 21, false);
         var m = g.Model;
