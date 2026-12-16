@@ -50,6 +50,7 @@ public static class OnlineApp
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(sp => new OnlineDataStore(sp.GetRequiredService<IOptions<OnlineOptions>>().Value.ResolveDataDir()));
         services.AddSingleton(sp => new PlayerStore(sp.GetRequiredService<OnlineDataStore>().DatabasePath));
+        if (DevDirectory.From(builder.Configuration, builder.Environment) is { } dev) services.TryAddSingleton<IDirectoryClient>(dev);
         services.TryAddSingleton<IDirectoryClient, DirectoryClient>();
         services.AddSingleton<TmcAuth>();
         services.AddSingleton<SignInThrottle>();
@@ -106,6 +107,7 @@ public static class OnlineApp
                 return;
             }
             if (p.StartsWithSegments("/api/online")) ctx.Response.Headers.CacheControl = "no-store";
+            if (p.Value == "/admin") { ctx.Response.Redirect(ctx.Request.PathBase + "/admin/"); return; }
             await next();
         });
 
@@ -113,7 +115,6 @@ public static class OnlineApp
         OnlineApi.Map(app);
         AdminApi.Map(app);
         app.MapGet("/api/online/health", () => Results.Ok(new { ok = true }));
-        app.MapGet("/admin", (HttpContext ctx) => Results.Redirect(ctx.Request.PathBase + "/admin/"));
 
         app.UseResponseCompression();
         ServeStatic(app, options);
