@@ -81,7 +81,7 @@ The plan is `docs/ONLINE_SERVICE_PLAN.md`. This file fixes the names and interfa
 
 ## WebSocket `/PartyElephant/online/ws`
 - Players speak the same phone protocol as today (`docs/PROTOCOL.md`: hello, state, input, view, fb, settings, gfxAdjust ...) plus:
-  - **server → phone:** `{t:'say', seat:'pbp'|'col', clip:'<clipId>', text, ms}`, for host voice and captions;
+  - **server → phone:** `{t:'say', seat:'pbp'|'col', clip:'<clipId>', text, ms, lang, name}`, for host voice and captions (`name`: the speaking host's display name, its voice's label in `game/data/voices.json` in the line's language, shown on the TV view's caption chip);
   - **phone → server:** `{t:'watch', on:bool}`, to become or stop being a spectator.
 - The TV-view client connects with `?role=tv` and gets `{t:'tv', ...}` frames:
   - the session view;
