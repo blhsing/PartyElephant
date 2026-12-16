@@ -352,6 +352,67 @@ public sealed class SizzlePhysics
         return pl.Y < Depth + Cube * 0.5f || vr > 0;
     }
 
+    // ---- state export for the phone's own-pan prediction (PROTOCOL "Phone views", `sz.ph`) ----
+    /// <summary>Scale of the exported floats (0.1 mm, 0.0001 rad, 0.0001 units/s).</summary>
+    public const float StateScale = 10000f;
+    /// <summary>Length of the always-present head of <see cref="ExportState"/>; the moving block follows only when non-zero.</summary>
+    public const int StateHead = 13, StateFull = StateHead + 25;
+
+    private static int E(float v) => (int)MathF.Round(Math.Clamp(v, -200_000f, 200_000f) * StateScale);
+    private static float D(int v) => v / StateScale;
+
+    /// <summary>
+    /// The whole physics state as integers (×<see cref="StateScale"/>), enough to continue the simulation elsewhere (the phone's own-pan
+    /// predictor replays its newer inputs from it). Head (always): X[3], Q[4] (x, y, z, w), Tilt[2], Touching, AirSubSteps, Lost (0/1),
+    /// <paramref name="extra"/> (the sim's rest bookkeeping, passed through). Then, only when any of it is non-zero, the moving block:
+    /// V[3], W[3], Snap[2], Lift, Shift[2], toss sub-steps (−1 = no toss), toss lift speed, toss snap[2], toss catch[2], toss pull[2],
+    /// PanVel[3], PanOmega[3]. PanPos and PanQ follow from Tilt, Snap, Lift and Shift.
+    /// </summary>
+    public int[] ExportState(int extra = 0)
+    {
+        var head = new[]
+        {
+            E(X.X), E(X.Y), E(X.Z), E(Q.X), E(Q.Y), E(Q.Z), E(Q.W), E(Tilt.X), E(Tilt.Y), Touching, Math.Min(AirSubSteps, 9999), Lost ? 1 : 0, extra,
+        };
+        int toss = TossT < 0 ? -1 : (int)MathF.Round(TossT * SubSteps * 60f);
+        var mv = new[]
+        {
+            E(V.X), E(V.Y), E(V.Z), E(W.X), E(W.Y), E(W.Z), E(Snap.X), E(Snap.Y), E(Lift), E(Shift.X), E(Shift.Y), toss, E(_tossV),
+            E(_tossW.X), E(_tossW.Y), E(_tossShift.X), E(_tossShift.Y), E(_tossPull.X), E(_tossPull.Y),
+            E(PanVel.X), E(PanVel.Y), E(PanVel.Z), E(PanOmega.X), E(PanOmega.Y), E(PanOmega.Z),
+        };
+        bool moving = toss >= 0;
+        for (int i = 0; i < mv.Length && !moving; i++) if (i != 11 && mv[i] != 0) moving = true;
+        return moving ? [.. head, .. mv] : head;
+    }
+
+    /// <summary>Loads an <see cref="ExportState"/> array (tests; the phone does the same in JS). Returns the passed-through extra.</summary>
+    public int ImportState(int[] s)
+    {
+        X = new Vector3(D(s[0]), D(s[1]), D(s[2]));
+        Q = Quaternion.Normalize(new Quaternion(D(s[3]), D(s[4]), D(s[5]), D(s[6])));
+        Tilt = new Vector2(D(s[7]), D(s[8]));
+        Touching = s[9]; AirSubSteps = s[10]; Lost = s[11] != 0;
+        bool mv = s.Length >= StateFull;
+        int o = StateHead;
+        V = mv ? new Vector3(D(s[o]), D(s[o + 1]), D(s[o + 2])) : Vector3.Zero;
+        W = mv ? new Vector3(D(s[o + 3]), D(s[o + 4]), D(s[o + 5])) : Vector3.Zero;
+        Snap = mv ? new Vector2(D(s[o + 6]), D(s[o + 7])) : Vector2.Zero;
+        Lift = mv ? D(s[o + 8]) : 0;
+        Shift = mv ? new Vector2(D(s[o + 9]), D(s[o + 10])) : Vector2.Zero;
+        TossT = mv && s[o + 11] >= 0 ? s[o + 11] / (SubSteps * 60f) : -1;
+        _tossV = mv ? D(s[o + 12]) : 0;
+        _tossW = mv ? new Vector2(D(s[o + 13]), D(s[o + 14])) : Vector2.Zero;
+        _tossShift = mv ? new Vector2(D(s[o + 15]), D(s[o + 16])) : Vector2.Zero;
+        _tossPull = mv ? new Vector2(D(s[o + 17]), D(s[o + 18])) : Vector2.Zero;
+        PanVel = mv ? new Vector3(D(s[o + 19]), D(s[o + 20]), D(s[o + 21])) : Vector3.Zero;
+        PanOmega = mv ? new Vector3(D(s[o + 22]), D(s[o + 23]), D(s[o + 24])) : Vector3.Zero;
+        PanPos = new Vector3(Shift.X, Lift + BaseR * MathF.Sin(Tilt.Length()), Shift.Y);
+        PanQ = PanRotation(Tilt + Snap);
+        TiltTarget = Tilt;
+        return s[12];
+    }
+
     /// <summary>The pan's up direction (world).</summary>
     public Vector3 PanUp => Vector3.Transform(Vector3.UnitY, PanQ);
 

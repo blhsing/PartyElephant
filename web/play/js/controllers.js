@@ -5,7 +5,8 @@ import { h, t, clamp, env } from './base.js';
 import { motion, takeFlick, injectFlick, sensorsUsable, flickUsable, calibrate } from './sensors.js';
 import { controllerOverlay, keys, keyAxis } from './controlleroverlay.js';
 import { play, vibrate } from './fx.js';
-import { S, slotOf } from './store.js';
+import { S, slotOf, playerById } from './store.js';
+import { slotInfo } from './widgets.js';
 import { createDriveController } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
 
@@ -55,7 +56,7 @@ function attach3D(pad, el) {
   if (!webglAvailable()) { why3D(pad, 'WebGL unavailable'); return st; }
   const me = S.you || {};
   import('./sizzle3d.js')
-    .then((m) => m.createSizzle3D({ avatarId: me.avatarId, slot: slotOf(S.playerId) || 1, onLost: () => drop('context lost') }))
+    .then((m) => m.createSizzle3D({ avatarId: me.avatarId, slot: slotOf(S.playerId) || 1, predict: !env.qs.has('nopredict'), onLost: () => drop('context lost') }))
     .then((v) => {
       if (st.dead) { v.destroy(); return; }
       st.view = v;
@@ -74,6 +75,7 @@ function attach3D(pad, el) {
     pad.classList.remove('has3d'); el.classList.remove('view3d');
   }
   st.feed = (m) => { if (st.view) st.view.feed(m); else if (!st.dead && st.pending.length < 60) st.pending.push(m); };
+  st.sent = (pkt) => { if (st.view) st.view.sent(pkt); };
   st.destroy = () => { st.dead = true; if (st.view) st.view.destroy(); st.view = null; };
   return st;
 }
@@ -91,6 +93,24 @@ function panController() {
   const el = h('div.ctl.ctl-pan', h('div.ctl-top', pips, recenter), pad, meter);
   let usable = null, state = '', needleTimer = null, link = '';
   const v3d = attach3D(pad, el);
+  // ---- the split-screen watch view once this player's run is over (finished or out): the own 3D view gives its GPU context back
+  let watch = null, watchDead = false, fp = 0, ownS = 0;
+  function startWatch() {
+    el.classList.add('watching');
+    document.documentElement.classList.add('szw-on');
+    const root = el.closest('.play-root'); if (root) root.dataset.watch = '1';
+    if (v3d.destroy) v3d.destroy();
+    import('./sizzlewatch.js').then((w) => {
+      if (watchDead) return;
+      watch = w.createSizzleWatch({
+        host: el,
+        mine: () => ({ fp, out: ownS === 5 || (S.fb && S.fb.state === 'out') }),
+        info: (id) => { const p = playerById(id) || {}; return { name: p.name, avatarId: p.avatarId, slot: slotOf(id), color: slotInfo(slotOf(id)).color }; },
+        make3D: env.qs.has('no3d') ? null : (o) => import('./sizzle3d.js').then((m) => m.createSizzle3D(o)),
+      });
+      if (env.dev) globalThis.__peSzWatch = watch;
+    }).catch((e) => { console.warn('sizzle watch unavailable', e); watchDead = true; });
+  }
 
   // Flick power shown against the game's window: below 1.1 g = a small hop, above 2.8 g = the cube flies off.
   const showPower = (g) => {
@@ -131,6 +151,7 @@ function panController() {
       const k = keyAxis();
       const tilt = sensorsUsable() ? motion.tilt : { x: k.x * 0.3, y: k.y * 0.3 };
       if (v3d.view && S.link !== link) { link = S.link; v3d.view.setLink(link); }
+      if (v3d.view) v3d.view.setFrozen(!!(S.st && (S.st.paused || S.st.resumeIn != null)));   // the server does not tick: neither does the own-pan predictor
       pan.style.setProperty('--rx', (clamp(-tilt.y, -1, 1) * 30).toFixed(1) + 'deg');
       pan.style.setProperty('--ry', (clamp(tilt.x, -1, 1) * 30).toFixed(1) + 'deg');
       return { sx: 0, sy: 0, b: 0, tx: tilt.x, ty: tilt.y, f: takeFlick() };
@@ -154,11 +175,23 @@ function panController() {
         void n;
       }
     },
-    /** Sizzle's live view of this player's pan (`sz`, PROTOCOL "Phone views"). */
-    view(m) { v3d.feed && v3d.feed(m); },
+    /** Sizzle's live view of this player's pan (`sz`, PROTOCOL "Phone views"); once the player is done or out it carries the pans
+     *  still cooking (`w`): the pad turns into the split-screen watch view (sizzlewatch.js). */
+    view(m) {
+      if (m && typeof m.fp === 'number') fp = m.fp;
+      if (m && typeof m.s === 'number') ownS = m.s;
+      if (m && Array.isArray(m.w) && m.w.length && !watch && !watchDead) startWatch();
+      if (watch) { watch.feed(m); return; }
+      v3d.feed && v3d.feed(m);
+    },
+    /** The packet the phone just sent (app.js input loop): the own-pan predictor runs on it. */
+    sent(pkt) { if (!watch && v3d.sent) v3d.sent(pkt); },
+    /** The watch view when it runs (tests, screenshots). */
+    get watch() { return watch; },
+    get watching() { return !!watch; },
     /** The 3D view when it runs (tests, screenshots). */
     get view3d() { return v3d.view; },
-    destroy() { motion.onFlick = prevOnFlick; clearTimeout(needleTimer); v3d.destroy && v3d.destroy(); },
+    destroy() { motion.onFlick = prevOnFlick; clearTimeout(needleTimer); v3d.destroy && v3d.destroy(); if (watch) watch.destroy(); watchDead = true; document.documentElement.classList.remove('szw-on'); },
   };
 }
 

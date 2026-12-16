@@ -3004,6 +3004,42 @@ body[data-screen="tv"] #hdr { display: none; }
   .upright-phone .ic { width: 48px; height: 48px; animation: upright 2s ease-in-out infinite; }
 }
 @keyframes upright { 0%, 25% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
+/* Sizzle Cube, the player's run over: the split-screen watch view of the cooks still at it (sizzlewatch.js); any orientation */
+.play-root[data-watch] .overlay-state, .play-root[data-watch] .upright-card, .play-root[data-watch] .hintline { display: none !important; }
+/* a phone on its side: the whole screen for the pans (no header, no title row; the banner on one line) */
+@media (orientation: landscape) and (max-height: 560px) {
+  html.szw-on #hdr, html.szw-on .play-root[data-watch] .play-top { display: none; }
+  html.szw-on .play-root[data-watch] { padding-top: max(6px, var(--sat, 0px)); }
+  .szw .szw-tag { font-size: 12px; padding: 1px 6px; top: 4px; left: 4px; right: 4px; }
+  .szw .szw-pips i { width: 6px; height: 6px; }
+}
+.ctl-pan.watching > :not(.szw) { display: none; }
+.szw { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.szw-banner { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 12px 8px; border: var(--bw) solid var(--ink); border-radius: 20px; background: var(--gold); text-align: center; animation: screen-in 300ms var(--pop); }
+.szw-banner.out { background: #E4DCEB; color: #5A4D66; }
+.szw-title { font-size: 24px; line-height: 1.15; }
+.szw-sub { font-weight: 600; font-size: 15px; }
+.szw-grid { flex: 1; min-height: 0; display: grid; gap: 6px; grid-template-columns: 1fr; grid-auto-rows: minmax(0, 1fr); }
+.szw-grid[data-n="3"], .szw-grid[data-n="4"] { grid-template-columns: 1fr 1fr; }
+.szw-grid[data-n="3"] > :first-child { grid-column: span 2; }
+@media (orientation: landscape) {
+  .szw-grid[data-n="2"] { grid-template-columns: 1fr 1fr; }
+  .szw-grid[data-n="3"] { grid-template-columns: 1fr 1fr 1fr; }
+  .szw-grid[data-n="3"] > :first-child { grid-column: auto; }
+  .szw-grid[data-n="5"], .szw-grid[data-n="6"] { grid-template-columns: 1fr 1fr 1fr; }
+  .szw-banner { flex-direction: row; justify-content: center; gap: 12px; padding: 4px 12px; }
+  .szw-title { font-size: 20px; }
+}
+.szw-cell { position: relative; min-height: 0; border: var(--bw) solid var(--ink); border-radius: 18px; overflow: hidden; background: #3B2F6B; }
+.szw-cell.empty { background: transparent; border-style: dashed; opacity: .4; }
+.szw-cell .sz3d { position: absolute; inset: 0; }
+.szw-tag { position: absolute; left: 6px; right: 6px; top: 6px; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 12px; background: rgba(255, 246, 229, .9); font-size: 14px; line-height: 1.3; }
+.szw-chip { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); }
+.szw-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.szw-pips { flex: none; display: flex; gap: 2px; }
+.szw-pips i { width: 8px; height: 8px; border-radius: 50%; background: #D8CCE2; border: 1px solid rgba(58, 35, 72, .5); }
+.szw-pips i.on { background: var(--gold); border-color: var(--ink); }
+.szw-cell[data-s="3"] .szw-tag { background: rgba(255, 214, 214, .92); }
 /* landscape: no header (the gear moves into the top bar); the root is turned by orientUi when the browser stays upright. --ul / --ur /
    --ut / --ub are the safe-area insets in the root's own axes */
 html.ctl-land #hdr { display: none; }

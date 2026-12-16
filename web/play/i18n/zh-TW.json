@@ -307,6 +307,8 @@
   "play.won": "你贏了！",
   "play.done": "全部完成！",
   "play.watchTv": "請看電視",
+  "szw.finishedPlace": "完成了！第 {n} 名",
+  "szw.watching": "還有 {n} 人在煎，來看看",
   "td.wave": "第 {n}/{total} 回",
   "td.twoTraps": "兩個陷阱！",
   "td.oneSafe": "只剩一塊安全區！",

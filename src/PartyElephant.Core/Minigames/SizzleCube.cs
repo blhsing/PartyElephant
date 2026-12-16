@@ -38,8 +38,17 @@ public readonly record struct SizzlePan(int Id, int Sl, int S, int F, int[] Q, i
 /// fields and units as <see cref="SizzlePan"/>, except <paramref name="Oi"/> in percent (integer).</summary>
 /// <param name="Ev">This player's recent events (each stays 20 ticks, like the TV frame's), null when none.</param>
 /// <param name="Geo">The constant geometry (<see cref="SizzleFrame.Geo"/>), only in a "full" view.</param>
+/// <param name="Sq">Own-pan prediction: the input <c>seq</c> the sim applied on this tick (null for bots, finished and quit players).</param>
+/// <param name="Sk">The tick on which <paramref name="Sq"/> was first applied (so the phone knows how many ticks of it the state holds).</param>
+/// <param name="Ph">The whole physics state (<see cref="SizzlePhysics.ExportState"/>, extra = rest bookkeeping, see
+/// <see cref="SizzleCube.RestBits"/>), for the phone to replay its inputs newer than <paramref name="Sq"/> on.</param>
+/// <param name="Fp">Finishing place once this player finished (not in practice).</param>
+/// <param name="W">Once this player is done or out (not in practice): the pans of players still cooking to watch, at most
+/// <see cref="SizzleCube.WatchMax"/>, refreshed every <see cref="SizzleCube.WatchTicks"/> ticks (so the view changes ~10×/s and the hosts'
+/// "unchanged view" rule sends it about that often). Each: [id, s, f, nd, oi %, leader 0/1, q×4, p×3, pa×5, c×6] as in <see cref="SizzlePan"/>.</param>
+/// <param name="Wn">How many players are still cooking (with <paramref name="W"/>).</param>
 public sealed record SizzleView(int S, int F, int[] Q, int[] P, int[] Pa, int[] C, int Nd, int Oi,
-    SizzleViewEvent[]? Ev, float[]? Geo);
+    SizzleViewEvent[]? Ev, float[]? Geo, int? Sq = null, int? Sk = null, int[]? Ph = null, int? Fp = null, int[][]? W = null, int? Wn = null);
 
 /// <summary>A frame event of one player: tick, kind, optional strength.</summary>
 public readonly record struct SizzleViewEvent(int T, string K, float? V);
@@ -93,6 +102,8 @@ public sealed class SizzleCube : SimBase
         public float Tx, Ty;
         public string? LastHint;
         public int HintTick = -1000;
+        public int Seq = int.MinValue, SeqTick = -1;   // the input seq applied this tick and the tick it was first applied (phone prediction)
+        public SizzlePan? DoneSnap;                     // the pan as it was when all six faces were done (the finished phone's frozen own view)
         // bot
         public int BotFlickAt = -1, BotStuck;
         public float BotTiltX, BotTiltY, BotAimX, BotAimY, BotFlick;
@@ -103,6 +114,7 @@ public sealed class SizzleCube : SimBase
     protected override void OnStart()
     {
         _pans = new Pan[N];
+        _watch.Clear(); _watchSince.Clear(); _watchView = null; _watchRot = -1; _watchRotTick = 0; _cooking = 0;
         for (int i = 0; i < N; i++) { _pans[i] = new Pan(); NewCube(_pans[i], drop: false); }
     }
 
@@ -117,6 +129,7 @@ public sealed class SizzleCube : SimBase
             p.Ph.X += new Vector3(0, DropHeight, 0);
             p.Ph.Touching = 0;
         }
+        p.DoneSnap = null;
         p.Down = 3; p.St = St.Play; p.StTicks = 0; p.RestTicks = 0; p.Resting = !drop;
         p.Airborne = false; p.Dropping = drop; p.TossDown = -1; p.BotFlickAt = -1; p.BotStuck = 0;
     }
@@ -157,6 +170,7 @@ public sealed class SizzleCube : SimBase
             if (Gone[i]) continue;
             var p = _pans[i];
             var inp = inputs[i];
+            if (inp.Seq != p.Seq || p.SeqTick < 0) { p.Seq = inp.Seq; p.SeqTick = TickNo; }
             p.Tx = Math.Clamp(float.IsFinite(inp.TiltX) ? inp.TiltX : 0, -1, 1);
             p.Ty = Math.Clamp(float.IsFinite(inp.TiltY) ? inp.TiltY : 0, -1, 1);
             p.StTicks++;
@@ -197,6 +211,7 @@ public sealed class SizzleCube : SimBase
             }
         }
         if (!Practice) CheckEnd();
+        if (!Practice && TickNo % WatchTicks == 0) UpdateWatch();
     }
 
     /// <summary>Which face is on the pan, and is the cube resting flat on it (only then does that face cook).</summary>
@@ -237,6 +252,7 @@ public sealed class SizzleCube : SimBase
             {
                 p.St = St.Done; p.StTicks = 0; p.DoneTick = TickNo;
                 Emit("done", i);
+                p.DoneSnap = PanSnapshot(i);
                 // first finisher: win; later finishers: a lighter "go" cue
                 bool first = Practice || !_pans.Any(q => q.DoneTick >= 0 && q.DoneTick < TickNo);   // same-tick finishers tie
                 Haptic(i, first ? Haptics.Win : Haptics.Go, first ? 1f : 0.6f);
@@ -341,12 +357,19 @@ public sealed class SizzleCube : SimBase
 
     private static int M(float v) => (int)MathF.Round(v * 1000f);
 
-    /// <summary>The player's own pan for their phone's 3D view: the pan of <see cref="Snapshot"/> plus that player's
-    /// recent events (null for an unknown player).</summary>
+    /// <summary>
+    /// The player's own pan for their phone's 3D view: the pan of <see cref="Snapshot"/> plus that player's recent events (null for an
+    /// unknown player). While the player cooks (a person, not a bot) it also carries what the phone's own-pan predictor needs
+    /// (<see cref="SizzleView.Sq"/>, <see cref="SizzleView.Sk"/>, <see cref="SizzleView.Ph"/>). Once they are done or out (not in
+    /// practice) the own pan is frozen as it was when they finished and the view carries the pans of the players still cooking
+    /// (<see cref="SizzleView.W"/>, refreshed every <see cref="WatchTicks"/> ticks) for the phone's split-screen watch view.
+    /// </summary>
     public override object? PhoneView(int playerId, bool full)
     {
         if (!Index.TryGetValue(playerId, out int i)) return null;
-        var pan = PanSnapshot(i);
+        var p = _pans[i];
+        bool finished = !Practice && (Gone[i] || p.St == St.Done);
+        var pan = finished && p.DoneSnap is { } ds ? ds : PanSnapshot(i);
         SizzleViewEvent[]? ev = null;
         var all = RecentEvents();
         if (all.Length > 0)
@@ -354,8 +377,77 @@ public sealed class SizzleCube : SimBase
             var mine = all.Where(e => e.P == playerId).Select(e => new SizzleViewEvent(e.T, e.K, e.V)).ToArray();
             if (mine.Length > 0) ev = mine;
         }
-        return new SizzleView(pan.S, pan.F, pan.Q, pan.P, pan.Pa, pan.C, pan.Nd, (int)MathF.Round(pan.Oi * 100), ev,
+        var v = new SizzleView(pan.S, pan.F, pan.Q, pan.P, pan.Pa, pan.C, pan.Nd, (int)MathF.Round(pan.Oi * 100), ev,
             full ? Geometry : null);
+        if (finished)
+            return v with { Fp = FinishPlace(i) is > 0 and var fp ? fp : null, W = _watchView, Wn = _watchView is null ? null : _cooking };
+        if (Gone[i] || P[i].IsBot) return v;
+        return v with { Sq = p.Seq == int.MinValue ? 0 : p.Seq, Sk = Math.Max(0, p.SeqTick), Ph = p.Ph.ExportState(RestBits(p)) };
+    }
+
+    /// <summary>The sim's rest bookkeeping for the phone's predictor (<c>ph[12]</c>): ticks at rest (≤ 255), then flags 256 resting,
+    /// 512 airborne since the last rest, 1024 a new cube dropping in, 2048 lost (flying off), 4096 all done.</summary>
+    public static int RestBits(int restTicks, bool resting, bool airborne, bool dropping, bool lost = false, bool done = false) =>
+        Math.Min(255, Math.Max(0, restTicks)) | (resting ? 256 : 0) | (airborne ? 512 : 0) | (dropping ? 1024 : 0) | (lost ? 2048 : 0) | (done ? 4096 : 0);
+
+    private static int RestBits(Pan p) => RestBits(p.RestTicks, p.Resting, p.Airborne, p.Dropping, p.St == St.Lost, p.St == St.Done);
+
+    // ---- the split-screen watch view of finished players ----
+    public const int WatchMax = 6;          // pans sent to a finished phone (it shows 2..6 by orientation and graphics level)
+    public const int WatchLeaders = 3;      // the leaders always among them
+    public const int WatchTicks = 6;        // refresh: 10/s
+    public const int WatchRotateTicks = 360; // with more cooks than cells: one non-leader cell changes hands every 6 s
+
+    private readonly List<int> _watch = new();          // pan indices watched now
+    private readonly Dictionary<int, int> _watchSince = new();
+    private int _watchRot = -1, _watchRotTick;
+    private int[][]? _watchView;
+    private int _cooking;
+
+    private long ProgressKey(int i) => FacesDone(_pans[i]) * 1000L + PanProgressPct(_pans[i]);
+
+    /// <summary>Picks the pans finished players watch (every <see cref="WatchTicks"/> ticks): everyone still cooking when they fit,
+    /// otherwise the <see cref="WatchLeaders"/> leaders plus others in turn (a member stays until it finishes, quits, or its turn is
+    /// over after <see cref="WatchRotateTicks"/>). The set changes as little as possible: the phone keeps each cell with its player.</summary>
+    private void UpdateWatch()
+    {
+        var cooks = Enumerable.Range(0, N).Where(i => !Gone[i] && _pans[i].St != St.Done).ToList();
+        _cooking = cooks.Count;
+        _watch.RemoveAll(i => !cooks.Contains(i));
+        foreach (var k in _watchSince.Keys.Where(k => !_watch.Contains(k)).ToList()) _watchSince.Remove(k);
+        var ranked = cooks.OrderByDescending(ProgressKey).ThenBy(i => i).ToList();
+        var leaders = ranked.Take(WatchLeaders).ToHashSet();
+        int size = Math.Min(WatchMax, cooks.Count);
+        void Add(int i) { _watch.Add(i); _watchSince[i] = TickNo; }
+        int NextInTurn()
+        {
+            for (int k = 1; k <= N; k++)
+            {
+                int c = ((_watchRot + k) % N + N) % N;
+                if (cooks.Contains(c) && !_watch.Contains(c)) { _watchRot = c; return c; }
+            }
+            return -1;
+        }
+        int Oldest() => _watch.Where(i => !leaders.Contains(i)).OrderBy(i => _watchSince[i]).ThenBy(i => i).DefaultIfEmpty(-1).First();
+        foreach (var l in ranked.Take(WatchLeaders))
+        {
+            if (_watch.Contains(l)) continue;
+            if (_watch.Count >= size) { int o = Oldest(); if (o < 0) break; _watch.Remove(o); }
+            Add(l);
+        }
+        while (_watch.Count < size) { int c = NextInTurn(); if (c < 0) break; Add(c); }
+        if (cooks.Count > size && TickNo - _watchRotTick >= WatchRotateTicks)
+        {
+            _watchRotTick = TickNo;
+            int o = Oldest(), c = o >= 0 ? NextInTurn() : -1;
+            if (o >= 0 && c >= 0) { _watch.Remove(o); Add(c); }
+        }
+        if (_watch.Count == 0) { _watchView = null; return; }
+        _watchView = _watch.OrderBy(i => i).Select(i =>
+        {
+            var s = PanSnapshot(i);
+            return (int[])[s.Id, s.S, s.F, s.Nd, (int)MathF.Round(s.Oi * 100), leaders.Contains(i) ? 1 : 0, .. s.Q, .. s.P, .. s.Pa, .. s.C];
+        }).ToArray();
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)

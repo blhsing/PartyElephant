@@ -257,9 +257,11 @@ function inputLoop(now) {
   // offered again on the next frame instead of waiting for the keep-alive.
   const differs = body !== lastPacket;
   if (!differs && flickHold <= 0 && now - lastSent < 66) return;
-  const sent = S.conn.sendInput({ t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq });
+  const pkt = { t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq };
+  const sent = S.conn.sendInput(pkt);
   if (env.dev) { const log = (globalThis.__peIn = globalThis.__peIn || []); log.push({ at: Math.round(now), sx: r(c.sx), sy: r(c.sy), tx: r(c.tx), ty: r(c.ty), b: c.b, sent: !!sent }); if (log.length > 400) log.shift(); }
   if (!sent) return;
+  if (cur.ctl.sent) cur.ctl.sent(pkt);   // Sizzle Cube: the own-pan predictor runs on exactly what the server will get (sizzlepredict.js)
   if (flickHold > 0) flickHold--;
   lastPacket = body; lastSent = now;
 }

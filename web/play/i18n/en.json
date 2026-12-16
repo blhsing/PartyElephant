@@ -307,6 +307,8 @@
   "play.won": "You win!",
   "play.done": "All done!",
   "play.watchTv": "Watch the TV",
+  "szw.finishedPlace": "Finished: place {n}!",
+  "szw.watching": "{n} still cooking: watch them sear",
   "td.wave": "Go {n}/{total}",
   "td.twoTraps": "Two trapdoors!",
   "td.oneSafe": "Only one safe quarter!",

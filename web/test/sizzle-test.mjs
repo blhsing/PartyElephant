@@ -1,0 +1,220 @@
+// Sizzle Cube's own-pan prediction on the phone (web/play/js/sizzlepredict.js):
+//   1. Parity of the JS physics port with the C# sim (web/test/sizzle-vectors.json from tools/sizzle-phone): whole runs from the first
+//      state, and short runs (0.5 s, a slow round trip's worth) restarted from every exported server state, the way the predictor replays.
+//   2. Latency: a simulated server (the JS port, 60 Hz, latest input wins, `sz` every 50 ms with ph / sq / sk) behind a network of
+//      150..300 ms round trip with jitter and loss. Measures how late the shown pan follows a tilt and a flick, before (the old interpolated
+//      stream, SzStream) and with the predictor, and how big its corrections are.
+// node web/test/sizzle-test.mjs [--verbose]
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import { PanSim, SzStream, SizzlePredictor, qangle, qnorm, HZ, PREDICTED_EVENTS } from '../play/js/sizzlepredict.js';
+
+const verbose = process.argv.includes('--verbose');
+const V = JSON.parse(fs.readFileSync(new URL('sizzle-vectors.json', import.meta.url), 'utf8'));
+let failed = 0;
+const check = (ok, what, detail = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + what + (detail ? '  ' + detail : '')); if (!ok) failed++; };
+const S = V.scale;
+
+// ---------------------------------------------------------------- 1. parity
+const poseErr = (sim, row) => {
+  const ph = sim.ph;
+  const dx = Math.hypot(ph.X[0] - row[0] / S, ph.X[1] - row[1] / S, ph.X[2] - row[2] / S);
+  const dq = qangle(ph.Q, qnorm([row[3] / S, row[4] / S, row[5] / S, row[6] / S]));
+  const pa = ph.pa();
+  const dpa = Math.max(...pa.map((v, i) => Math.abs(v - row[7 + i] / S)));
+  return { dx, dq, dpa };
+};
+const inputOf = (r) => ({ tx: r[0], ty: r[1], f: r[2], seq: r[3] });
+
+function parityRun(sc) {
+  const sim = new PanSim();
+  const st0 = sc.states[0];
+  sim.load(st0.ph, 0);
+  const byT = new Map(sc.states.map((s) => [s.t, s]));
+  const reset = new Set(sc.events.filter((e) => e[1] === 'newcube' || e[1] === 'done').map((e) => e[0]));
+  let prev = -1e9, maxDx = 0, maxDq = 0, maxDpa = 0, sumDx = 0, firstBad = -1;
+  const evJs = [];
+  for (let t = 1; t <= sc.inputs.length; t++) {
+    const inp = inputOf(sc.inputs[t - 1]);
+    const ev = [];
+    sim.step(inp, prev, ev); prev = inp.seq;
+    for (const e of ev) evJs.push([t, e.k]);
+    if (reset.has(t)) { const s = byT.get(t); sim.load(s.ph, s.s); continue; }   // the server's cube: a new one (random turn) or all done
+    const e = poseErr(sim, sc.poses[t - 1]);
+    maxDx = Math.max(maxDx, e.dx); maxDq = Math.max(maxDq, e.dq); maxDpa = Math.max(maxDpa, e.dpa); sumDx += e.dx;
+    if (firstBad < 0 && e.dx > 0.01) firstBad = t;
+  }
+  // the pan's cosmetic events on the same tick (± 2)
+  const evCs = sc.events.filter((e) => PREDICTED_EVENTS.has(e[1]) || e[1] === 'lost').map((e) => [e[0], e[1]]);
+  let evMiss = 0;
+  for (const [t, k] of evCs) if (!evJs.some(([tj, kj]) => kj === k && Math.abs(tj - t) <= 2)) evMiss++;
+  return { name: sc.name, ticks: sc.inputs.length, meanDx: sumDx / sc.inputs.length, maxDx, maxDq, maxDpa, firstBad, events: evCs.length, evMiss };
+}
+
+/** From every exported state: load, run `n` ticks on the logged inputs, compare with the C# pose there. */
+function restartRuns(sc, n = 30) {
+  const errs = [], rots = [], pans = [];
+  const reset = sc.events.filter((e) => e[1] === 'newcube' || e[1] === 'done').map((e) => e[0]);
+  for (const st of sc.states) {
+    if (st.t + n > sc.inputs.length) break;
+    if (reset.some((t) => t > st.t && t <= st.t + n)) continue;
+    const sim = new PanSim();
+    sim.load(st.ph, st.s ?? 0);
+    let prev = st.t > 0 ? sc.inputs[st.t - 1][3] : -1e9;
+    for (let t = st.t + 1; t <= st.t + n; t++) { const inp = inputOf(sc.inputs[t - 1]); sim.step(inp, prev, null); prev = inp.seq; }
+    const e = poseErr(sim, sc.poses[st.t + n - 1]);
+    errs.push(e.dx); rots.push(e.dq); pans.push(e.dpa);
+  }
+  const q = (a, p) => { const s = a.slice().sort((x, y) => x - y); return s.length ? s[Math.min(s.length - 1, Math.floor(s.length * p))] : 0; };
+  return { n: errs.length, p50: q(errs, 0.5), p95: q(errs, 0.95), max: q(errs, 1), rotP95: q(rots, 0.95), panMax: q(pans, 1) };
+}
+
+console.log('-- parity: JS port against the C# sim (units: 1 = 30 cm; rad)');
+const R = V.scenarios.map(parityRun);
+for (const r of R) console.log(`   ${r.name.padEnd(12)} ${r.ticks} ticks  mean ${r.meanDx.toFixed(5)}  max ${r.maxDx.toFixed(4)}  rot max ${r.maxDq.toFixed(4)}  pan max ${r.maxDpa.toFixed(5)}  events ${r.events - r.evMiss}/${r.events}${r.firstBad >= 0 ? '  first > 1 cm at tick ' + r.firstBad : ''}`);
+// the pan follows the inputs exactly (no contacts): tight; the cube runs free over whole scenarios (seconds of tumbling, float vs double):
+// it may drift, but a whole run stays within a few cm and the cosmetic events land on the same ticks
+for (const r of R) check(r.maxDpa < 0.002, `${r.name}: pan pose matches the C# sim`, r.maxDpa.toFixed(5));
+for (const r of R) check(r.evMiss <= Math.max(0, Math.floor(r.events * 0.1)), `${r.name}: flips, hits, landings and losses on the same ticks`, `${r.events - r.evMiss}/${r.events}`);
+const RR = V.scenarios.map((sc) => ({ name: sc.name, ...restartRuns(sc) }));
+console.log('-- parity from the server\'s exported state, 30 ticks on (0.5 s: what one replay covers on a slow link)');
+for (const r of RR) console.log(`   ${r.name.padEnd(12)} ${r.n} restarts  p50 ${r.p50.toFixed(5)}  p95 ${r.p95.toFixed(5)}  max ${r.max.toFixed(4)}  rot p95 ${r.rotP95.toFixed(4)}  pan max ${r.panMax.toFixed(5)}`);
+const all = RR.reduce((a, r) => a.concat([r.p95]), []);
+check(Math.max(...all) < 0.01, 'replays from the server state: p95 under 3 mm', Math.max(...all).toFixed(5));
+check(Math.max(...RR.map((r) => r.max)) < 0.12, 'replays from the server state: never a snap-sized miss', Math.max(...RR.map((r) => r.max)).toFixed(4));
+
+// ---------------------------------------------------------------- 2. latency
+/** Seeded random (mulberry32). */
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const M = (v) => Math.round(v * 1000);
+
+/**
+ * One simulated session. script(tMs) -> {tx, ty, flick}. Returns per-frame records of the shown pan (old stream and predictor) and of
+ * the ideal pan (the same sim run on the phone's own inputs with no network at all).
+ */
+function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, script, seed = 1 }) {
+  const rand = rng(seed);
+  const server = new PanSim(), ideal = new PanSim();
+  const pred = new SizzlePredictor(), stream = new SzStream(130);
+  const upQ = [], downQ = [];
+  let seq = 0, lastBody = '', lastSentAt = -1e9, flickHold = 0, flickVal = 0;
+  let srvInput = { tx: 0, ty: 0, f: 0, seq: 0 }, srvSeqTick = 0, srvPrev = -1, srvTick = 0, lastViewAt = -1e9;
+  let idealPrev = -1, idealCur = { tx: 0, ty: 0, f: 0, seq: 0 };
+  const frames = [];
+  const oneWay = () => rttMs / 2 + rand() * jitterMs;
+  const srvPhase = rand() * 16.67, inPhase = rand() * 16.67;
+  let nextSrv = srvPhase, nextIn = inPhase, nextFrame = 0;
+  const pendingFlick = { g: 0 };
+  for (let now = 0; now <= durationMs; now += 1) {
+    // ---- the phone's input loop (~60/s; a changed packet always goes, an unchanged one every 66 ms; a flick rides 4 packets)
+    if (now >= nextIn) {
+      nextIn += 16.67;
+      const c = script(now);
+      if (c.flick) pendingFlick.g = c.flick;
+      const r = (v) => Math.round(v * 1000) / 1000;
+      if (pendingFlick.g > 0) { flickVal = pendingFlick.g; flickHold = 4; pendingFlick.g = 0; }
+      const f = flickHold > 0 ? flickVal : 0;
+      const body = `${r(c.tx)},${r(c.ty)},${f}`;
+      if (body !== lastBody || flickHold > 0 || now - lastSentAt >= 66) {
+        const pkt = { seq: ++seq, tx: r(c.tx), ty: r(c.ty), f };
+        if (flickHold > 0) flickHold--;
+        lastBody = body; lastSentAt = now;
+        pred.sent(pkt, now);
+        idealCur = pkt;
+        if (rand() >= loss) upQ.push({ at: now + oneWay(), pkt });
+      }
+    }
+    // ---- the network up: the server keeps the newest by seq
+    for (let i = upQ.length - 1; i >= 0; i--) if (upQ[i].at <= now) { const p = upQ[i].pkt; if (p.seq > srvInput.seq) srvInput = p; upQ.splice(i, 1); }
+    // ---- server tick (60 Hz) and its view (every viewMs)
+    if (now >= nextSrv) {
+      nextSrv += 1000 / HZ;
+      srvTick++;
+      if (srvInput.seq !== srvPrev) srvSeqTick = srvTick;
+      server.step(srvInput, srvPrev, null); srvPrev = srvInput.seq;
+      idealCur && ideal.step(idealCur, idealPrev, null); idealPrev = idealCur.seq;
+      if (now - lastViewAt >= viewMs) {
+        lastViewAt = now;
+        const ph = server.ph;
+        const m = { k: srvTick, s: server.code(), f: server.down, q: ph.Q.map(M), p: ph.X.map(M), pa: ph.pa().map(M), c: [0, 0, 0, 0, 0, 0], nd: 0, oi: 0, ph: ph.exportState(server.restBits()), sq: srvInput.seq, sk: srvSeqTick };
+        if (rand() >= loss) downQ.push({ at: now + oneWay(), m: JSON.parse(JSON.stringify(m)) });
+      }
+    }
+    // ---- the network down (unordered: a late packet is superseded)
+    for (let i = 0; i < downQ.length; i++) if (downQ[i].at <= now) { const { m } = downQ[i]; downQ.splice(i--, 1); pred.onServer(m, now); stream.feed(m, now); }
+    // ---- the phone draws (30 fps)
+    if (now >= nextFrame) {
+      nextFrame += 1000 / 30;
+      pred.advance(now);
+      const d = pred.display(now), o = stream.sample(now);
+      frames.push({ now, pred: d, old: o, ideal: { pa: ideal.ph.pa(), p: ideal.ph.X.slice(), q: ideal.ph.Q.slice() }, server: { pa: server.ph.pa(), p: server.ph.X.slice() } });
+    }
+  }
+  return { frames, pred };
+}
+
+/** First frame time at/after t0 when f(frame) holds. */
+const when = (frames, t0, f) => { for (const fr of frames) if (fr.now >= t0 && f(fr)) return fr.now; return Infinity; };
+const panTilt = (pa) => (pa ? Math.hypot(pa[0], pa[1]) : 0);
+
+const LINKS = [
+  { name: 'rtt 150 ms, jitter 30', rttMs: 150, jitterMs: 30 },
+  { name: 'rtt 220 ms, jitter 60', rttMs: 220, jitterMs: 60, loss: 0.02 },
+  { name: 'rtt 300 ms, jitter 80, 5% loss', rttMs: 300, jitterMs: 80, loss: 0.05 },
+];
+// a tilt step at 2 s (level -> 0.8, the pan tilts ~15 deg) and back at 4 s; a flick at 6 s
+const stepScript = (t) => ({ tx: t >= 2000 && t < 4000 ? 0.8 : 0, ty: 0, flick: t >= 6000 && t < 6017 ? 1.9 : 0 });
+console.log('-- latency of the shown pan behind the ideal (no network) pan, ms; old = interpolated stream, new = predictor');
+const lat = [];
+for (const L of LINKS) {
+  const runs = [1, 2, 3, 4, 5].map((seed) => simulate({ ...L, script: stepScript, seed }));
+  const one = (fr, key, t0, thr) => when(fr, t0, (x) => x[key] && panTilt(x[key].pa) >= thr) - when(fr, t0, (x) => panTilt(x.ideal.pa) >= thr);
+  const lift = (fr, key) => when(fr, 6000, (x) => x[key] && x[key].pa[3] > (x.ideal.pa[3] < 0 ? 0 : 0) && x[key].p[1] > 0.2) - when(fr, 6000, (x) => x.ideal.p[1] > 0.2);
+  const firstMove = (fr, key) => when(fr, 2000, (x) => x[key] && panTilt(x[key].pa) > 0.005) - 2000;
+  const r = {
+    name: L.name,
+    oldTilt: runs.map((x) => one(x.frames, 'old', 2000, 0.12)), newTilt: runs.map((x) => one(x.frames, 'pred', 2000, 0.12)),
+    oldMove: runs.map((x) => firstMove(x.frames, 'old')), newMove: runs.map((x) => firstMove(x.frames, 'pred')),
+    oldToss: runs.map((x) => lift(x.frames, 'old')), newToss: runs.map((x) => lift(x.frames, 'pred')),
+    err: runs.map((x) => x.pred.errorStats()),
+    // how far the shown cube is from the ideal one, per frame (cm), after the start
+    gap: runs.flatMap((x) => x.frames.filter((f) => f.now > 1000 && f.pred).map((f) => Math.hypot(f.pred.p[0] - f.ideal.p[0], f.pred.p[1] - f.ideal.p[1], f.pred.p[2] - f.ideal.p[2]) * 30)),
+  };
+  const avg = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  const pct = (a, p) => a.slice().sort((x, y) => x - y)[Math.floor((a.length - 1) * p)];
+  console.log(`   ${r.name}`);
+  console.log(`      tilt: pan starts moving after  old ${avg(r.oldMove).toFixed(0)}  new ${avg(r.newMove).toFixed(0)}  (first frame: <= 33)`);
+  console.log(`      tilt: reaches half way, behind ideal by  old ${avg(r.oldTilt).toFixed(0)}  new ${avg(r.newTilt).toFixed(0)}`);
+  console.log(`      flick: cube up 6 cm, behind ideal by  old ${avg(r.oldToss).toFixed(0)}  new ${avg(r.newToss).toFixed(0)}`);
+  const e = r.err;
+  console.log(`      corrections per sample (cm): mean ${(avg(e.map((x) => x.mean)) * 30).toFixed(2)}  p95 ${(avg(e.map((x) => x.p95)) * 30).toFixed(2)}  max ${(Math.max(...e.map((x) => x.max)) * 30).toFixed(2)}  snaps ${e.map((x) => x.snaps).join('/')}`);
+  console.log(`      shown cube vs ideal cube (cm): mean ${avg(r.gap).toFixed(2)}  p95 ${pct(r.gap, 0.95).toFixed(2)}  max ${Math.max(...r.gap).toFixed(2)}`);
+  lat.push({ ...r, avg, pct });
+}
+for (const r of lat) {
+  check(Math.max(...r.newMove) <= 34, `${r.name}: own pan answers a tilt within one frame`, r.newMove.join('/'));
+  check(Math.max(...r.newTilt) <= 34, `${r.name}: own pan keeps up with the ideal pan (within a frame)`, r.newTilt.join('/'));
+  check(Math.max(...r.newToss) <= 34, `${r.name}: a flick tosses the cube within a frame`, r.newToss.join('/'));
+  check(r.avg(r.oldMove) > 150, `${r.name}: (before) the stream waited for the server`, r.oldMove.join('/'));
+  check(r.err.every((x) => x.p95 * 30 < 1.0), `${r.name}: corrections small (p95 < 1 cm)`, r.err.map((x) => (x.p95 * 30).toFixed(2)).join('/'));
+  check(r.err.every((x) => x.snaps <= 2), `${r.name}: at most a couple of snaps`, r.err.map((x) => x.snaps).join('/'));
+}
+
+// a long random session: a shaky hand, many flicks, losses and new cubes are server-owned and are left out here (the sim has no new cube)
+{
+  const rnd = rng(99);
+  const flicks = new Set(); for (let t = 800; t < 20000; t += 900 + Math.floor(rnd() * 700)) flicks.add(Math.round(t / 16.67));
+  const script = (t) => ({ tx: Math.sin(t * 0.0011) * 0.3, ty: Math.cos(t * 0.0007) * 0.25, flick: flicks.has(Math.round(t / 16.67)) ? 1.6 + (Math.round(t) % 5) * 0.12 : 0 });
+  for (const L of LINKS) {
+    const { pred, frames } = simulate({ ...L, script, durationMs: 20000, seed: 7 });
+    const e = pred.errorStats();
+    const gap = frames.filter((f) => f.pred && !f.pred.lost).map((f) => Math.hypot(f.pred.p[0] - f.server.p[0], f.pred.p[2] - f.server.p[2]) * 30);
+    console.log(`   20 s of flicks, ${L.name}: corrections mean ${(e.mean * 30).toFixed(2)} cm  p95 ${(e.p95 * 30).toFixed(2)}  max ${(e.max * 30).toFixed(2)}  snaps ${e.snaps}  (${e.n} samples)`);
+    check(e.p95 * 30 < 2, `20 s of flicks, ${L.name}: p95 correction under 2 cm`, (e.p95 * 30).toFixed(2));
+    void gap;
+  }
+}
+
+if (verbose) console.log(JSON.stringify(R, null, 1));
+assert.equal(failed, 0, failed + ' check(s) failed');
+console.log('sizzle-test: all checks passed');

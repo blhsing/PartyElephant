@@ -4,19 +4,22 @@
 // searing per face (sizzle_cube.gdshader), the hob with its six-segment gauge, the counter in the slot colours, oil
 // spits and steam, and the player's own avatar beside the stove (chibi_toon + ink outline) with Sizzle's moods and
 // gestures. Fed by the server's `sz` messages (PROTOCOL "Phone views"): a small buffer plays them back ~80–130 ms
-// late, interpolated, so motion stays smooth through network jitter; a big gap snaps.
+// late, interpolated, so motion stays smooth through network jitter; a big gap snaps. With `predict` (the player's own
+// pan on their phone) the pan and the cube are simulated on the phone from the packets it sends (sizzlepredict.js), so
+// they answer a tilt or a flick on the next frame; the server's samples correct them (blended) and keep deciding the
+// cooking, the state, finishing and new cubes.
 //
-//   const v = await createSizzle3D({ avatarId, slot });   // throws when WebGL or the assets fail (caller falls back)
-//   host.append(v.el); v.feed(szMessage); v.destroy();
+//   const v = await createSizzle3D({ avatarId, slot, predict });   // throws when WebGL or the assets fail (caller falls back)
+//   host.append(v.el); v.feed(szMessage); v.sent(inPacket); v.destroy();
 //
 // Battery: ≤ 30 fps, nothing drawn while the page is hidden, pixel ratio ≤ 2 (lower on weak phones, and lowered
 // further when frames run slow).
 import { inflate } from './inflate.js';
 import { sizzleQuality, onGraphicsChange, renderDpr, onResolutionChange } from './gpucaps.js';
+import { SzStream, SizzlePredictor, PREDICTED_EVENTS } from './sizzlepredict.js';
 import { DEG, lin1, hex, mIdent, mMul, mTRS, mPersp, v3, mLookAt, qRot, qConj, qAxis, qNorm, qSlerp, qEuler, qMul, clamp, lerp, rand, Geo, ATTR, compile, upload, geoMesh, slotColors } from './gl3d.js';
 
 const ASSET = (p) => new URL('../sizzle3d/' + p, import.meta.url).href;
-const TICK = 60;
 const FPS_CAP = 30;
 
 // ---- scene constants (SizzleView) ----
@@ -827,13 +830,11 @@ export async function createSizzle3D(opts = {}) {
   const VP = new Float32Array(16), view = new Float32Array(16), proj = new Float32Array(16), model = new Float32Array(16);
   let camPos = [0, 2, 3];
 
-  // ---- state from the stream ----
-  const buf = [];               // samples {k, at (ms), s, f, q, p, pa, c, nd, oi, ev}
-  let base = null;              // ms of tick 0 on our clock (fastest recent arrival)
-  const recentAt = [];
-  let lastK = -1;
-  const seenEv = new Set();
-  let evFloor = -1;
+  // ---- state from the stream (sizzlepredict.js SzStream) and, for the player's own pan, the predictor ----
+  const stream = new SzStream(opts.delayMs || 90);   // opts.delayMs: a slower stream (the watch view's 10/s pans)
+  // opts.predict: the phone's own pan runs on the phone (SizzlePredictor): the pan and the cube answer the player's tilt and flick on the
+  // next frame; the server's samples only correct it. Cook levels, the state, finishing and new cubes stay the server's (the stream).
+  const pred = opts.predict ? new SizzlePredictor() : null;
   const view3 = {
     s: 0, f: 3, q: [0, 0, 0, 1], p: [0, geo[0] / 2, 0], pa: [0, 0, 0, 0, 0], c: [0, 0, 0, 0, 0, 0], nd: 0, oi: 0, have: false,
   };
@@ -841,71 +842,43 @@ export async function createSizzle3D(opts = {}) {
   const parts = [];
   let prevState = -1;
   const MAX_PARTS = 160;
-  let delayMs = 90;
-  const dbg = { renderK: 0, px: 0 };
+  const dbg = { renderK: 0, px: 0, predicted: false };
   let layout = opts.layout || 'a';
+  // the stream's copies of the pan's cosmetic events are dropped while the predictor shows its own (at once)
+  stream.onEvent = (e) => { if (pred && pred.have && PREDICTED_EVENTS.has(e.k)) return; onEvent(e); };
 
   function feed(m) {
     if (!m || typeof m.k !== 'number') return;
     const now = performance.now();
     if (Array.isArray(m.geo) && m.geo.length >= 6 && m.geo.some((x, i) => Math.abs(x - geo[i]) > 1e-4)) { geo = m.geo.slice(0, 6); build(); }
-    if (m.k < lastK - 30) resetStream();             // a new minigame (practice → round): start over
-    if (m.k <= lastK) return;                         // late or duplicate packet (unordered channel)
-    // our clock's time of tick 0: the earliest arrival (least delayed) of the recent samples. A jump far later
-    // (the game was paused, the phone slept, the path switched) re-syncs at once; otherwise the window minimum lets
-    // it settle a little later when the network got slower.
-    const at = now - (m.k * 1000) / TICK;
-    recentAt.push(at);
-    if (recentAt.length > 12) recentAt.shift();
-    if (base == null || at < base) base = at;
-    else if (at > base + 300) { base = at; recentAt.length = 0; recentAt.push(at); }
-    else if (recentAt.length >= 12) { const lo = Math.min(...recentAt); if (lo > base + 25) base = lo; }
-    const prev = buf[buf.length - 1];
-    // the server skips unchanged views (≥ 0.5 s apart): hold the last state until just before this one
-    if (prev && m.k - prev.k > 8) buf.push({ ...prev, k: m.k - 2, ev: null });
-    buf.push({ k: m.k, s: m.s | 0, f: m.f | 0, q: m.q, p: m.p, pa: m.pa, c: m.c, nd: m.nd | 0, oi: (m.oi || 0) / 100, ev: m.ev });
-    lastK = m.k;
-    while (buf.length > 40) buf.shift();
+    if (m.k < stream.lastK - 30) resetStream();       // a new minigame (practice → round): start over
+    if (!stream.feed(m, now)) return;                 // late or duplicate packet (unordered channel)
+    if (pred) pred.onServer(m, now);
   }
   function resetStream() {
-    buf.length = 0; base = null; recentAt.length = 0; lastK = -1; seenEv.clear(); evFloor = -1; view3.have = false; fx.winner = false; fx.winT = -1; prevState = -1;
+    stream.reset(); if (pred) pred.reset(); view3.have = false; fx.winner = false; fx.winT = -1; prevState = -1;
   }
-  const M = (a, i) => (a && a[i] != null ? a[i] / 1000 : 0);
-  const Q = (a) => (Array.isArray(a) && a.length === 4 && (a[0] || a[1] || a[2] || a[3]) ? qNorm([a[0], a[1], a[2], a[3]]) : [0, 0, 0, 1]);
 
-  /** Plays the buffer back `delayMs` behind the newest data, interpolated; events fire as playback passes them. */
+  /** The stream played back `delayMs` behind the newest data (events fire as playback passes them); the own pan from the predictor. */
   function sampleStream(now) {
-    if (!buf.length) return;
-    const renderK = ((now - base - delayMs) * TICK) / 1000;
-    dbg.renderK = renderK;
-    let i = 0;
-    while (i + 1 < buf.length && buf[i + 1].k <= renderK) i++;
-    const a = buf[i], b = buf[Math.min(i + 1, buf.length - 1)];
-    let k = b.k > a.k ? clamp((renderK - a.k) / (b.k - a.k), 0, 1) : 0;
-    if (renderK > buf[buf.length - 1].k + 20) { k = 1; }            // starved: hold the newest
-    if (b.k - a.k > 30 || (a.s === 3 && b.s !== 3)) k = renderK >= b.k ? 1 : 0;   // big gap or a new cube: snap
-    const L = (x, y, j) => lerp(M(x, j), M(y, j), k);
-    view3.q = qSlerp(Q(a.q), Q(b.q), k);
-    view3.p = [L(a.p, b.p, 0), L(a.p, b.p, 1), L(a.p, b.p, 2)];
-    view3.pa = [0, 1, 2, 3, 4].map((j) => L(a.pa, b.pa, j));
-    const src = k < 0.5 ? a : b;
-    view3.s = src.s; view3.f = src.f; view3.nd = src.nd;
-    view3.c = (src.c || [0, 0, 0, 0, 0, 0]).slice();
-    view3.oi = lerp(a.oi, b.oi, k);
+    const o = stream.sample(now);
+    dbg.renderK = stream.renderK;
+    if (!o) return;
+    view3.q = o.q; view3.p = o.p; view3.pa = o.pa;
+    view3.s = o.s; view3.f = o.f; view3.nd = o.nd; view3.c = o.c; view3.oi = o.oi;
     view3.have = true;
-    dbg.px = view3.p[0];
-    // events up to the playback point, each once
-    for (let j = 0; j <= Math.min(i + 1, buf.length - 1); j++) {
-      for (const e of buf[j].ev || []) {
-        if (e.t > renderK + 1 || e.t <= evFloor) continue;
-        const key = e.t + ':' + e.k;
-        if (seenEv.has(key)) continue;
-        seenEv.add(key);
-        onEvent(e);
+    dbg.predicted = false;
+    if (pred) {
+      pred.advance(now);
+      const d = pred.display(now);
+      for (const e of pred.takeEvents()) if (PREDICTED_EVENTS.has(e.k)) onEvent(e);
+      if (d && o.s !== 5) {
+        view3.q = d.q; view3.p = d.p; view3.pa = d.pa; dbg.predicted = true;
+        // the cube is moving here already: no searing until it rests again (the server confirms the cooking)
+        if (d.moving && (o.s === 0 || o.s === 1)) view3.s = 2;
       }
     }
-    if (seenEv.size > 200) { evFloor = renderK - 30; for (const key of seenEv) if (+key.split(':')[0] <= evFloor) seenEv.delete(key); }
-    while (buf.length > 2 && buf[1].k < renderK - 30) buf.shift();
+    dbg.px = view3.p[0];
   }
 
   // ---- events → effects and avatar reactions (SizzleView.OnEvent) ----
@@ -987,7 +960,7 @@ export async function createSizzle3D(opts = {}) {
   function loop(now) {
     raf = requestAnimationFrame(loop);
     if (document.hidden || lost || destroyed) return;
-    if (now - lastDraw < 1000 / FPS_CAP - 2) return;
+    if (now - lastDraw < 1000 / (opts.fps || FPS_CAP) - 2) return;
     const dt = Math.min(0.1, lastDraw ? (now - lastDraw) / 1000 : 0.033);
     lastDraw = now;
     const t0 = performance.now();
@@ -1252,10 +1225,16 @@ export async function createSizzle3D(opts = {}) {
     resetStream,
     hasAvatar: !!avatar,
     /** Playback delay behind the newest sample: ~3 send intervals (direct ≈ 90 ms, relay ≈ 130 ms). */
-    setLink(kind) { delayMs = kind === 'direct' ? 90 : 130; },
+    setLink(kind) { if (!opts.delayMs) stream.delayMs = kind === 'direct' ? 90 : 130; },
+    /** The packet the phone just sent (PROTOCOL `in`): the predictor runs its next ticks on it. */
+    sent(pkt) { if (pred) pred.sent(pkt, performance.now()); },
+    /** The game is paused (the server does not tick): the predictor holds. */
+    setFrozen(f) { if (pred) pred.setFrozen(f, performance.now()); },
+    /** The own-pan predictor (tests, the latency probe). */
+    predictor: pred,
     setLayout(l) { layout = l; },
     probe: () => dbg,
-    stats: () => ({ w: W, h: H, dprCap, detail, drawMs: +drawMs.toFixed(2), frames, buffered: buf.length, parts: parts.length, have: view3.have, s: view3.s, mood: avatar && avatar.mood, face: avatar && avatar.face, clip: avatar && avatar.cur && avatar.cur.name }),
+    stats: () => ({ w: W, h: H, dprCap, detail, drawMs: +drawMs.toFixed(2), frames, buffered: stream.buf.length, predicted: dbg.predicted, corr: pred ? pred.errorStats() : null, parts: parts.length, have: view3.have, s: view3.s, mood: avatar && avatar.mood, face: avatar && avatar.face, clip: avatar && avatar.cur && avatar.cur.name }),
     destroy() {
       destroyed = true;
       offGfx();
