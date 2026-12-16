@@ -1,0 +1,3309 @@
+/* ================================================================
+   PARTY ELEPHANT ONLINE — TV BROADCAST
+   1920 × 1080 design units. JS supplies --u as a CSS length.
+   All selectors live under .tv.
+   ================================================================ */
+
+/* Root, shared dimensions and rendering defaults. */
+.tv {
+  --u: 1px;
+  --x: calc(26 * var(--u) + max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
+  --t: calc(20 * var(--u) + env(safe-area-inset-top, 0px));
+  --b: calc(20 * var(--u) + env(safe-area-inset-bottom, 0px));
+  --head: calc(124 * var(--u));
+  --foot: calc(136 * var(--u));
+  --gap: calc(14 * var(--u));
+  --wing: calc(530 * var(--u));
+  --tower: calc(432 * var(--u));
+  --map: calc(372 * var(--u));
+  --line: calc(4 * var(--u));
+  --thin: calc(2 * var(--u));
+  --radius: calc(24 * var(--u));
+  --plate: rgba(41, 31, 69, .90);
+  --shadow: 0 calc(6 * var(--u)) 0 rgba(30, 16, 50, .54),
+            0 calc(10 * var(--u)) calc(18 * var(--u)) rgba(25, 12, 49, .20);
+  --inner: inset 0 0 0 calc(2 * var(--u)) rgba(255, 255, 255, .27);
+  --slot: var(--ice);
+  --slot-light: var(--frost);
+  --slot-deep: var(--ice-d);
+  --slot-text: var(--ink);
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 19%, #6553a3 0%, transparent 66%),
+    linear-gradient(165deg, var(--twilight), var(--night) 82%);
+  color: var(--cream);
+  font-family: var(--font);
+  font-size: calc(30 * var(--u));
+  font-weight: 600;
+  line-height: 1.12;
+  text-align: left;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  font-variant-numeric: tabular-nums;
+  font-synthesis: weight;
+  user-select: none;
+  color-scheme: dark;
+}
+
+.tv,
+.tv *,
+.tv *::before,
+.tv *::after {
+  box-sizing: border-box;
+}
+
+.tv [hidden] {
+  display: none !important;
+}
+
+.tv :where(h1, h2, h3, p, ol, ul, li, figure) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tv :where(img, svg, canvas) {
+  display: block;
+}
+
+.tv img {
+  max-width: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-user-drag: none;
+}
+
+.tv button {
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.tv button:focus-visible {
+  outline: calc(5 * var(--u)) solid var(--gold);
+  outline-offset: calc(4 * var(--u));
+}
+
+.tv button:disabled {
+  opacity: .46;
+  cursor: default;
+}
+
+.tv .ic,
+.tv .slot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+  vertical-align: middle;
+}
+
+.tv .ic > svg,
+.tv .slot > svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.tv .tv-name,
+.tv .tv-fit {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(var(--fs, 30) * var(--u) * var(--fit, 1));
+  line-height: 1.16;
+  font-weight: 700;
+}
+
+.tv .tv-name {
+  font-family: var(--font-name);
+}
+
+.tv .tv-muted {
+  opacity: .74;
+}
+
+.tv .tv-grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.tv .tv-num {
+  white-space: nowrap;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* WebGL, tags, screen and HUD layers. */
+.tv .tv-stage,
+.tv .tv-tags,
+.tv .tv-festoon,
+.tv .tv-wipe,
+.tv .tv-confetti {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.tv .tv-stage {
+  z-index: 0;
+  overflow: hidden;
+}
+
+.tv .tv-stage > canvas,
+.tv .tv-tags {
+  width: 100%;
+  height: 100%;
+}
+
+.tv .tv-tags {
+  z-index: 2;
+}
+
+.tv .tv-hud,
+.tv .tv-screen {
+  position: absolute;
+  inset: var(--t) var(--x) var(--b);
+  min-width: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.tv .tv-screen {
+  z-index: 4;
+}
+
+.tv .tv-hud {
+  z-index: 5;
+}
+
+.tv:not([data-screen="game"]) .tv-hud,
+.tv[data-screen="game"] .tv-screen {
+  display: none;
+}
+
+.tv:not([data-screen="game"]) .tv-stage,
+.tv:not([data-screen="game"]) .tv-tags,
+.tv[data-game="sizzle"] .tv-stage,
+.tv[data-game="sizzle"] .tv-tags,
+.tv[data-game="glide"] .tv-stage,
+.tv[data-game="glide"] .tv-tags,
+.tv[data-game="trapdoor"] .tv-stage,
+.tv[data-game="trapdoor"] .tv-tags,
+.tv[data-game="bumper"] .tv-stage,
+.tv[data-game="bumper"] .tv-tags {
+  visibility: hidden;
+}
+
+.tv[data-screen="game"][data-game="rally"] .tv-festoon,
+.tv[data-screen="game"][data-game="pop"] .tv-festoon {
+  display: none;
+}
+
+/* Festive wallpaper and snowbanks. */
+.tv .tv-festoon {
+  z-index: 1;
+  overflow: hidden;
+  background:
+    radial-gradient(circle, rgba(255,255,255,.085) 0 calc(2 * var(--u)), transparent calc(3 * var(--u)))
+      0 0 / calc(92 * var(--u)) calc(92 * var(--u)),
+    radial-gradient(circle, rgba(255,255,255,.065) 0 calc(5 * var(--u)), transparent calc(6 * var(--u)))
+      calc(46 * var(--u)) calc(46 * var(--u)) / calc(92 * var(--u)) calc(92 * var(--u));
+}
+
+.tv .tv-festoon::before,
+.tv .tv-festoon::after {
+  content: "";
+  position: absolute;
+  left: -4%;
+  width: 108%;
+  pointer-events: none;
+}
+
+.tv .tv-festoon::before {
+  bottom: calc(-88 * var(--u));
+  height: calc(191 * var(--u));
+  background:
+    radial-gradient(ellipse at 50% 100%, #c6dcf5 68%, transparent 69%)
+      0 0 / calc(660 * var(--u)) 100% repeat-x;
+  transform: rotate(-1deg);
+  opacity: .9;
+}
+
+.tv .tv-festoon::after {
+  bottom: calc(-80 * var(--u));
+  height: calc(156 * var(--u));
+  background:
+    radial-gradient(ellipse at 50% 100%, var(--frost) 69%, transparent 70%)
+      calc(110 * var(--u)) 0 / calc(760 * var(--u)) 100% repeat-x;
+  transform: rotate(1deg);
+}
+
+/* Evergreen trim. Populate with repeating .tv-sprig elements. */
+.tv .tv-garland {
+  position: absolute;
+  top: calc(-45 * var(--u));
+  left: calc(-48 * var(--u));
+  right: calc(-48 * var(--u));
+  height: calc(130 * var(--u));
+  display: flex;
+  overflow: visible;
+}
+
+.tv .tv-sprig {
+  position: relative;
+  flex: 0 0 calc(250 * var(--u));
+  height: calc(83 * var(--u));
+  border: calc(5 * var(--u)) solid var(--ink);
+  border-top: 0;
+  border-radius: 0 0 50% 50% / 0 0 75% 75%;
+  background:
+    radial-gradient(circle, #d6f4ef 0 calc(8 * var(--u)), transparent calc(9 * var(--u)))
+      0 calc(22 * var(--u)) / calc(48 * var(--u)) calc(48 * var(--u)),
+    radial-gradient(circle, #3ac88a 0 calc(16 * var(--u)), transparent calc(17 * var(--u)))
+      calc(10 * var(--u)) calc(15 * var(--u)) / calc(47 * var(--u)) calc(47 * var(--u)),
+    linear-gradient(#2eb978, #168554);
+  box-shadow: inset 0 calc(-9 * var(--u)) 0 rgba(18,105,70,.6);
+}
+
+.tv .tv-sprig::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: calc(-22 * var(--u));
+  width: calc(16 * var(--u));
+  height: calc(19 * var(--u));
+  border-radius: 50%;
+  border: calc(3 * var(--u)) solid var(--ink);
+  background: var(--gold);
+  box-shadow:
+    calc(-72 * var(--u)) calc(-10 * var(--u)) 0 var(--pink),
+    calc(72 * var(--u)) calc(-10 * var(--u)) 0 var(--ice);
+  animation: pe-tv-twinkle 3.2s ease-in-out infinite alternate;
+}
+
+.tv .tv-sprig:nth-child(even)::before {
+  animation-delay: -1.6s;
+  background: var(--red);
+}
+
+.tv .tv-sprig > .ic {
+  position: absolute;
+  right: calc(-22 * var(--u));
+  bottom: calc(-22 * var(--u));
+  width: calc(46 * var(--u));
+  height: calc(46 * var(--u));
+  color: var(--gold);
+  transform: rotate(8deg);
+}
+
+.tv .tv-sprig:nth-child(odd) > .ic {
+  color: var(--red);
+  transform: rotate(-8deg);
+}
+
+/* Sparse decorative snow. Each flake receives --left, --top, --delay. */
+.tv .tv-snow {
+  position: absolute;
+  left: var(--left, 50%);
+  top: var(--top, 50%);
+  width: calc(var(--size, 8) * var(--u));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #fff;
+  opacity: .27;
+  animation: pe-tv-drift 9s ease-in-out var(--delay, 0s) infinite alternate;
+}
+
+/* Shared panel and card materials. */
+.tv .tv-board {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  border: var(--line) solid var(--ink);
+  border-radius: calc(32 * var(--u));
+  background:
+    linear-gradient(155deg, rgba(104,84,159,.68), rgba(45,34,79,.95)),
+    var(--night);
+  box-shadow: var(--inner), var(--shadow);
+}
+
+.tv .tv-paper {
+  min-width: 0;
+  min-height: 0;
+  color: var(--ink);
+  border: var(--line) solid var(--ink);
+  border-radius: calc(28 * var(--u));
+  background:
+    radial-gradient(circle, rgba(224,138,30,.085) 0 calc(7 * var(--u)), transparent calc(8 * var(--u)))
+      0 0 / calc(48 * var(--u)) calc(48 * var(--u)),
+    var(--cream);
+  box-shadow:
+    inset 0 0 0 calc(5 * var(--u)) rgba(255,255,255,.81),
+    var(--shadow);
+}
+
+.tv .tv-plate {
+  color: var(--cream);
+  background: var(--plate);
+  border: calc(3 * var(--u)) solid rgba(255,255,255,.9);
+  border-radius: var(--radius);
+  box-shadow: 0 calc(4 * var(--u)) calc(10 * var(--u)) rgba(26,12,42,.24);
+}
+
+.tv .tv-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(8 * var(--u));
+  width: max-content;
+  max-width: 100%;
+  padding: calc(6 * var(--u)) calc(18 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(14 * var(--u));
+  background: var(--red);
+  color: #fff;
+  white-space: nowrap;
+  line-height: 1.04;
+  font-size: calc(25 * var(--u));
+  font-weight: 700;
+  box-shadow:
+    inset 0 calc(3 * var(--u)) 0 rgba(255,255,255,.25),
+    0 calc(3 * var(--u)) 0 rgba(42,20,52,.35);
+}
+
+.tv .tv-tab[data-tone="gold"] {
+  color: var(--ink);
+  background: var(--gold);
+}
+
+.tv .tv-tab[data-tone="green"] {
+  color: #fff;
+  background: var(--pine-d);
+}
+
+.tv .tv-tab[data-tone="violet"] {
+  color: #fff;
+  background: var(--twilight);
+}
+
+.tv .tv-tab .ic {
+  width: calc(25 * var(--u));
+  height: calc(25 * var(--u));
+}
+
+/* Colourful cut-out display lettering. Wrap glyphs in b elements. */
+.tv .tv-title {
+  min-width: 0;
+  color: var(--cream);
+  font-family: var(--font);
+  font-weight: 700;
+  font-size: calc(var(--fs, 64) * var(--u) * var(--fit, 1));
+  line-height: 1.09;
+  letter-spacing: calc(-1 * var(--u));
+  white-space: nowrap;
+  text-align: center;
+}
+
+.tv .tv-title > b {
+  display: inline-block;
+  color: var(--red);
+  font-weight: 700;
+  -webkit-text-stroke: calc(7 * var(--u)) var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    calc(5 * var(--u)) 0 0 #fff,
+    calc(-5 * var(--u)) 0 0 #fff,
+    0 calc(5 * var(--u)) 0 #fff,
+    0 calc(-5 * var(--u)) 0 #fff,
+    0 calc(8 * var(--u)) 0 rgba(36,17,58,.8);
+}
+
+.tv .tv-title > b:nth-child(4n+2) { color: var(--gold); }
+.tv .tv-title > b:nth-child(4n+3) { color: var(--pine); }
+.tv .tv-title > b:nth-child(4n) { color: var(--ice); }
+.tv .tv-title > b:nth-child(3n+1) { transform: rotate(-3deg); }
+.tv .tv-title > b:nth-child(3n+2) { transform: rotate(2deg); }
+
+/* Emblems support rendered game badges and existing inline SVGs. */
+.tv .tv-emblem {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(var(--emblem, 92) * var(--u));
+  height: calc(var(--emblem, 92) * var(--u));
+  border-radius: 50%;
+  border: calc(4 * var(--u)) solid var(--cream);
+  background: linear-gradient(145deg, var(--grape), var(--grape-d));
+  box-shadow:
+    0 0 0 calc(4 * var(--u)) var(--ink),
+    0 calc(7 * var(--u)) 0 rgba(33,15,53,.45),
+    inset 0 0 0 calc(4 * var(--u)) rgba(255,255,255,.18);
+  color: var(--gold);
+}
+
+.tv .tv-emblem > img {
+  width: 105%;
+  height: 105%;
+  max-width: none;
+}
+
+.tv .tv-emblem > .ic {
+  width: 70%;
+  height: 70%;
+}
+
+.tv .tv-emblem[data-rendered="1"] {
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.tv [data-emblem="sizzle"] { background: linear-gradient(140deg, var(--orange), var(--red)); }
+.tv [data-emblem="glide"] { background: linear-gradient(140deg, var(--ice), var(--ice-d)); }
+.tv [data-emblem="bumper"] { background: linear-gradient(140deg, var(--pink), var(--grape-d)); }
+.tv [data-emblem="trapdoor"] { background: linear-gradient(140deg, var(--grape), var(--grape-d)); }
+
+/* Small robot marker and ready marker. */
+.tv .tv-bot,
+.tv .tv-ready {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: calc(32 * var(--u));
+  height: calc(32 * var(--u));
+  border-radius: 50%;
+  border: calc(3 * var(--u)) solid var(--ink);
+  background: var(--ice);
+  color: var(--ink);
+}
+
+.tv .tv-bot .ic,
+.tv .tv-ready .ic {
+  width: 72%;
+  height: 72%;
+}
+
+.tv .tv-ready {
+  width: calc(46 * var(--u));
+  height: calc(46 * var(--u));
+  background: #ddd4eb;
+  color: var(--ink);
+}
+
+.tv [data-ready="1"] > .tv-ready,
+.tv .tv-ready[data-ready="1"] {
+  color: #fff;
+  background: var(--pine);
+  box-shadow: inset 0 calc(3 * var(--u)) 0 rgba(255,255,255,.3);
+}
+
+/* Full-screen layout shared by all broadcast boards. */
+.tv .tv-page {
+  position: absolute;
+  inset: 0;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: var(--head) minmax(0, 1fr) var(--foot);
+  gap: var(--gap);
+}
+
+.tv .tv-head,
+.tv .tv-main,
+.tv .tv-foot {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+
+.tv .tv-head {
+  display: flex;
+  align-items: center;
+  gap: calc(20 * var(--u));
+}
+
+.tv .tv-heading {
+  display: flex;
+  align-items: center;
+  gap: calc(22 * var(--u));
+  min-width: 0;
+  width: calc(50% - 327 * var(--u));
+  height: 100%;
+}
+
+.tv .tv-heading-copy {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: calc(9 * var(--u));
+}
+
+.tv .tv-heading .tv-title {
+  --fs: 56;
+  max-width: 100%;
+  text-align: left;
+}
+
+.tv .tv-heading .tv-tab {
+  font-size: calc(22 * var(--u));
+}
+
+.tv .tv-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: calc(20 * var(--u));
+}
+
+.tv .tv-foot-left,
+.tv .tv-foot-right {
+  display: flex;
+  align-items: center;
+  width: var(--wing);
+  min-width: 0;
+  max-height: 100%;
+}
+
+.tv .tv-foot-right {
+  justify-content: flex-end;
+}
+
+.tv .tv-foot-chip {
+  display: flex;
+  align-items: center;
+  gap: calc(15 * var(--u));
+  max-width: 100%;
+  min-width: 0;
+  min-height: calc(72 * var(--u));
+  padding: calc(12 * var(--u)) calc(21 * var(--u));
+  color: var(--cream);
+  background: var(--plate);
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(23 * var(--u));
+  box-shadow: var(--inner), var(--shadow);
+}
+
+.tv .tv-foot-chip > .ic {
+  flex: none;
+  color: var(--gold);
+  width: calc(43 * var(--u));
+  height: calc(43 * var(--u));
+}
+
+.tv .tv-foot-chip strong {
+  font-size: calc(30 * var(--u));
+  font-weight: 700;
+  line-height: 1.16;
+}
+
+.tv .tv-foot-chip small {
+  display: block;
+  color: var(--gold);
+  font-size: calc(22 * var(--u));
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.tv .tv-foot-chip .tv-num {
+  color: var(--gold);
+  font-size: calc(43 * var(--u));
+}
+
+/* Persistent broadcast identity and controls. */
+.tv .tv-shell {
+  position: absolute;
+  z-index: 15;
+  right: var(--x);
+  top: var(--t);
+  width: max-content;
+  max-width: calc(50% - var(--x) - 322 * var(--u));
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(10 * var(--u));
+  pointer-events: auto;
+}
+
+.tv .tv-brand {
+  min-width: 0;
+  min-height: calc(63 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  padding: calc(7 * var(--u)) calc(17 * var(--u)) calc(7 * var(--u)) calc(9 * var(--u));
+  border-radius: calc(36 * var(--u));
+  background: rgba(39,29,64,.90);
+  border: calc(2 * var(--u)) solid rgba(255,255,255,.7);
+  box-shadow: 0 calc(3 * var(--u)) calc(8 * var(--u)) rgba(28,13,44,.2);
+}
+
+.tv .tv-live {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(7 * var(--u));
+  flex: none;
+  min-height: calc(40 * var(--u));
+  padding: calc(5 * var(--u)) calc(13 * var(--u));
+  border-radius: calc(25 * var(--u));
+  background: var(--red);
+  color: #fff;
+  font-size: calc(22 * var(--u));
+  font-weight: 700;
+  letter-spacing: calc(.8 * var(--u));
+  white-space: nowrap;
+}
+
+.tv .tv-live::before {
+  content: "";
+  width: calc(11 * var(--u));
+  height: calc(11 * var(--u));
+  border-radius: 50%;
+  background: #fff;
+  animation: pe-tv-live 2.2s ease-in-out infinite;
+}
+
+.tv .tv-brand-name {
+  --fs: 23;
+  color: var(--cream);
+}
+
+.tv .tv-shell[data-link="connecting"] .tv-live,
+.tv .tv-shell[data-link="reconnecting"] .tv-live {
+  color: var(--ink);
+  background: var(--gold);
+}
+
+.tv .tv-shell[data-link="offline"] .tv-live {
+  color: var(--ink);
+  background: var(--silver);
+}
+
+.tv .tv-shell[data-link="offline"] .tv-live::before {
+  background: var(--ink);
+  animation: none;
+}
+
+.tv .tv-shell:not([data-link="online"]) .tv-brand-name {
+  display: none;
+}
+
+.tv .tv-tool {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(68 * var(--u));
+  height: calc(68 * var(--u));
+  border-radius: 50%;
+  border: calc(3 * var(--u)) solid rgba(255,255,255,.9);
+  background: rgba(42,32,69,.92);
+  box-shadow: inset 0 calc(3 * var(--u)) 0 rgba(255,255,255,.12),
+              0 calc(4 * var(--u)) 0 rgba(26,14,43,.35);
+  transition: transform .16s var(--pop), background-color .15s;
+}
+
+.tv .tv-tool .ic {
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+}
+
+.tv .tv-tool:hover,
+.tv .tv-tool[aria-expanded="true"] {
+  background: var(--grape-d);
+  transform: translateY(calc(-2 * var(--u)));
+}
+
+.tv .tv-tool:active {
+  transform: translateY(calc(3 * var(--u)));
+}
+
+.tv .tv-tool[data-muted="1"] {
+  color: var(--gold);
+}
+
+/* Top-centre metric. Shared between gameplay and full-screen boards. */
+.tv .tv-metric {
+  position: absolute;
+  top: calc(3 * var(--u));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(18 * var(--u));
+  max-width: calc(626 * var(--u));
+  min-height: calc(76 * var(--u));
+  padding: calc(9 * var(--u)) calc(28 * var(--u));
+  border-radius: calc(48 * var(--u));
+  background: rgba(44,33,72,.94);
+  border: calc(4 * var(--u)) solid var(--cream);
+  color: var(--cream);
+  box-shadow: 0 calc(5 * var(--u)) 0 rgba(40,19,53,.34);
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: calc(39 * var(--u));
+  z-index: 2;
+}
+
+.tv .tv-metric .ic {
+  color: var(--gold);
+  width: calc(42 * var(--u));
+  height: calc(42 * var(--u));
+}
+
+.tv .tv-metric strong {
+  font-size: calc(47 * var(--u));
+  line-height: 1;
+  font-weight: 700;
+}
+
+.tv .tv-metric small {
+  font-size: calc(29 * var(--u));
+  color: var(--gold);
+  font-weight: 700;
+}
+
+.tv .tv-metric .tv-divider {
+  height: calc(35 * var(--u));
+  width: calc(3 * var(--u));
+  background: rgba(255,255,255,.35);
+  border-radius: calc(3 * var(--u));
+}
+
+.tv .tv-metric[data-urgent="1"] {
+  background: var(--berry);
+}
+
+.tv .tv-metric[data-final="1"] {
+  border-color: var(--gold);
+}
+
+/* Commentary lower third. Its central lane is independent of the feed. */
+.tv .tv-caption {
+  position: absolute;
+  z-index: 12;
+  bottom: var(--b);
+  left: calc(var(--x) + var(--wing) + 16 * var(--u));
+  right: calc(var(--x) + var(--wing) + 16 * var(--u));
+  min-height: calc(102 * var(--u));
+  max-height: var(--foot);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.tv .tv-caption-line {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: calc(17 * var(--u));
+  width: 100%;
+  min-width: 0;
+  min-height: calc(104 * var(--u));
+  padding: calc(13 * var(--u)) calc(23 * var(--u)) calc(13 * var(--u)) calc(13 * var(--u));
+  border-radius: calc(28 * var(--u));
+  border: calc(3 * var(--u)) solid var(--cream);
+  background: rgba(37,27,61,.96);
+  box-shadow:
+    inset calc(7 * var(--u)) 0 0 var(--slot),
+    0 calc(5 * var(--u)) calc(15 * var(--u)) rgba(22,12,42,.32);
+  animation: pe-tv-caption-in .24s var(--pop) both;
+}
+
+.tv .tv-caption-line[data-host="col"] {
+  box-shadow:
+    inset calc(-7 * var(--u)) 0 0 var(--slot),
+    0 calc(5 * var(--u)) calc(15 * var(--u)) rgba(22,12,42,.32);
+}
+
+.tv .tv-speaker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(7 * var(--u));
+  color: var(--slot-text);
+  background: var(--slot);
+  min-height: calc(52 * var(--u));
+  max-width: calc(180 * var(--u));
+  padding: calc(7 * var(--u)) calc(13 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(20 * var(--u));
+  transform: rotate(-2deg);
+  font-weight: 700;
+}
+
+.tv .tv-speaker .tv-name {
+  --fs: 25;
+}
+
+.tv .tv-caption-copy {
+  min-width: 0;
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: calc(30 * var(--u) * var(--fit, 1));
+  line-height: 1.24;
+  overflow-wrap: anywhere;
+  color: #fff;
+}
+
+.tv .tv-caption-line.is-leaving {
+  animation: pe-tv-caption-out .18s ease-in both;
+}
+
+/* Lobby. The left announcement card and the roster share a baseline. */
+.tv .tv-lobby {
+  display: grid;
+  grid-template-columns: minmax(0, 27%) minmax(0, 1fr);
+  gap: calc(26 * var(--u));
+}
+
+.tv .tv-lobby-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  gap: calc(13 * var(--u));
+  min-height: 0;
+  padding: calc(25 * var(--u));
+  text-align: center;
+}
+
+.tv .tv-lobby-hero > .tv-tab {
+  font-size: calc(32 * var(--u));
+  transform: rotate(-3deg);
+}
+
+.tv .tv-lobby-hero .tv-emblem {
+  --emblem: 218;
+  transform: rotate(-6deg);
+}
+
+.tv .tv-lobby-hero .tv-title {
+  --fs: 55;
+  max-width: 100%;
+}
+
+.tv .tv-lobby-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(11 * var(--u));
+  max-width: 100%;
+  min-height: calc(67 * var(--u));
+  padding: calc(9 * var(--u)) calc(18 * var(--u));
+  border-radius: calc(24 * var(--u));
+  background: var(--twilight);
+  color: #fff;
+  font-size: calc(30 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-lobby-status[data-starting="1"] {
+  background: var(--pine-d);
+}
+
+.tv .tv-lobby-status .ic {
+  color: var(--gold);
+}
+
+.tv .tv-join {
+  width: 100%;
+  padding: calc(16 * var(--u)) calc(10 * var(--u));
+  border-radius: calc(20 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  box-shadow: inset 0 0 0 calc(3 * var(--u)) rgba(224,138,30,.25);
+  background: rgba(255,255,255,.72);
+}
+
+.tv .tv-join > span {
+  display: block;
+  font-size: calc(25 * var(--u));
+}
+
+.tv .tv-join > strong {
+  --fs: 29;
+  display: block;
+  margin-top: calc(7 * var(--u));
+  color: var(--ice-d);
+}
+
+.tv .tv-roster {
+  --cols: 6;
+  --rows: 6;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: calc(12 * var(--u));
+  padding: calc(18 * var(--u));
+  min-height: 0;
+  min-width: 0;
+}
+
+.tv .tv-seat {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) calc(37 * var(--u));
+  border-radius: calc(18 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  background:
+    repeating-linear-gradient(135deg, rgba(255,255,255,.13) 0 calc(12 * var(--u)), transparent calc(12 * var(--u)) calc(24 * var(--u))),
+    linear-gradient(135deg, var(--slot-light), var(--slot));
+  box-shadow: inset 0 0 0 calc(4 * var(--u)) rgba(255,255,255,.55),
+              0 calc(4 * var(--u)) 0 rgba(38,21,55,.45);
+}
+
+.tv .tv-seat-face {
+  display: grid;
+  min-height: 0;
+  place-items: end center;
+  overflow: hidden;
+  border-radius: calc(14 * var(--u)) calc(14 * var(--u)) 0 0;
+}
+
+.tv .tv-seat-face > img {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.tv .tv-seat > .slot {
+  position: absolute;
+  z-index: 2;
+  width: calc(49 * var(--u));
+  height: calc(49 * var(--u));
+  top: calc(-6 * var(--u));
+  left: calc(-6 * var(--u));
+}
+
+.tv .tv-seat > .tv-bot {
+  position: absolute;
+  top: calc(5 * var(--u));
+  right: calc(5 * var(--u));
+}
+
+.tv .tv-seat > .tv-name {
+  --fs: 26;
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: var(--ink);
+  text-align: center;
+  background: var(--cream);
+  border-top: calc(3 * var(--u)) solid var(--ink);
+  border-radius: 0 0 calc(13 * var(--u)) calc(13 * var(--u));
+  padding: calc(2 * var(--u)) calc(7 * var(--u)) 0;
+}
+
+.tv .tv-seat.is-new {
+  animation: pe-tv-pop .4s var(--pop) both;
+}
+
+/* Kart selection. Each compact card has identity above the loadout. */
+.tv .tv-pick-grid {
+  --cols: 6;
+  --rows: 6;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: calc(13 * var(--u));
+}
+
+.tv .tv-pick-card {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  align-content: center;
+  gap: calc(3 * var(--u));
+  padding: calc(7 * var(--u)) calc(10 * var(--u));
+  background: var(--cream);
+  color: var(--ink);
+  border: calc(4 * var(--u)) solid var(--ink);
+  border-radius: calc(22 * var(--u));
+  box-shadow: 0 calc(5 * var(--u)) 0 rgba(34,17,53,.43);
+}
+
+.tv .tv-pick-card[data-ready="1"] {
+  background: #dcf5e5;
+  border-color: var(--pine-d);
+}
+
+.tv .tv-pick-card > .tv-ready {
+  position: absolute;
+  z-index: 2;
+  right: calc(-7 * var(--u));
+  top: calc(-7 * var(--u));
+}
+
+.tv .tv-pick-person,
+.tv .tv-loadout {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 0;
+  gap: calc(8 * var(--u));
+}
+
+.tv .tv-pick-person {
+  padding-right: calc(32 * var(--u));
+}
+
+.tv .tv-pick-person > .slot {
+  width: calc(43 * var(--u));
+  height: calc(43 * var(--u));
+}
+
+.tv .tv-pick-person > .tv-name {
+  --fs: 28;
+  flex: 1;
+}
+
+.tv .tv-pick-person > .tv-bot {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+
+.tv .tv-loadout {
+  padding-left: calc(4 * var(--u));
+}
+
+.tv .tv-paint {
+  flex: none;
+  width: calc(35 * var(--u));
+  height: calc(23 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(12 * var(--u));
+  background: var(--paint, var(--slot));
+  box-shadow: inset 0 calc(5 * var(--u)) 0 rgba(255,255,255,.30);
+}
+
+.tv .tv-talent {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(43 * var(--u));
+  height: calc(43 * var(--u));
+  background: var(--twilight);
+  border: calc(2 * var(--u)) solid var(--ink);
+  border-radius: 50%;
+}
+
+.tv .tv-talent > img {
+  width: 100%;
+  height: 100%;
+}
+
+.tv .tv-loadout > .tv-fit {
+  --fs: 24;
+  flex: 1;
+}
+
+.tv .tv-pick-card[data-unpicked="1"] .tv-loadout {
+  opacity: .55;
+}
+
+.tv .tv-pick-card.is-ready > .tv-ready {
+  animation: pe-tv-pop .32s var(--pop) both;
+}
+
+.tv .tv-pick-grid[data-size="small"] .tv-pick-card {
+  gap: calc(10 * var(--u));
+  padding: calc(18 * var(--u));
+}
+
+.tv .tv-pick-grid[data-size="small"] .tv-pick-person > .tv-name {
+  --fs: 39;
+}
+
+.tv .tv-pick-grid[data-size="small"] .tv-pick-person > .slot,
+.tv .tv-pick-grid[data-size="small"] .tv-talent {
+  width: calc(65 * var(--u));
+  height: calc(65 * var(--u));
+}
+
+.tv .tv-pick-grid[data-size="small"] .tv-loadout > .tv-fit {
+  --fs: 32;
+}
+
+/* Race and battle identity card. */
+.tv .tv-game-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: calc(50% - 325 * var(--u));
+  min-height: calc(102 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(15 * var(--u));
+  padding: calc(10 * var(--u)) calc(21 * var(--u)) calc(10 * var(--u)) calc(12 * var(--u));
+  border: var(--line) solid var(--ink);
+  border-radius: calc(30 * var(--u));
+  background: linear-gradient(165deg, rgba(83,67,142,.97), rgba(46,34,83,.98));
+  box-shadow: var(--inner), var(--shadow);
+}
+
+.tv .tv-game-card .tv-emblem {
+  --emblem: 78;
+}
+
+.tv .tv-game-copy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(5 * var(--u));
+}
+
+.tv .tv-game-copy > .tv-fit {
+  --fs: 36;
+  max-width: 100%;
+  color: #fff;
+  text-shadow: 0 calc(3 * var(--u)) 0 var(--ink);
+}
+
+.tv .tv-game-copy .tv-tab {
+  padding: calc(4 * var(--u)) calc(12 * var(--u));
+  font-size: calc(21 * var(--u));
+}
+
+/* Practice over the broadcast camera. */
+.tv .tv-practice {
+  position: absolute;
+  top: var(--head);
+  left: 0;
+  width: var(--tower);
+  max-height: calc(100% - var(--head) - var(--foot) - 12 * var(--u));
+  padding: calc(17 * var(--u));
+  display: flex;
+  flex-direction: column;
+  gap: calc(13 * var(--u));
+}
+
+.tv .tv-practice-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8 * var(--u));
+}
+
+.tv .tv-practice-title strong {
+  font-size: calc(29 * var(--u));
+  color: var(--gold);
+}
+
+.tv .tv-practice-rule {
+  color: var(--ink);
+  background: var(--cream);
+  padding: calc(16 * var(--u));
+  border-radius: calc(17 * var(--u));
+  font-size: calc(26 * var(--u));
+  line-height: 1.27;
+  font-weight: 600;
+}
+
+.tv .tv-ready-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: calc(7 * var(--u));
+  min-width: 0;
+  min-height: 0;
+}
+
+.tv .tv-ready-seat {
+  min-width: 0;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  position: relative;
+  background: rgba(255,255,255,.12);
+  border-radius: calc(12 * var(--u));
+}
+
+.tv .tv-ready-seat > .slot {
+  width: 83%;
+  height: 83%;
+}
+
+.tv .tv-ready-seat[data-ready="1"] {
+  background: rgba(39,179,106,.45);
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--pine);
+}
+
+.tv .tv-ready-seat > .tv-ready {
+  position: absolute;
+  bottom: calc(-3 * var(--u));
+  right: calc(-3 * var(--u));
+  width: calc(23 * var(--u));
+  height: calc(23 * var(--u));
+  border-width: calc(2 * var(--u));
+}
+
+.tv .tv-ready-seat > .tv-bot {
+  position: absolute;
+  left: calc(-3 * var(--u));
+  top: calc(-3 * var(--u));
+  width: calc(20 * var(--u));
+  height: calc(20 * var(--u));
+  border-width: calc(2 * var(--u));
+}
+
+/* Countdown. One new .tv-digit node for every synchronized beat. */
+.tv .tv-count {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  background: radial-gradient(ellipse, transparent 35%, rgba(24,12,44,.18) 100%);
+}
+
+.tv .tv-digit {
+  position: relative;
+  font-family: var(--font);
+  font-size: calc(300 * var(--u));
+  line-height: 1;
+  text-align: center;
+  font-weight: 700;
+  color: var(--gold);
+  -webkit-text-stroke: calc(29 * var(--u)) var(--ink);
+  paint-order: stroke fill;
+  text-shadow:
+    calc(18 * var(--u)) 0 0 #fff,
+    calc(-18 * var(--u)) 0 0 #fff,
+    0 calc(18 * var(--u)) 0 #fff,
+    0 calc(-18 * var(--u)) 0 #fff,
+    0 calc(32 * var(--u)) 0 rgba(43,19,58,.64);
+  animation: pe-tv-beat .93s var(--pop) both;
+}
+
+.tv .tv-digit[data-beat="2"] { color: var(--orange); }
+.tv .tv-digit[data-beat="1"] { color: var(--red); }
+.tv .tv-digit[data-beat="go"] {
+  color: var(--pine);
+  font-size: calc(252 * var(--u));
+  animation: pe-tv-go .78s var(--pop) both;
+}
+
+.tv .tv-digit::before,
+.tv .tv-digit::after {
+  content: "✦";
+  position: absolute;
+  top: 33%;
+  color: var(--gold);
+  font-size: calc(76 * var(--u));
+  -webkit-text-stroke: calc(9 * var(--u)) var(--ink);
+  text-shadow: none;
+}
+
+.tv .tv-digit::before { left: calc(-110 * var(--u)); }
+.tv .tv-digit::after { right: calc(-110 * var(--u)); }
+
+/* Rally and Pop standings. Allocate rows explicitly via --lines. */
+.tv .tv-tower {
+  --lines: 10;
+  position: absolute;
+  top: var(--head);
+  left: 0;
+  width: var(--tower);
+  height: min(
+    calc(100% - var(--head) - 205 * var(--u)),
+    calc((var(--lines) * 55 + 20) * var(--u))
+  );
+  min-height: 0;
+  display: grid;
+  grid-template-rows: repeat(var(--lines), minmax(0, 1fr));
+  gap: calc(3 * var(--u));
+  padding: calc(8 * var(--u));
+  border-radius: calc(23 * var(--u));
+}
+
+.tv .tv-standing {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  padding: 0 calc(8 * var(--u));
+  border: calc(3 * var(--u)) solid transparent;
+  border-radius: calc(13 * var(--u));
+  color: var(--cream);
+}
+
+.tv .tv-standing[data-rank="1"] {
+  background: rgba(255,201,60,.23);
+}
+
+.tv .tv-standing[data-follow="1"] {
+  background: rgba(56,182,255,.25);
+  border-color: var(--ice);
+}
+
+.tv .tv-standing[data-separated="1"] {
+  border-top-color: rgba(255,255,255,.5);
+  border-top-style: dashed;
+}
+
+.tv .tv-standing[data-out="1"] {
+  background: rgba(30,22,48,.38);
+  color: #c3bcd0;
+}
+
+.tv .tv-standing[data-out="1"] > .slot,
+.tv .tv-standing[data-out="1"] > .tv-bot {
+  opacity: .57;
+}
+
+.tv .tv-standing > .tv-place {
+  width: calc(38 * var(--u));
+  flex: none;
+  text-align: center;
+  font-size: calc(27 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-standing[data-rank="1"] .tv-place,
+.tv .tv-standing[data-rank="2"] .tv-place,
+.tv .tv-standing[data-rank="3"] .tv-place {
+  color: var(--gold);
+}
+
+.tv .tv-standing > .slot {
+  width: calc(42 * var(--u));
+  height: calc(42 * var(--u));
+}
+
+.tv .tv-standing > .tv-name {
+  --fs: 27;
+  flex: 1 1 0;
+}
+
+.tv .tv-standing > .tv-bot {
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+  border-width: calc(2 * var(--u));
+}
+
+.tv .tv-gap {
+  flex: none;
+  min-width: calc(74 * var(--u));
+  text-align: right;
+  color: var(--frost);
+  font-size: calc(23 * var(--u));
+  font-weight: 600;
+}
+
+.tv .tv-finish-flag {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(5 * var(--u));
+  flex: none;
+  padding: calc(4 * var(--u)) calc(8 * var(--u));
+  background: var(--gold);
+  color: var(--ink);
+  border-radius: calc(9 * var(--u));
+  font-size: calc(21 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-finish-flag::before {
+  content: "";
+  width: calc(19 * var(--u));
+  height: calc(15 * var(--u));
+  border: calc(1 * var(--u)) solid var(--ink);
+  background: conic-gradient(var(--ink) 25%, #fff 0 50%, var(--ink) 0 75%, #fff 0)
+              0 0 / calc(10 * var(--u)) calc(10 * var(--u));
+}
+
+/* Balloon pips, including depleted sockets. */
+.tv .tv-balloons {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(6 * var(--u));
+  min-width: calc(76 * var(--u));
+  justify-content: flex-end;
+}
+
+.tv .tv-balloons > i {
+  position: relative;
+  display: block;
+  flex: none;
+  width: calc(20 * var(--u));
+  height: calc(25 * var(--u));
+  border-radius: 50% 50% 48% 48%;
+  border: calc(2 * var(--u)) solid var(--ink);
+  background:
+    radial-gradient(circle at 32% 28%, #fff 0 11%, transparent 13%),
+    var(--slot);
+  box-shadow: inset 0 calc(-5 * var(--u)) 0 rgba(38,14,47,.18);
+}
+
+.tv .tv-balloons > i::after {
+  content: "";
+  position: absolute;
+  bottom: calc(-5 * var(--u));
+  left: 30%;
+  width: 40%;
+  height: calc(5 * var(--u));
+  background: var(--slot);
+  border-radius: 50%;
+}
+
+.tv .tv-balloons > i[data-empty="1"] {
+  opacity: .25;
+  background: transparent;
+  border-color: var(--cream);
+  box-shadow: none;
+}
+
+.tv .tv-balloons > i[data-empty="1"]::after {
+  display: none;
+}
+
+.tv .tv-out-label {
+  color: var(--silver);
+  font-size: calc(22 * var(--u));
+  font-weight: 700;
+}
+
+/* Minimap stack, followed-player chip and temporary event bug. */
+.tv .tv-scope {
+  position: absolute;
+  top: var(--head);
+  right: 0;
+  width: var(--map);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: calc(13 * var(--u));
+  min-width: 0;
+}
+
+.tv .tv-map {
+  width: 100%;
+  aspect-ratio: 1.13;
+  padding: calc(10 * var(--u));
+  overflow: hidden;
+  background: rgba(40,30,65,.85);
+}
+
+.tv[data-game="pop"] .tv-map {
+  aspect-ratio: 1;
+}
+
+.tv .tv-map canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tv .tv-camera {
+  display: flex;
+  align-items: center;
+  gap: calc(9 * var(--u));
+  width: max-content;
+  max-width: 100%;
+  min-height: calc(53 * var(--u));
+  padding: calc(5 * var(--u)) calc(15 * var(--u));
+  background: var(--plate);
+  border: calc(3 * var(--u)) solid var(--slot);
+  border-radius: calc(30 * var(--u));
+  box-shadow: 0 calc(3 * var(--u)) 0 rgba(34,19,54,.38);
+}
+
+.tv .tv-camera > .ic {
+  color: var(--gold);
+  width: calc(31 * var(--u));
+  height: calc(31 * var(--u));
+}
+
+.tv .tv-camera > .slot {
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+}
+
+.tv .tv-camera > .tv-name {
+  --fs: 26;
+  flex: 1;
+}
+
+.tv .tv-camera > .tv-bot {
+  width: calc(25 * var(--u));
+  height: calc(25 * var(--u));
+}
+
+.tv .tv-event {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(10 * var(--u));
+  max-width: 100%;
+  padding: calc(7 * var(--u)) calc(19 * var(--u)) calc(7 * var(--u)) calc(9 * var(--u));
+  border-radius: calc(36 * var(--u));
+  border: calc(3 * var(--u)) solid #fff;
+  background: var(--berry);
+  box-shadow: 0 calc(5 * var(--u)) 0 rgba(49,20,53,.33);
+  animation: pe-tv-bug-in .3s var(--pop) both;
+}
+
+.tv .tv-event > img {
+  flex: none;
+  width: calc(51 * var(--u));
+  height: calc(51 * var(--u));
+}
+
+.tv .tv-event > .tv-fit {
+  --fs: 29;
+}
+
+.tv .tv-event[data-tone="gold"] {
+  background: var(--gold);
+  color: var(--ink);
+}
+
+.tv .tv-event[data-tone="blue"] {
+  background: var(--ice-d);
+}
+
+.tv .tv-event.is-leaving {
+  animation: pe-tv-fade .2s ease-in both;
+}
+
+/* Bottom-left ticker. At most three messages, newest last. */
+.tv .tv-feed {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: var(--wing);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: calc(8 * var(--u));
+  min-width: 0;
+  max-height: calc(193 * var(--u));
+}
+
+.tv .tv-feed-item {
+  --event-color: var(--grape);
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  min-width: 0;
+  max-width: 100%;
+  height: calc(54 * var(--u));
+  padding: calc(5 * var(--u)) calc(17 * var(--u)) calc(5 * var(--u)) calc(8 * var(--u));
+  border: calc(3 * var(--u)) solid var(--event-color);
+  border-radius: calc(32 * var(--u));
+  background: rgba(42,31,66,.94);
+  color: var(--cream);
+  box-shadow: 0 calc(3 * var(--u)) calc(7 * var(--u)) rgba(21,10,42,.17);
+  animation: pe-tv-feed-in .26s var(--pop) both;
+}
+
+.tv .tv-feed-item > img {
+  flex: none;
+  width: calc(39 * var(--u));
+  height: calc(39 * var(--u));
+}
+
+.tv .tv-feed-item > .tv-fit {
+  --fs: 25;
+}
+
+.tv .tv-feed-item.is-leaving {
+  animation: pe-tv-feed-out .3s ease-in both;
+}
+
+/* Final-lap and finish callouts, above the commentary position. */
+.tv .tv-call {
+  position: absolute;
+  bottom: calc(var(--foot) + 20 * var(--u));
+  left: calc(var(--wing) + 16 * var(--u));
+  right: calc(var(--wing) + 16 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(15 * var(--u));
+  min-height: calc(88 * var(--u));
+  padding: calc(10 * var(--u)) calc(23 * var(--u));
+  color: #fff;
+  background: linear-gradient(155deg, var(--red), var(--berry));
+  border: calc(4 * var(--u)) solid var(--cream);
+  border-radius: calc(24 * var(--u));
+  box-shadow: 0 calc(6 * var(--u)) 0 var(--ink);
+  animation: pe-tv-ribbon-in .35s var(--pop) both;
+}
+
+.tv .tv-call > img {
+  flex: none;
+  width: calc(62 * var(--u));
+  height: calc(62 * var(--u));
+}
+
+.tv .tv-call > .tv-fit {
+  --fs: 41;
+}
+
+.tv .tv-call[data-kind="finish"] {
+  background: linear-gradient(155deg, var(--gold), var(--caramel));
+  color: var(--ink);
+}
+
+.tv .tv-call.is-leaving {
+  animation: pe-tv-caption-out .22s ease-in both;
+}
+
+/* Leader flash. FLIP itself belongs to the outer DOM row. */
+.tv .tv-standing::after,
+.tv .tv-rank-row::after,
+.tv .tv-mini-row::after,
+.tv .tv-stall::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 0 0 calc(4 * var(--u)) var(--gold),
+    0 0 calc(12 * var(--u)) rgba(255,201,60,.65);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tv .is-leader-change::after {
+  animation: pe-tv-leader .8s ease-out both;
+}
+
+/* Sizzle wall. The side board exists only when additional players exist. */
+.tv .tv-sizzle {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(18 * var(--u));
+}
+
+.tv .tv-sizzle[data-board="1"] {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 33%);
+}
+
+.tv .tv-stalls {
+  --cols: 4;
+  --rows: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: calc(12 * var(--u));
+  min-width: 0;
+  min-height: 0;
+}
+
+.tv .tv-stall {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  border: calc(4 * var(--u)) solid var(--ink);
+  border-radius: calc(21 * var(--u));
+  background:
+    repeating-linear-gradient(135deg, rgba(255,255,255,.12) 0 calc(15 * var(--u)), transparent calc(15 * var(--u)) calc(30 * var(--u))),
+    var(--slot);
+  box-shadow: 0 calc(4 * var(--u)) 0 rgba(28,16,49,.46);
+}
+
+.tv .tv-stall > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.tv .tv-stall[data-featured="1"] {
+  border-color: var(--ice);
+}
+
+.tv .tv-stall[data-leader="1"] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--ink);
+}
+
+.tv .tv-stall[data-state="out"] > canvas,
+.tv .tv-stall[data-state="lost"] > canvas {
+  opacity: .40;
+}
+
+.tv .tv-stall[data-state="out"],
+.tv .tv-stall[data-state="lost"] {
+  background: #493e62;
+}
+
+.tv .tv-stall-name {
+  position: absolute;
+  left: calc(9 * var(--u));
+  right: calc(9 * var(--u));
+  bottom: calc(9 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--u));
+  width: max-content;
+  max-width: calc(100% - 18 * var(--u));
+  padding: calc(4 * var(--u)) calc(11 * var(--u)) calc(4 * var(--u)) calc(4 * var(--u));
+  border-radius: calc(26 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--slot);
+}
+
+.tv .tv-stall-name > .slot {
+  width: calc(39 * var(--u));
+  height: calc(39 * var(--u));
+}
+
+.tv .tv-stall-name > .tv-name {
+  --fs: 25;
+  flex: 1;
+}
+
+.tv .tv-stall-name > .tv-bot {
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+}
+
+.tv .tv-faces {
+  position: absolute;
+  top: calc(10 * var(--u));
+  left: calc(10 * var(--u));
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--u));
+  min-height: calc(42 * var(--u));
+  padding: calc(6 * var(--u)) calc(11 * var(--u));
+  border: calc(2 * var(--u)) solid var(--cream);
+  border-radius: calc(24 * var(--u));
+  background: rgba(45,32,68,.94);
+}
+
+.tv .tv-faces > i {
+  display: block;
+  flex: none;
+  width: calc(15 * var(--u));
+  height: calc(15 * var(--u));
+  border-radius: calc(5 * var(--u));
+  border: calc(2 * var(--u)) solid rgba(255,255,255,.65);
+  background: rgba(255,255,255,.15);
+}
+
+.tv .tv-faces > i[data-done="1"] {
+  background: var(--gold);
+  border-color: var(--cream);
+}
+
+.tv .tv-faces > strong {
+  margin-left: calc(5 * var(--u));
+  color: var(--cream);
+  font-size: calc(22 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-stall > .tv-ready {
+  position: absolute;
+  top: calc(10 * var(--u));
+  right: calc(10 * var(--u));
+}
+
+.tv .tv-stall-crown {
+  position: absolute;
+  right: calc(10 * var(--u));
+  top: calc(10 * var(--u));
+  color: var(--gold);
+  background: var(--ink);
+  border-radius: 50%;
+  padding: calc(5 * var(--u));
+}
+
+.tv .tv-stall-crown > .ic {
+  width: calc(34 * var(--u));
+  height: calc(34 * var(--u));
+}
+
+.tv .tv-stamp {
+  position: absolute;
+  left: 50%;
+  top: 49%;
+  transform: translate(-50%, -50%) rotate(-8deg);
+  max-width: 90%;
+  padding: calc(10 * var(--u)) calc(20 * var(--u));
+  color: var(--ink);
+  background: var(--gold);
+  border: calc(5 * var(--u)) solid var(--ink);
+  border-radius: calc(21 * var(--u));
+  box-shadow: 0 0 0 calc(4 * var(--u)) #fff;
+  white-space: nowrap;
+  text-align: center;
+  font-size: calc(36 * var(--u));
+  font-weight: 700;
+  animation: pe-tv-stamp .35s var(--pop) both;
+}
+
+.tv .tv-stall[data-state="out"] .tv-stamp,
+.tv .tv-stall[data-state="lost"] .tv-stamp {
+  background: var(--silver);
+}
+
+/* Sizzle compact board. Two columns of up to fourteen remaining players. */
+.tv .tv-mini-board {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: calc(45 * var(--u)) minmax(0, 1fr);
+  gap: calc(9 * var(--u));
+  padding: calc(12 * var(--u));
+}
+
+.tv .tv-mini-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8 * var(--u));
+  padding: 0 calc(7 * var(--u));
+  color: var(--gold);
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-mini-list {
+  --rows: 14;
+  --cols: 2;
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: calc(5 * var(--u)) calc(9 * var(--u));
+  min-width: 0;
+  min-height: 0;
+}
+
+.tv .tv-mini-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(5 * var(--u));
+  min-height: 0;
+  min-width: 0;
+  padding: 0 calc(6 * var(--u));
+  border-radius: calc(12 * var(--u));
+  background: var(--cream);
+  color: var(--ink);
+}
+
+.tv .tv-mini-row > .slot {
+  width: calc(34 * var(--u));
+  height: calc(34 * var(--u));
+}
+
+.tv .tv-mini-row > .tv-name {
+  --fs: 23;
+  flex: 1 1 0;
+}
+
+.tv .tv-mini-row > .tv-bot {
+  width: calc(23 * var(--u));
+  height: calc(23 * var(--u));
+  border-width: calc(2 * var(--u));
+}
+
+.tv .tv-mini-row > .tv-ready {
+  width: calc(31 * var(--u));
+  height: calc(31 * var(--u));
+  border-width: calc(2 * var(--u));
+}
+
+.tv .tv-mini-score {
+  flex: none;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--grape-d);
+  font-weight: 700;
+  font-size: calc(23 * var(--u));
+}
+
+.tv .tv-mini-row[data-state="done"] {
+  background: #d8f5e5;
+}
+
+.tv .tv-mini-row[data-state="done"] .tv-mini-score {
+  color: var(--pine-d);
+}
+
+.tv .tv-mini-row[data-state="lost"],
+.tv .tv-mini-row[data-state="out"] {
+  background: #cec7de;
+  color: #665878;
+}
+
+/* Shared animated scoreboard for the three games awaiting 3D views. */
+.tv .tv-score-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: calc(67 * var(--u)) minmax(0, 1fr);
+  gap: calc(14 * var(--u));
+  padding: calc(17 * var(--u));
+  overflow: hidden;
+}
+
+.tv .tv-score-stage::before {
+  content: "✦";
+  position: absolute;
+  right: 6%;
+  top: 7%;
+  font-size: calc(430 * var(--u));
+  line-height: 1;
+  color: rgba(255,255,255,.045);
+  animation: pe-tv-float 6s ease-in-out infinite alternate;
+}
+
+.tv .tv-score-summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  gap: calc(30 * var(--u));
+}
+
+.tv .tv-score-summary .tv-tab {
+  font-size: calc(29 * var(--u));
+}
+
+.tv .tv-score-grid {
+  position: relative;
+  --cols: 3;
+  --rows: 12;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: calc(8 * var(--u)) calc(22 * var(--u));
+  min-width: 0;
+  min-height: 0;
+}
+
+.tv .tv-score-row {
+  position: relative;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  padding: 0 calc(13 * var(--u));
+  border-radius: calc(19 * var(--u));
+  border: calc(2 * var(--u)) solid var(--ink);
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: inset calc(7 * var(--u)) 0 0 var(--slot);
+}
+
+.tv .tv-score-row[data-out="1"] {
+  background: #c9c3da;
+  color: #645671;
+}
+
+.tv .tv-score-row > .slot {
+  width: calc(42 * var(--u));
+  height: calc(42 * var(--u));
+}
+
+.tv .tv-score-row > .tv-name {
+  --fs: 28;
+  flex: 1;
+}
+
+.tv .tv-score-row > .tv-ready {
+  width: calc(37 * var(--u));
+  height: calc(37 * var(--u));
+}
+
+.tv .tv-score-value {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(8 * var(--u));
+  flex: none;
+  white-space: nowrap;
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+  color: var(--pine-d);
+}
+
+.tv .tv-score-row[data-out="1"] .tv-score-value {
+  color: #625271;
+}
+
+.tv .tv-score-value .ic {
+  width: calc(27 * var(--u));
+  height: calc(27 * var(--u));
+  color: var(--red);
+}
+
+/* Results and overall standings. Three newspaper-style columns. */
+.tv .tv-ranking {
+  --cols: 3;
+  --rows: 12;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: calc(10 * var(--u)) calc(25 * var(--u));
+  padding: calc(8 * var(--u)) calc(5 * var(--u));
+  min-width: 0;
+  min-height: 0;
+}
+
+.tv .tv-rank-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  min-width: 0;
+  min-height: 0;
+  padding: 0 calc(14 * var(--u)) 0 0;
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(32 * var(--u));
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow: 0 calc(4 * var(--u)) 0 rgba(36,18,56,.24);
+}
+
+.tv .tv-rank-row[data-rank="1"] { background: #ffebae; }
+.tv .tv-rank-row[data-rank="2"] { background: #e8eef8; }
+.tv .tv-rank-row[data-rank="3"] { background: #f4d7be; }
+
+.tv .tv-rank-medal {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: calc(50 * var(--u));
+  height: 100%;
+  min-height: 0;
+  border-right: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(30 * var(--u));
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+  background: #fffaf1;
+}
+
+.tv [data-rank="1"] > .tv-rank-medal { background: var(--gold); }
+.tv [data-rank="2"] > .tv-rank-medal { background: var(--silver); }
+.tv [data-rank="3"] > .tv-rank-medal { background: var(--bronze); }
+
+.tv .tv-rank-row > .slot {
+  width: calc(45 * var(--u));
+  height: calc(45 * var(--u));
+}
+
+.tv .tv-rank-avatar {
+  flex: none;
+  width: calc(48 * var(--u));
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.tv .tv-rank-row > .tv-bot {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+
+.tv .tv-rank-row > .tv-name {
+  --fs: 28;
+  flex: 1 1 0;
+}
+
+.tv .tv-gain {
+  flex: none;
+  width: calc(75 * var(--u));
+  padding: calc(3 * var(--u)) calc(4 * var(--u));
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(22 * var(--u));
+  background: var(--pine-d);
+  color: #fff;
+  font-size: calc(23 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.tv .tv-gain[data-zero="1"] {
+  background: #8d7e9c;
+}
+
+.tv .tv-total {
+  flex: none;
+  min-width: calc(65 * var(--u));
+  font-size: calc(32 * var(--u));
+  font-weight: 700;
+  text-align: right;
+}
+
+.tv .tv-delta {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  gap: calc(3 * var(--u));
+  min-width: calc(62 * var(--u));
+  font-size: calc(23 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-delta[data-dir="up"] { color: var(--pine-d); }
+.tv .tv-delta[data-dir="down"] { color: var(--red); }
+.tv .tv-delta[data-dir="same"] { color: #9d8da8; }
+
+.tv .tv-delta::before {
+  content: "—";
+}
+
+.tv .tv-delta[data-dir="up"]::before { content: "↑"; }
+.tv .tv-delta[data-dir="down"]::before { content: "↓"; }
+
+.tv[data-screen="results"] .tv-gain {
+  width: calc(98 * var(--u));
+  padding: calc(4 * var(--u)) calc(10 * var(--u));
+  font-size: calc(29 * var(--u));
+}
+
+.tv[data-screen="results"] .tv-total,
+.tv[data-screen="results"] .tv-delta {
+  display: none;
+}
+
+.tv .tv-ranking[data-size="small"] {
+  gap: calc(18 * var(--u)) calc(40 * var(--u));
+  padding-inline: 5%;
+}
+
+.tv .tv-ranking[data-size="small"] .tv-rank-row {
+  padding-right: calc(25 * var(--u));
+}
+
+.tv .tv-ranking[data-size="small"] .tv-rank-row > .tv-name {
+  --fs: 36;
+}
+
+.tv .tv-ranking[data-size="small"] .tv-rank-avatar {
+  width: calc(69 * var(--u));
+  max-height: calc(84 * var(--u));
+}
+
+/* Podium stage and top-ten side board. */
+.tv .tv-podium {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25%);
+  gap: calc(27 * var(--u));
+  min-width: 0;
+  min-height: 0;
+}
+
+.tv .tv-podium[data-rest="0"] {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 8%;
+}
+
+.tv .tv-podium-stage {
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: calc(11 * var(--u));
+  padding: calc(20 * var(--u)) calc(26 * var(--u)) calc(29 * var(--u));
+}
+
+.tv .tv-podium-stage::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 25%;
+  border-radius: 50%;
+  background: linear-gradient(#fff, #dce9fc);
+  box-shadow: 0 calc(15 * var(--u)) 0 #b6cbe9,
+              0 calc(25 * var(--u)) 0 rgba(45,24,65,.3);
+}
+
+.tv .tv-winner {
+  --block: 25%;
+  --medal: var(--gold);
+  --ribbon: var(--red);
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) var(--block);
+  align-items: end;
+  position: relative;
+  z-index: 1;
+  transform-origin: bottom;
+}
+
+.tv .tv-winner[data-rank="1"] {
+  --block: 33%;
+  grid-column: 2;
+  grid-row: 1;
+  z-index: 3;
+}
+
+.tv .tv-winner[data-rank="2"] {
+  --block: 24%;
+  --medal: var(--silver);
+  --ribbon: var(--ice);
+  grid-column: 1;
+  grid-row: 1;
+  padding-top: calc(64 * var(--u));
+}
+
+.tv .tv-winner[data-rank="3"] {
+  --block: 19%;
+  --medal: var(--bronze);
+  --ribbon: var(--pine);
+  grid-column: 3;
+  grid-row: 1;
+  padding-top: calc(104 * var(--u));
+}
+
+.tv .tv-winner-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(9 * var(--u));
+  width: 100%;
+  min-width: 0;
+  padding: calc(9 * var(--u)) calc(13 * var(--u));
+  color: var(--ink);
+  background: var(--cream);
+  border: calc(5 * var(--u)) solid var(--slot-deep);
+  border-radius: calc(40 * var(--u));
+  box-shadow: 0 calc(5 * var(--u)) 0 var(--ink);
+}
+
+.tv .tv-winner-label > .slot {
+  width: calc(51 * var(--u));
+  height: calc(51 * var(--u));
+}
+
+.tv .tv-winner-label > .tv-name {
+  --fs: 32;
+  flex: 1;
+}
+
+.tv .tv-winner-label .tv-bot {
+  width: calc(29 * var(--u));
+  height: calc(29 * var(--u));
+}
+
+.tv .tv-winner-points {
+  flex: none;
+  color: var(--berry);
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tv .tv-winner-body {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 0;
+  height: 100%;
+  padding-top: calc(17 * var(--u));
+}
+
+.tv .tv-winner-body > img {
+  height: 100%;
+  width: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  transform-origin: bottom;
+  animation: pe-tv-cheer 2.5s ease-in-out infinite alternate;
+}
+
+.tv .tv-winner[data-rank="2"] img { animation-delay: -.45s; }
+.tv .tv-winner[data-rank="3"] img { animation-delay: -1.2s; }
+
+.tv .tv-podium-block {
+  position: relative;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 100%;
+  min-height: 0;
+  border: calc(4 * var(--u)) solid var(--ink);
+  border-radius: calc(17 * var(--u)) calc(17 * var(--u)) calc(11 * var(--u)) calc(11 * var(--u));
+  background:
+    linear-gradient(90deg, transparent 72%, var(--ribbon) 72% 85%, transparent 85%),
+    var(--medal);
+  box-shadow:
+    inset 0 calc(20 * var(--u)) 0 rgba(255,255,255,.28),
+    inset 0 calc(-12 * var(--u)) 0 rgba(65,30,45,.12),
+    0 calc(9 * var(--u)) 0 rgba(50,27,65,.28);
+}
+
+.tv .tv-podium-block > strong {
+  color: #fff;
+  font-size: calc(101 * var(--u));
+  line-height: .9;
+  font-weight: 700;
+  -webkit-text-stroke: calc(11 * var(--u)) var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 calc(7 * var(--u)) 0 rgba(65,31,54,.3);
+}
+
+.tv .tv-winner.is-revealing {
+  animation: pe-tv-winner .65s var(--pop) both;
+}
+
+.tv .tv-winner[data-revealed="0"] {
+  visibility: hidden;
+}
+
+.tv .tv-top-ten {
+  display: flex;
+  flex-direction: column;
+  gap: calc(11 * var(--u));
+  min-height: 0;
+  min-width: 0;
+  align-self: center;
+  max-height: 100%;
+  padding: calc(19 * var(--u));
+}
+
+.tv .tv-top-ten > h3 {
+  text-align: center;
+  color: var(--gold);
+  font-size: calc(33 * var(--u));
+  font-weight: 700;
+  padding-bottom: calc(6 * var(--u));
+}
+
+.tv .tv-top-row {
+  display: flex;
+  align-items: center;
+  gap: calc(8 * var(--u));
+  min-width: 0;
+  min-height: calc(64 * var(--u));
+  padding: calc(7 * var(--u)) calc(12 * var(--u));
+  border-radius: calc(20 * var(--u));
+  color: var(--ink);
+  background: var(--cream);
+  border: calc(3 * var(--u)) solid var(--ink);
+}
+
+.tv .tv-top-row > .tv-num {
+  min-width: calc(32 * var(--u));
+  font-size: calc(26 * var(--u));
+}
+
+.tv .tv-top-row > .slot {
+  width: calc(43 * var(--u));
+  height: calc(43 * var(--u));
+}
+
+.tv .tv-top-row > .tv-name {
+  --fs: 26;
+  flex: 1;
+}
+
+.tv .tv-top-row > .tv-bot {
+  width: calc(26 * var(--u));
+  height: calc(26 * var(--u));
+}
+
+.tv .tv-top-row > strong {
+  color: var(--berry);
+  font-size: calc(27 * var(--u));
+}
+
+/* Lightweight podium confetti. Use 50–80 pieces. */
+.tv .tv-confetti {
+  z-index: 8;
+  overflow: hidden;
+}
+
+.tv .tv-confetti > i {
+  position: absolute;
+  top: calc(-30 * var(--u));
+  left: var(--left);
+  width: calc(var(--size, 12) * var(--u));
+  height: calc(var(--size, 12) * 1.45 * var(--u));
+  border-radius: calc(2 * var(--u));
+  background: var(--confetti, var(--gold));
+  animation: pe-tv-confetti var(--duration, 4s) linear var(--delay, 0s) infinite;
+}
+
+/* Connecting and empty waiting states. */
+.tv .tv-connecting {
+  position: absolute;
+  inset: var(--head) 0 var(--foot);
+  display: grid;
+  place-items: center;
+}
+
+.tv .tv-connecting-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: calc(25 * var(--u));
+  width: min(90%, calc(760 * var(--u)));
+  padding: calc(52 * var(--u)) calc(38 * var(--u));
+  text-align: center;
+}
+
+.tv .tv-connecting-card > .ic {
+  width: calc(108 * var(--u));
+  height: calc(108 * var(--u));
+  color: var(--grape-d);
+  animation: pe-tv-float 1.6s ease-in-out infinite alternate;
+}
+
+.tv .tv-connecting-card h1 {
+  font-size: calc(55 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-connecting-card p {
+  font-size: calc(31 * var(--u));
+  line-height: 1.3;
+}
+
+.tv .tv-empty {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: calc(26 * var(--u));
+  text-align: center;
+  font-size: calc(42 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-empty .ic {
+  color: var(--gold);
+  width: calc(110 * var(--u));
+  height: calc(110 * var(--u));
+}
+
+/* Graphics panel. Remains within the safe viewport and scrolls internally. */
+.tv .tv-panel {
+  position: absolute;
+  z-index: 40;
+  top: calc(var(--t) + 87 * var(--u));
+  right: var(--x);
+  width: min(calc(752 * var(--u)), calc(100% - 2 * var(--x)));
+  max-height: calc(100% - var(--t) - var(--b) - 87 * var(--u));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(27 * var(--u));
+  pointer-events: auto;
+  color: var(--ink);
+  background: var(--cream);
+  border: calc(5 * var(--u)) solid var(--ink);
+  border-radius: calc(30 * var(--u));
+  box-shadow: 0 calc(10 * var(--u)) 0 rgba(37,20,54,.46),
+              0 calc(22 * var(--u)) calc(38 * var(--u)) rgba(26,10,43,.24);
+  transform-origin: top right;
+  animation: pe-tv-panel-in .24s var(--pop) both;
+  color-scheme: light;
+}
+
+.tv .tv-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(15 * var(--u));
+  padding-bottom: calc(18 * var(--u));
+  border-bottom: calc(3 * var(--u)) solid rgba(58,35,72,.16);
+}
+
+.tv .tv-panel-head h2 {
+  font-size: calc(38 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-fps {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: calc(7 * var(--u)) calc(16 * var(--u));
+  border-radius: calc(18 * var(--u));
+  background: var(--pine-d);
+  color: #fff;
+  font-size: calc(25 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-fps[data-slow="1"] {
+  background: var(--berry);
+}
+
+.tv .tv-gpu {
+  margin-top: calc(16 * var(--u));
+  overflow-wrap: anywhere;
+  font-family: var(--font-name);
+  font-size: calc(23 * var(--u));
+  line-height: 1.3;
+  color: #675578;
+}
+
+.tv .tv-setting {
+  margin-top: calc(22 * var(--u));
+}
+
+.tv .tv-setting h3 {
+  margin-bottom: calc(11 * var(--u));
+  font-size: calc(28 * var(--u));
+  font-weight: 700;
+}
+
+.tv .tv-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(11 * var(--u));
+}
+
+.tv .tv-options[data-kind="scale"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.tv .tv-option {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: calc(3 * var(--u));
+  min-width: 0;
+  min-height: calc(78 * var(--u));
+  padding: calc(9 * var(--u)) calc(6 * var(--u));
+  font-size: calc(26 * var(--u));
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  border: calc(3 * var(--u)) solid var(--ink);
+  border-radius: calc(17 * var(--u));
+  background: #fffdf7;
+  box-shadow: 0 calc(4 * var(--u)) 0 rgba(58,35,72,.34);
+  transition: transform .14s var(--pop);
+}
+
+.tv .tv-option[aria-pressed="true"] {
+  color: #fff;
+  background: var(--grape-d);
+  box-shadow: inset 0 calc(4 * var(--u)) 0 rgba(255,255,255,.17),
+              0 calc(4 * var(--u)) 0 var(--ink);
+}
+
+.tv .tv-option:not(:disabled):active {
+  transform: translateY(calc(3 * var(--u)));
+}
+
+.tv .tv-option small {
+  font-size: calc(19 * var(--u));
+  font-weight: 500;
+}
+
+.tv .tv-setting-note,
+.tv .tv-panel-note {
+  margin-top: calc(13 * var(--u));
+  font-size: calc(23 * var(--u));
+  line-height: 1.33;
+  color: #624e70;
+}
+
+.tv .tv-panel-note {
+  padding: calc(14 * var(--u)) calc(17 * var(--u));
+  border-radius: calc(17 * var(--u));
+  background: #e9e3fc;
+  color: var(--ink);
+}
+
+.tv .tv-panel.is-leaving {
+  animation: pe-tv-panel-out .16s ease-in both;
+}
+
+/* Toast temporarily replaces the centre metric. */
+.tv .tv-toast {
+  position: absolute;
+  z-index: 30;
+  top: calc(var(--t) + 3 * var(--u));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(628 * var(--u));
+  pointer-events: none;
+}
+
+.tv .tv-toast-body {
+  display: flex;
+  align-items: center;
+  gap: calc(12 * var(--u));
+  min-height: calc(77 * var(--u));
+  padding: calc(10 * var(--u)) calc(22 * var(--u));
+  color: var(--ink);
+  background: var(--gold);
+  border: calc(4 * var(--u)) solid var(--ink);
+  border-radius: calc(27 * var(--u));
+  box-shadow: var(--shadow);
+  font-size: calc(27 * var(--u));
+  font-weight: 700;
+  text-align: center;
+  animation: pe-tv-toast-in .27s var(--pop) both;
+}
+
+.tv .tv-toast-body > .ic {
+  flex: none;
+  width: calc(36 * var(--u));
+  height: calc(36 * var(--u));
+}
+
+.tv .tv-toast-body.is-leaving {
+  animation: pe-tv-fade .2s ease-in both;
+}
+
+.tv[data-toast="1"] .tv-metric {
+  visibility: hidden;
+}
+
+/* Snowflake-and-ribbon transition. Cover, swap, reveal. */
+.tv .tv-wipe {
+  display: none;
+  z-index: 25;
+  overflow: hidden;
+}
+
+.tv .tv-wipe[data-step="cover"],
+.tv .tv-wipe[data-step="hold"],
+.tv .tv-wipe[data-step="reveal"] {
+  display: block;
+}
+
+.tv .tv-wipe-sheet {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(118,93,188,.75), transparent 65%),
+    linear-gradient(145deg, var(--twilight), var(--night));
+  transform: translateX(0);
+}
+
+.tv .tv-wipe-sheet::before,
+.tv .tv-wipe-sheet::after {
+  content: "";
+  position: absolute;
+  left: -10%;
+  right: -10%;
+  top: 50%;
+  height: calc(154 * var(--u));
+  transform: translateY(-50%) rotate(-8deg);
+  background: var(--red);
+  border-top: calc(8 * var(--u)) solid var(--cream);
+  border-bottom: calc(8 * var(--u)) solid var(--cream);
+  box-shadow: 0 calc(9 * var(--u)) 0 rgba(36,15,50,.3);
+}
+
+.tv .tv-wipe-sheet::after {
+  height: calc(43 * var(--u));
+  border: 0;
+  box-shadow: none;
+  background: var(--gold);
+}
+
+.tv .tv-wipe-medal {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: calc(296 * var(--u));
+  height: calc(296 * var(--u));
+  border-radius: 50%;
+  border: calc(12 * var(--u)) solid var(--cream);
+  background: var(--ice-d);
+  color: #fff;
+  box-shadow:
+    0 0 0 calc(8 * var(--u)) var(--ink),
+    0 calc(17 * var(--u)) 0 rgba(29,17,49,.35);
+}
+
+.tv .tv-wipe-medal > .ic {
+  width: 76%;
+  height: 76%;
+}
+
+.tv .tv-wipe[data-step="cover"] .tv-wipe-sheet {
+  animation: pe-tv-cover .32s cubic-bezier(.52,.03,.23,1) both;
+}
+
+.tv .tv-wipe[data-step="reveal"] .tv-wipe-sheet {
+  animation: pe-tv-reveal .36s cubic-bezier(.58,0,.27,1) both;
+}
+
+.tv .tv-wipe[data-step="cover"] .tv-wipe-medal {
+  animation: pe-tv-spin-in .32s ease-out both;
+}
+
+.tv .tv-wipe[data-step="reveal"] .tv-wipe-medal {
+  animation: pe-tv-spin-out .36s ease-in both;
+}
+
+/* Reusable motion hooks. Keep FLIP transforms off animated inner nodes. */
+.tv .tv-enter {
+  animation: pe-tv-enter .32s var(--pop) both;
+}
+
+.tv .tv-leave {
+  animation: pe-tv-leave .18s ease-in both;
+}
+
+.tv .tv-flip {
+  transition: transform .46s cubic-bezier(.2,.72,.18,1);
+}
+
+.tv .tv-highlight {
+  animation: pe-tv-pop .32s var(--pop) both;
+}
+
+/* Compact landscape mode. Preserve player identity and usable controls. */
+.tv[data-compact="1"] {
+  --x: calc(18 * var(--u) + max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
+  --t: calc(14 * var(--u) + env(safe-area-inset-top, 0px));
+  --b: calc(14 * var(--u) + env(safe-area-inset-bottom, 0px));
+  --head: calc(129 * var(--u));
+  --foot: calc(139 * var(--u));
+  --gap: calc(11 * var(--u));
+  --wing: calc(492 * var(--u));
+  --tower: calc(468 * var(--u));
+  --map: calc(354 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-shell {
+  gap: calc(13 * var(--u));
+  max-width: calc(50% - var(--x) - 310 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-tool {
+  width: calc(112 * var(--u));
+  height: calc(112 * var(--u));
+  border-width: calc(4 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-tool .ic {
+  width: calc(57 * var(--u));
+  height: calc(57 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-brand {
+  padding: calc(8 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-brand-name {
+  display: none;
+}
+
+.tv[data-compact="1"] .tv-live {
+  min-height: calc(59 * var(--u));
+  font-size: calc(30 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-shell:not([data-link="online"]) .tv-live {
+  font-size: calc(24 * var(--u));
+  white-space: normal;
+  max-width: calc(210 * var(--u));
+  text-align: center;
+}
+
+.tv[data-compact="1"] .tv-metric {
+  min-height: calc(93 * var(--u));
+  font-size: calc(45 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-metric strong {
+  font-size: calc(55 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-metric small {
+  font-size: calc(34 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-heading .tv-title {
+  --fs: 60;
+}
+
+.tv[data-compact="1"] .tv-heading .tv-tab {
+  font-size: calc(28 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-caption-line {
+  min-height: calc(119 * var(--u));
+  padding: calc(10 * var(--u)) calc(17 * var(--u));
+  gap: calc(13 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-speaker {
+  max-width: calc(185 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-speaker .tv-name {
+  --fs: 31;
+}
+
+.tv[data-compact="1"] .tv-caption-copy {
+  font-size: calc(36 * var(--u) * var(--fit, 1));
+}
+
+.tv[data-compact="1"] .tv-game-card {
+  min-height: calc(108 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-game-copy > .tv-fit {
+  --fs: 41;
+}
+
+.tv[data-compact="1"] .tv-game-copy > .tv-tab {
+  font-size: calc(26 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-tower {
+  height: min(
+    calc(100% - var(--head) - 155 * var(--u)),
+    calc((var(--lines) * 69 + 22) * var(--u))
+  );
+}
+
+.tv[data-compact="1"] .tv-standing {
+  gap: calc(7 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-standing > .tv-name {
+  --fs: 33;
+}
+
+.tv[data-compact="1"] .tv-standing > .slot {
+  width: calc(51 * var(--u));
+  height: calc(51 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-standing > .tv-place {
+  font-size: calc(32 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-standing > .tv-bot {
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-gap,
+.tv[data-compact="1"] .tv-finish-flag {
+  font-size: calc(28 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-feed {
+  max-height: calc(145 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-feed-item {
+  height: calc(63 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-feed-item > .tv-fit {
+  --fs: 30;
+}
+
+.tv[data-compact="1"] .tv-camera > .tv-name {
+  --fs: 32;
+}
+
+.tv[data-compact="1"] .tv-event > .tv-fit {
+  --fs: 33;
+}
+
+.tv[data-compact="1"] .tv-practice-rule {
+  font-size: calc(30 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-lobby {
+  grid-template-columns: minmax(0, 24%) minmax(0, 1fr);
+  gap: calc(18 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-lobby-hero {
+  padding: calc(18 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-lobby-hero .tv-emblem {
+  --emblem: 170;
+}
+
+.tv[data-compact="1"] .tv-lobby-hero .tv-title {
+  --fs: 53;
+}
+
+.tv[data-compact="1"] .tv-join > span {
+  font-size: calc(29 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-join > strong {
+  --fs: 31;
+}
+
+.tv[data-compact="1"] .tv-roster {
+  gap: calc(9 * var(--u));
+  padding: calc(12 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-seat {
+  grid-template-rows: minmax(0, 1fr) calc(42 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-seat > .tv-name {
+  --fs: 32;
+}
+
+.tv[data-compact="1"] .tv-pick-grid {
+  gap: calc(10 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-pick-person > .tv-name {
+  --fs: 32;
+}
+
+.tv[data-compact="1"] .tv-loadout > .tv-fit {
+  --fs: 28;
+}
+
+.tv[data-compact="1"] .tv-rank-row {
+  gap: calc(6 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-rank-row > .tv-name {
+  --fs: 32;
+}
+
+.tv[data-compact="1"] .tv-rank-row > .slot {
+  width: calc(43 * var(--u));
+  height: calc(43 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-rank-avatar {
+  width: calc(43 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-ranking {
+  gap: calc(7 * var(--u)) calc(18 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-gain {
+  font-size: calc(26 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-total {
+  font-size: calc(35 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-delta {
+  font-size: calc(27 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-score-row > .tv-name {
+  --fs: 32;
+}
+
+.tv[data-compact="1"] .tv-mini-row > .tv-name {
+  --fs: 28;
+}
+
+.tv[data-compact="1"] .tv-mini-score {
+  font-size: calc(27 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-stall-name > .tv-name {
+  --fs: 30;
+}
+
+.tv[data-compact="1"] .tv-winner-label > .tv-name {
+  --fs: 36;
+}
+
+.tv[data-compact="1"] .tv-panel {
+  top: calc(var(--t) + 124 * var(--u));
+  width: min(calc(1010 * var(--u)), calc(100% - 2 * var(--x)));
+  max-height: calc(100% - var(--t) - var(--b) - 124 * var(--u));
+  padding: calc(23 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-panel-head h2 {
+  font-size: calc(44 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-option {
+  min-height: calc(110 * var(--u));
+  font-size: calc(34 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-option small {
+  font-size: calc(25 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-gpu,
+.tv[data-compact="1"] .tv-setting-note,
+.tv[data-compact="1"] .tv-panel-note {
+  font-size: calc(29 * var(--u));
+}
+
+.tv[data-compact="1"] .tv-setting h3 {
+  font-size: calc(33 * var(--u));
+}
+
+/* Extra protection for a narrow safe viewport inside a landscape phone. */
+@media (max-aspect-ratio: 16/10) {
+  .tv[data-compact="1"] {
+    --wing: calc(450 * var(--u));
+    --tower: calc(445 * var(--u));
+  }
+
+  .tv[data-compact="1"] .tv-heading {
+    width: calc(50% - 288 * var(--u));
+  }
+
+  .tv[data-compact="1"] .tv-metric {
+    max-width: calc(550 * var(--u));
+    gap: calc(12 * var(--u));
+    padding-inline: calc(19 * var(--u));
+  }
+
+  .tv[data-compact="1"] .tv-rank-avatar {
+    display: none;
+  }
+}
+
+/* Motion definitions. Scoped use through .tv component selectors. */
+@keyframes pe-tv-live {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .55; }
+}
+
+@keyframes pe-tv-twinkle {
+  from { opacity: .59; }
+  to { opacity: 1; }
+}
+
+@keyframes pe-tv-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(calc(19 * var(--u)), calc(54 * var(--u)), 0); }
+}
+
+@keyframes pe-tv-float {
+  from { transform: translateY(calc(-6 * var(--u))) rotate(-3deg); }
+  to { transform: translateY(calc(8 * var(--u))) rotate(3deg); }
+}
+
+@keyframes pe-tv-pop {
+  0% { transform: scale(.65); opacity: 0; }
+  75% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes pe-tv-enter {
+  from { opacity: 0; transform: translateY(calc(19 * var(--u))) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes pe-tv-leave {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(calc(-13 * var(--u))); }
+}
+
+@keyframes pe-tv-fade {
+  to { opacity: 0; }
+}
+
+@keyframes pe-tv-caption-in {
+  from { opacity: 0; transform: translateY(calc(18 * var(--u))) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes pe-tv-caption-out {
+  to { opacity: 0; transform: translateY(calc(13 * var(--u))); }
+}
+
+@keyframes pe-tv-feed-in {
+  from { opacity: 0; transform: translateX(calc(-30 * var(--u))) scale(.98); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes pe-tv-feed-out {
+  to { opacity: 0; transform: translateY(calc(-13 * var(--u))); }
+}
+
+@keyframes pe-tv-bug-in {
+  from { opacity: 0; transform: translateX(calc(33 * var(--u))) scale(.86); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+@keyframes pe-tv-ribbon-in {
+  from { opacity: 0; transform: scaleX(.55) translateY(calc(12 * var(--u))); }
+  to { opacity: 1; transform: scaleX(1) translateY(0); }
+}
+
+@keyframes pe-tv-beat {
+  0% { opacity: 0; transform: scale(1.75) rotate(-8deg); }
+  23% { opacity: 1; transform: scale(.92) rotate(2deg); }
+  37%, 76% { opacity: 1; transform: scale(1) rotate(0); }
+  100% { opacity: 0; transform: scale(.77) rotate(3deg); }
+}
+
+@keyframes pe-tv-go {
+  0% { opacity: 0; transform: scale(.41) rotate(-9deg); }
+  28% { opacity: 1; transform: scale(1.13) rotate(2deg); }
+  53% { opacity: 1; transform: scale(1) rotate(0); }
+  100% { opacity: 0; transform: scale(1.35); }
+}
+
+@keyframes pe-tv-leader {
+  0% { opacity: 0; }
+  16%, 46% { opacity: 1; }
+  30% { opacity: .38; }
+  100% { opacity: 0; }
+}
+
+@keyframes pe-tv-stamp {
+  from { opacity: 0; transform: translate(-50%, -50%) rotate(-15deg) scale(1.8); }
+  to { opacity: 1; transform: translate(-50%, -50%) rotate(-8deg) scale(1); }
+}
+
+@keyframes pe-tv-winner {
+  0% { opacity: 0; transform: scale(.77) translateY(calc(68 * var(--u))); }
+  72% { opacity: 1; transform: scale(1.04) translateY(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes pe-tv-cheer {
+  from { transform: translateY(0) rotate(-1deg); }
+  to { transform: translateY(calc(-6 * var(--u))) rotate(1deg); }
+}
+
+@keyframes pe-tv-confetti {
+  from { transform: translate3d(0, 0, 0) rotate(0); opacity: 1; }
+  82% { opacity: 1; }
+  to {
+    transform: translate3d(var(--drift, 0px), calc(1320 * var(--u)), 0) rotate(690deg);
+    opacity: 0;
+  }
+}
+
+@keyframes pe-tv-panel-in {
+  from { opacity: 0; transform: scale(.93) translateY(calc(-10 * var(--u))); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes pe-tv-panel-out {
+  to { opacity: 0; transform: scale(.96) translateY(calc(-8 * var(--u))); }
+}
+
+@keyframes pe-tv-toast-in {
+  from { opacity: 0; transform: translateY(calc(-20 * var(--u))); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pe-tv-cover {
+  from { transform: translateX(-101%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes pe-tv-reveal {
+  from { transform: translateX(0); }
+  to { transform: translateX(101%); }
+}
+
+@keyframes pe-tv-spin-in {
+  from { transform: rotate(-80deg) scale(.74); }
+  to { transform: rotate(0) scale(1); }
+}
+
+@keyframes pe-tv-spin-out {
+  from { transform: rotate(0) scale(1); }
+  to { transform: rotate(80deg) scale(.8); }
+}
+
+/* Reduced motion and optional low-cost broadcast mode. */
+@media (prefers-reduced-motion: reduce) {
+  .tv *,
+  .tv *::before,
+  .tv *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+
+  .tv .tv-digit,
+  .tv .tv-digit[data-beat="go"] {
+    animation: none !important;
+  }
+
+  .tv .tv-confetti {
+    display: none;
+  }
+}
+
+.tv[data-effects="low"] .tv-snow,
+.tv[data-effects="low"] .tv-confetti {
+  display: none;
+}
+
+.tv[data-effects="low"] .tv-sprig::before,
+.tv[data-effects="low"] .tv-winner-body > img,
+.tv[data-effects="low"] .tv-score-stage::before {
+  animation: none;
+}
+
+/* The phone page under the TV view (html.tv-on, js/tv/tv.js): hidden, so its toasts and sheets never show through. */
+html.tv-on body > :not(.tv):not(script):not(style):not(link) {
+  visibility: hidden;
+}
