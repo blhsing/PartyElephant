@@ -191,6 +191,49 @@ function addPiece(g, model, isMain, detail, pg = g, skin = false) {
   };
   const UP = [0, 1, 0];
   const CELLS = 8;
+  // Paint on the road (centre dashes, kerbs, trail ruts) lies exactly on the road cells' own triangles: a cell between samples k and k2 is a
+  // bilinear patch drawn as two triangles folded along its diagonal, and on a banking or climbing road the fold of a separate paint quad
+  // (along its own diagonal) differs by centimetres, so the road covered half of every dash (a zig-zag) and of the ruts. The paint polygon,
+  // given in the road's (t along k..k2, l = lateral / half) space, is clipped against each cell triangle and mapped through its corners.
+  const clipHalf = (poly, a, b, sgn) => {
+    const side = (p) => sgn * ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]));
+    const out = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i], q = poly[(i + 1) % poly.length], sp = side(p), sq = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+    return out;
+  };
+  const paint = (k, k2, poly, color, lift) => {
+    const h0 = model.Half[k], h1 = model.Half[k2];
+    let lo = Infinity, hi = -Infinity; for (const p of poly) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+    for (let c = Math.max(0, Math.floor((lo + 1) * CELLS / 2)); c < CELLS && -1 + (2 * c) / CELLS < hi; c++) {
+      const l0 = -1 + (2 * c) / CELLS, l1 = -1 + (2 * (c + 1)) / CELLS;
+      const W = [pos(k, l0 * h0), pos(k, l1 * h0), pos(k2, l1 * h1), pos(k2, l0 * h1)], P = [[0, l0], [0, l1], [1, l1], [1, l0]];
+      for (const tri of [[0, 1, 2], [0, 2, 3]]) {                       // the cell's triangles, as quadC emits them
+        const [i0, i1, i2] = tri, q0 = P[i0], q1 = P[i1], q2 = P[i2];
+        const sgn = Math.sign((q1[0] - q0[0]) * (q2[1] - q0[1]) - (q1[1] - q0[1]) * (q2[0] - q0[0]));
+        let pp = poly;
+        for (const [a, b] of [[q0, q1], [q1, q2], [q2, q0]]) { if (pp.length < 3) break; pp = clipHalf(pp, a, b, sgn); }
+        if (pp.length < 3) continue;
+        const det = (q1[0] - q0[0]) * (q2[1] - q0[1]) - (q2[0] - q0[0]) * (q1[1] - q0[1]);
+        const base = g.count;
+        for (const p of pp) {
+          const u = ((p[0] - q0[0]) * (q2[1] - q0[1]) - (q2[0] - q0[0]) * (p[1] - q0[1])) / det, v = ((q1[0] - q0[0]) * (p[1] - q0[1]) - (p[0] - q0[0]) * (q1[1] - q0[1])) / det;
+          const A = W[i0], B = W[i1], C2 = W[i2];
+          g.pos.push(A[0] + (B[0] - A[0]) * u + (C2[0] - A[0]) * v, A[1] + (B[1] - A[1]) * u + (C2[1] - A[1]) * v + lift, A[2] + (B[2] - A[2]) * u + (C2[2] - A[2]) * v);
+          g.nrm.push(0, 1, 0); g.col.push(color[0], color[1], color[2], color[3] ?? 1);
+        }
+        for (let i = 1; i + 1 < pp.length; i++) g.idx.push(base, base + i, base + i + 1);
+      }
+    }
+  };
+  /** A paint strip from lateral d0a..d0b (m) at sample k to d1a..d1b at k2, on the road. */
+  const strip = (k, k2, d0a, d0b, d1a, d1b, color, lift) => {
+    const h0 = model.Half[k], h1 = model.Half[k2];
+    paint(k, k2, [[0, Math.min(d0a, d0b) / h0], [1, Math.min(d1a, d1b) / h1], [1, Math.max(d1a, d1b) / h1], [0, Math.max(d0a, d0b) / h0]], color, lift);
+  };
   const lastK = model.isOpen ? M - 1 : M, ds = model.length / M;
   const seed0 = (model.pieceIndex || 0) * 97 + 11;
   // surface zones with a natural edge: per vertex, a noisy distance to the zone's true outline (negative inside) picks the colour, so the
@@ -253,17 +296,15 @@ function addPiece(g, model, isMain, detail, pg = g, skin = false) {
         const rc = (TRAIL_COL[sec.trail] || TRAIL_COL.dirt)[2], lat = sec.trail === 'snowmobile' ? 0.24 : 0.33, w = 0.3;
         for (const sgn of [-1, 1]) {
           const c0 = sgn * lat * h0 + 0.35 * Math.sin(model.S[k] * 0.045 + sgn * 1.7), c1 = sgn * lat * h1 + 0.35 * Math.sin(model.S[k2] * 0.045 + sgn * 1.7);
-          const lift = (p) => [p[0], p[1] + 0.015, p[2]];
-          quad(lift(pos(k, c0 - w)), lift(pos(k, c0 + w)), lift(pos(k2, c1 + w)), lift(pos(k2, c1 - w)), UP, skin ? lay(rc, K(TRAIL_NAMES[sec.trail] || 'trailDirt', rc)) : col(rc));
+          strip(k, k2, c0 - w, c0 + w, c1 - w, c1 + w, skin ? lay(rc, K(TRAIL_NAMES[sec.trail] || 'trailDirt', rc)) : col(rc), 0.012);
         }
       }
-    } else if (k % 4 < 2 && !inTrap(0)) quad(pos(k, -0.22), pos(k, 0.22), pos(k2, 0.22), pos(k2, -0.22), UP, K('centreLine', PAL.line));   // centre dashes
+    } else if (k % 4 < 2 && !inTrap(0)) strip(k, k2, -0.22, 0.22, -0.22, 0.22, K('centreLine', PAL.line), 0.01);   // centre dashes
     const rum = k % 4 < 2 ? PAL.red : PAL.white, rumK = K(k % 4 < 2 ? 'kerbRed' : 'kerbWhite', rum);
     for (const sgn of [-1, 1]) {
       const e0 = sgn * h0, e1 = sgn * h1, w = 0.9 * sgn;
       const edge = sgn < 0 ? sec.leftEdge : sec.rightEdge;
-      const lift = (p) => [p[0], p[1] + 0.02, p[2]];
-      if (edge !== 'open' && !trail) quad(lift(pos(k, e0)), lift(pos(k, e0 - w)), lift(pos(k2, e1 - w)), lift(pos(k2, e1)), UP, rumK);   // rumble strips
+      if (edge !== 'open' && !trail) strip(k, k2, e0, e0 - w, e1, e1 - w, rumK, 0.012);   // rumble strips
       if (edge === 'verge') {
         // no wall: soft ground out to the limit (past it the kart falls and is carried back), then a drop
         const vc = skin ? K(VERGE_NAMES[sec.vergeGround] || 'vergeSnow', VERGE_COL.snow) : VERGE_COL[sec.vergeGround] || VERGE_COL.snow;
