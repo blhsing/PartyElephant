@@ -198,7 +198,7 @@ button.
 - **Players** (history, preferences, ban), **service health** (sign-in, speech, the writer, the internet route) and a
   CSV export.
 
-![The TV broadcast view in a desktop browser: Jingle Rally with the LIVE badge, the standings tower, the minimap, the camera chip, a BIG HIT bug, the ticker and the play-by-play host's caption at the bottom](docs/media/en/online-tv.jpg)
+![The TV broadcast view in a desktop browser: Jingle Rally with the LIVE badge, the standings tower, the minimap, the camera chip, a BIG HIT bug, the ticker and the caption of the play-by-play host, Hot-blooded Rookie, at the bottom](docs/media/en/online-tv.jpg)
 
 *The TV broadcast view at High graphics in a desktop browser, on synthetic frames (`web/test/tv-shots.mjs`).*
 
