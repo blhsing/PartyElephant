@@ -330,6 +330,8 @@ export class OthersStream {
 // into the shown kart, so steering changes are never pulled back by the server's lag.
 const INPUT_HISTORY = 90;
 const RING = 90;
+/** A view later than the stream clock expects by more than this (ms) is not used to correct the kart (Predictor.onServer). */
+const STALE_MS = 300;
 const snapOf = (k, tick) => ({ tick, x: k.x, y: k.y, z: k.z, psi: k.psi, vx: k.vx, vy: k.vy, vz: k.vz, om: k.om, gr: k.grounded ? 1 : 0, dr: k.drifting ? k.driftTier * k.driftDir : 0, df: k.drifting ? 1 : 0, bo: k.boostTicks > 0 ? 1 : 0 });
 export class Predictor {
   /** @param model TrackModel */
@@ -417,18 +419,30 @@ export class Predictor {
     if (this.bumpShown) this.kart.rivals = this.kartRivals;
   }
 
-  /** Stream clock as in OthersStream: the least delayed recent arrival sets the base; the excess is this packet's jitter. */
+  /**
+   * Stream clock as in OthersStream: the least delayed recent arrival sets the base; the excess is this packet's jitter. A packet more than
+   * 400 ms behind the base moves the base only when such packets keep coming for a second of wall clock (the path really got slower): the
+   * online tunnel holds everything for 1-4 s now and then and lets it go in one burst, and rebasing on the burst's first (oldest) view made
+   * it look fresh, so the kart snapped back to where the server had it seconds ago.
+   */
   _sync(k, nowMs) {
     this.excessMs = 0;
     if (k == null) return;
     const at = nowMs - (k * 1000) / HZ;
     const r = this._recent || (this._recent = []);
-    if (k < (this._lastK ?? -1) - 30) { r.length = 0; this._base = null; }
+    if (k < (this._lastK ?? -1) - 30) { r.length = 0; this._base = null; this._lateSince = null; }
     this._lastK = Math.max(this._lastK ?? -1, k);
-    r.push(at); if (r.length > 30) r.shift();
-    if (this._base == null || at < this._base) this._base = at;
-    else if (at > this._base + 400) { this._base = at; r.length = 0; r.push(at); }
-    else if (r.length >= 30) { const lo = Math.min(...r); if (lo > this._base + 25) this._base = lo; }
+    if (this._base == null || at < this._base) { this._base = at; this._lateSince = null; r.push(at); }
+    else if (at > this._base + 400) {
+      // held up: kept out of the recent arrivals too (a burst of them would lift the base by the window rule below)
+      if (this._lateSince == null) this._lateSince = nowMs;
+      else if (nowMs - this._lateSince >= 1000) { this._base = at; r.length = 0; r.push(at); this._lateSince = null; }
+    } else {
+      this._lateSince = null;
+      r.push(at); if (r.length > 30) r.shift();
+      if (r.length >= 30) { const lo = Math.min(...r); if (lo > this._base + 25) this._base = lo; }
+    }
+    if (r.length > 30) r.shift();
     this.excessMs = Math.max(0, at - this._base);
   }
 
@@ -444,6 +458,9 @@ export class Predictor {
       k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.have = true; this.serverOwned = false; this.hist.length = 0; this.ring.length = 0; this.acc = 0; return;
     }
     if (this.ticks < this.followUntil) { if (this.ticks >= this.followMin && Math.hypot(me.vx, me.vz) > 3) this.followUntil = 0; k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.ring.length = 0; this.stats.follow = (this.stats.follow || 0) + 1; return; }
+    // a view held up on the way (a stalled tunnel letting a burst go) tells where the server's kart was long ago: the fresh ones right
+    // behind it correct the kart, this one would only pull it back
+    if (this.excessMs > STALE_MS) { this.stats.stale = (this.stats.stale || 0) + 1; return; }
     const down = this.oneWayTicks + Math.round(this.excessMs / (1000 / HZ));
     const want = this.ticks - down;
     // The trip times are only estimates and one tick is 0.4 m at 25 m/s: look a few ticks either side of the estimate for

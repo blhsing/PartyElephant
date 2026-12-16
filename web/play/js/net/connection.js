@@ -22,12 +22,28 @@ const STATES = Object.freeze(['connecting', 'direct', 'relay', 'offline']);
 const DEFAULT_ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
 const OFFLINE_AFTER_MS = 8000;      // 'connecting' turns into 'offline' after this long without a link
 const WS_PING_MS = 25000;           // Azure closes sockets idle for 75 s
+const ONLINE_PING_MS = 2000;        // online: the ping is also the round-trip clock of the kart prediction (rallydrive.js Predictor.rttMs)
 const DC_PING_MS = 3000;            // data-channel keepalive / RTT probe
 const DC_DEAD_MS = 8000;            // no pong for this long → the direct path is considered lost
 const DIRECT_OPEN_TIMEOUT_MS = 12000;
 const RELAY_INPUT_MIN_GAP_MS = 33;  // ≤ 30 input packets/s through Azure
 const QUEUE_MAX = 64;               // messages kept while no path is up
 const QUEUE_MAX_AGE_MS = 15000;
+
+/**
+ * The round trip from ping / pong samples (ms): the (lower) median of the newest 9, so one stalled pong (the online tunnel holds everything for a
+ * second or more now and then) does not move it. `ms` is null until the first sample.
+ */
+export class RttEstimator {
+  constructor(n = 9) { this.n = n; this.s = []; this.ms = null; }
+  add(ms) {
+    if (!(ms >= 0 && ms < 10000)) return this.ms;
+    this.s.push(ms); if (this.s.length > this.n) this.s.shift();
+    const o = this.s.slice().sort((a, b) => a - b);
+    this.ms = Math.round(o[(o.length - 1) >> 1]);
+    return this.ms;
+  }
+}
 
 let current = null;
 /** Socket events for the page's boot status line (index.html), until the player has joined. */
@@ -64,7 +80,8 @@ class Connection {
     this.directEnabled = options.direct !== false && !this.dev && typeof RTCPeerConnection === 'function';
     this.state = 'connecting';
     this.detail = { reason: null };
-    this.rtt = null;           // ms, last measured on the active path (relay: phone ⇄ Azure only)
+    this.rtt = null;           // ms, last measured on the active path (relay: phone ⇄ Azure only; online: phone ⇄ the service, median of 9)
+    this._rttEst = new RttEstimator();
     this.peer = null;          // Azure's id for this phone's socket
     this.active = null;        // 'relay' | 'direct' | null
     this._ws = null;
@@ -284,12 +301,17 @@ class Connection {
       if (ws !== this._ws) return;
       if (this.dev) { this._wsReady = true; this._wsAttempt = 0; this._relayAttached = true; this._pathUp('relay'); }
       clearInterval(this._wsPing);
-      if (!this.dev || this.online) this._wsPing = setInterval(() => this._wsSend({ t: 'ping', at: performance.now() }), WS_PING_MS);
+      const ping = () => this._wsSend({ t: 'ping', at: performance.now() });
+      if (!this.dev || this.online) this._wsPing = setInterval(ping, this.online ? ONLINE_PING_MS : WS_PING_MS);
+      if (this.online) ping();
     };
     ws.onmessage = (ev) => {
       if (ws !== this._ws) return;
       let m;
       try { m = JSON.parse(ev.data); } catch { return; }
+      // online: the service answers the ping itself, over the same tunnel as the game, so this is the kart prediction's round trip (it used
+      // to fall through to the page and leave `rtt` null: the prediction then assumed 40 ms on a 150-250 ms internet path)
+      if (this.online && m && m.t === 'pong') { if (typeof m.at === 'number') this.rtt = this._rttEst.add(performance.now() - m.at); return; }
       if (this.dev) { this._deliver(m, 'relay'); return; }
       this._onCloudMessage(m);
     };
