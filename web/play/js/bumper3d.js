@@ -27,6 +27,7 @@ const KIT = (f) => new URL('../models/pop/phone/' + f, import.meta.url).href;
 const PROPS = (f) => new URL('../models/bumper/phone/' + f, import.meta.url).href;
 const LIB = (f) => new URL('../models/rally/textures/lib/' + f, import.meta.url).href;
 const INK = hex('3A2348');
+const TV_HFOV = 2 * Math.atan(Math.tan(17.5 * Math.PI / 180) * 16 / 9);    // the TV camera's horizontal field (35 degrees vertical at 16:9)
 
 // ================================================================ shaders (GLSL ES 3.00: WebGL2 only)
 const HEAD = `#version 300 es
@@ -133,7 +134,7 @@ void main() {
   vec2 q = vW.xz;
   float r = length(q);
   vec3 col = mix(uNear, uFar, smoothstep(uHole, uHole + 14.0, r));
-  col *= 0.55 + 0.45 * smoothstep(uHole - 0.4, uHole + 1.6, r);             // shade under the ice edge
+  col *= 0.55 + 0.45 * smoothstep(uHole - 0.2, uHole + 1.8, r);             // shade under the ice edge
   float w = sin(q.x * 1.7 + uTime * 0.9) * sin(q.y * 1.3 - uTime * 0.7) + 0.5 * sin((q.x + q.y) * 3.1 + uTime * 1.6);
   for (int i = 0; i < 8; i++) {
     vec4 rp = uRip[i];
@@ -171,7 +172,7 @@ uniform mat4 uVP, uModel;
 out vec3 vN; out vec3 vW; out vec3 vLp;
 void main() { vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; vN = mat3(uModel) * aNrm; vLp = normalize(aPos); gl_Position = uVP * w; }`;
 const FS_BALL = HEAD + `
-uniform vec3 uCam, uColor, uColor2, uSun, uTop, uHor; uniform float uPattern, uGlow, uFade, uViewH, uRefl;
+uniform vec3 uCam, uColor, uColor2, uSun, uTop, uHor; uniform float uPattern, uGlow, uFade, uViewH, uRefl, uRimL;
 in vec3 vN; in vec3 vW; in vec3 vLp;
 out vec4 frag;
 void main() {
@@ -195,8 +196,9 @@ void main() {
     // clear plastic: the sky and the bright shore mirrored in the shell (High / Standard), strongest at grazing angles
     vec3 rd = reflect(-v, n);
     vec3 env = mix(uHor * 0.9, uTop, smoothstep(-0.1, 0.6, rd.y)) + vec3(0.9) * smoothstep(0.0, -0.25, rd.y) * 0.5;
-    col = mix(col, env, uRefl * (0.15 + 0.55 * fres));
+    col = mix(col, env, uRefl * (0.35 + 0.35 * fres) * 0.55);
     a = max(a, uRefl * fres * 0.5);
+    col += uColor * pow(fres, 3.0) * uRimL;          // a thin rim light in the slot colour
     float hl = smoothstep(0.93, 0.95, dot(n, normalize(vec3(-0.70, 0.45, 0.55))));
     float sh = pow(max(dot(n, normalize(uSun + v)), 0.0), 220.0);
     col = mix(col, vec3(1.0), max(hl, sh)); a = max(a, max(hl, sh) * 0.9);
@@ -223,7 +225,7 @@ uniform float uMode, uTime, uViewH, uK; uniform vec4 uColor;
 in vec2 vUv; out vec4 frag;
 void main() {
   float d = length(vUv - 0.5) * 2.0;
-  if (uMode < 0.5) { frag = vec4(toSrgb(uColor.rgb), uColor.a * (1.0 - smoothstep(0.0, 1.0, d))); return; }
+  if (uMode < 0.5) { frag = vec4(toSrgb(uColor.rgb), uColor.a * (1.0 - smoothstep(0.25, 1.0, d))); return; }
   if (uMode < 1.5) {
     float px = max(length(vec2(dFdx(d), dFdy(d))), 0.0005), s = uViewH / 1080.0;
     float line = 3.0 * s * px, band = 6.0 * s * px, edge = 0.75 * px, o = 0.92, ob = o - line, ib = ob - band, ii = ib - line;
@@ -702,15 +704,16 @@ export function createBumper3D(opts = {}) {
     cam = [cs.eye[0] + Math.sin(clock * 47) * sh * 0.3, cs.eye[1] + Math.sin(clock * 53) * sh * 0.2, cs.eye[2]];
     camAt = cs.at;
     const aspect = W / H;
-    // landscape phones are wider than the TV's 16:9: keep the TV's vertical field, a touch wider on narrow screens
-    fovY = (aspect < 1.5 ? 42 : 35) * DEG;
+    // the TV's 35 degree vertical field on 16:9 and wider screens; narrower ones (an upright phone) keep the TV's horizontal field instead
+    fovY = Math.min(100 * DEG, Math.max(35 * DEG, 2 * Math.atan(Math.tan(TV_HFOV / 2) / aspect)));
     mPersp(PR, fovY, aspect, 0.4, 600);
     mLookAt(V, cam, camAt, [0, 1, 0]);
     mMul(VP, PR, V);
     frustumPlanes(VP, planes);
     camRight = [V[0], V[4], V[8]]; camUp = [V[1], V[5], V[9]];
-    fogR = [cs.dist * 1.6, cs.dist * 4.2];
-    const gframe = { VP, cam, sun, sunCol: SUN_C.slice(0, 3), sky: SKY_TOP.slice(0, 3), ground: hex('CFE3F8').slice(0, 3), amb: look.ambient, fog: FOGC.slice(0, 3), fogR };
+    fogR = [cs.dist * 2.0, cs.dist * 5.0];
+    // the glb models' light as Pop's (a bright snowy sky and ground for the ambient term)
+    const gframe = { VP, cam, sun, sunCol: SUN_C.slice(0, 3), sky: FOGC.slice(0, 3), ground: hex('EAF4FF').slice(0, 3).map((v) => v * 0.85), amb: look.ambient, fog: FOGC.slice(0, 3), fogR };
     if (full) full.frame(gframe, dt, clock);
     if (full) full.resetStats();
     seen.draws = 0;
@@ -965,7 +968,7 @@ export function createBumper3D(opts = {}) {
       const overWater = Math.hypot(b.x, b.z) > stream.last.r + 0.05;
       const gy = overWater ? WATER_Y + 0.04 : 0.03, h = Math.max(0, b.y - BALL_R), hk = Math.min(1, h / 3);
       gl.uniform1f(u.uMode, 0); gl.uniform3f(u.uAt, b.x, gy, b.z); gl.uniform1f(u.uSize, 1.5 * (1 - 0.55 * Math.sqrt(hk)));
-      gl.uniform4f(u.uColor, INK[0], INK[1], INK[2], 0.2 * (1 - 0.7 * hk));
+      gl.uniform4f(u.uColor, INK[0], INK[1], INK[2], look.shadow * (1 - 0.7 * hk));
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       let pulse = b.d >= 1 ? 1.75 + 0.06 * Math.sin(clock * 6 + b.id) : 1.3 + 0.35 * b.d;
       if (b.charge > 0.04) pulse += b.charge * (0.6 + 0.25 * Math.sin(b.fullT));
@@ -991,7 +994,9 @@ export function createBumper3D(opts = {}) {
     let blobU = null;
     for (const b of all) {
       const bm = ballMatrix(b);
-      const seat = { x: b.x, y: bm.y - (BALL_R - 0.07) * bm.base, z: b.z, low: false, own: b.id === ownId };
+      // rivals' avatars are a few dozen pixels tall: in a big field they take the decimated LODs (~54 KB each instead of ~150 KB), your own stays full
+      const own = b.id === ownId;
+      const seat = { x: b.x, y: bm.y - (BALL_R - 0.07) * bm.base, z: b.z, low: !own && n > 8, own };
       if (!sphereVis(b.x, b.y, b.z, 1.2)) continue;
       if (full && full.avatar(avatarOf(b.id), seat, b.yaw, 0, 0)) { enabled = new Set([0, 1, 2, 3, 4, 5, 6, 7]); continue; }
       if (!blobU) blobU = useToon();
@@ -1009,7 +1014,7 @@ export function createBumper3D(opts = {}) {
     const u = P.ball.u;
     gl.uniformMatrix4fv(u.uVP, false, VP); gl.uniform3f(u.uCam, cam[0], cam[1], cam[2]); gl.uniform3f(u.uSun, sun[0], sun[1], sun[2]);
     gl.uniform3f(u.uTop, SKY_TOP[0], SKY_TOP[1], SKY_TOP[2]); gl.uniform3f(u.uHor, SKY_HOR[0], SKY_HOR[1], SKY_HOR[2]);
-    gl.uniform1f(u.uViewH, H); gl.uniform1f(u.uRefl, textured ? look.ball.reflect : 0);
+    gl.uniform1f(u.uViewH, H); gl.uniform1f(u.uRefl, textured ? look.ball.reflect : 0); gl.uniform1f(u.uRimL, level === 'light' ? 0 : look.ball.rimLight);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     for (const b of all) {
       if (!sphereVis(b.x, b.y, b.z, 1)) continue;
@@ -1044,7 +1049,7 @@ export function createBumper3D(opts = {}) {
       const ch = b.charge, col = colorsOf(b.id).a;
       if (ch >= 0.97 && !b.full) {
         b.full = true;
-        for (let k = 0; k < (crowd() ? 5 : 9); k++) { const a = rnd(0, Math.PI * 2), up = rnd(0, 1); emit(b.x + Math.cos(a) * BALL_R, b.y + up * BALL_R, b.z + Math.sin(a) * BALL_R, Math.cos(a) * 2, up * 2, Math.sin(a) * 2, colorsOf(b.id).b, 0.4, 0.35, 0, 0); }
+        for (let k = 0; k < (crowd() ? 5 : 9); k++) { const a = rnd(0, Math.PI * 2), up = rnd(0, 1); emit(b.x + Math.cos(a) * BALL_R, b.y + up * BALL_R, b.z + Math.sin(a) * BALL_R, Math.cos(a) * 2, up * 2, Math.sin(a) * 2, colorsOf(b.id).b, 0.4, 0.18, 0, 0); }
         emit(b.x, b.y + BALL_R + 0.3, b.z, 0, 1.2, 0, GOLD, 0.5, 0.45, 0, 1);
       }
       b.fullT += dt * (3 + 11 * ch * ch);

@@ -1126,6 +1126,8 @@ html.bb-on .veil { top: 0; }
 .bb-alive { display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 12px 0 6px; border-radius: 18px; border: 3px solid var(--ink); background: var(--cream); font-size: 16px; box-shadow: 0 4px 0 rgba(58, 35, 72, .22); }
 .bb-alive .ic { width: 24px; height: 24px; }
 .bb-alive b:empty { display: none; }
+.bb-alive b, .bb-card .mg-title b, .bb-card .mg-title span { white-space: nowrap; }
+@media (max-width: 600px) { .bb-hint { display: none; } .bb-card .phase-tag { display: none; } .bb-card { max-width: 60%; } }
 .bb-gear { height: 36px; min-width: 36px; }
 .bb-feed { position: absolute; right: calc(var(--ur, 0px) + 10px); top: calc(var(--ut, 0px) + 52px); display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
 .bb-ko { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 4px 0 6px; border-radius: 14px; border: 2.5px solid var(--ink); background: var(--cream); font-size: 13.5px; animation: screen-in 250ms var(--pop); transition: opacity .4s; max-width: 190px; }

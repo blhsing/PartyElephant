@@ -75,6 +75,26 @@ Toyland Circuit, 6 karts, DPR 2.625, 4× CPU throttling on the Radeon 8060S. The
 | download added | 145 KB ground + 1.6 MB props (GLB 760 KB brotli, atlas 510 KB, normal atlas 315 KB) | 1.4 MB ground + 1.6 MB props |
 | GPU memory added | 3.7 MB ground arrays + props | 22 MB ground arrays + props |
 
+## Bumper Bash (online play, landscape)
+
+In online play (`S.online`, or `?land3d=1` for tests) Bumper Bash runs as a landscape screen (`web/play/js/bumperscreen.js`) that redraws the TV's
+shared rink (`BumperView.cs`) in `web/play/js/bumper3d.js`, under the semi-transparent stick and charge-dash of `controlleroverlay.js`. The party
+laptop keeps the portrait controller. The server sends every ball at 15 Hz (`BumperBash.PhoneView`, docs/PROTOCOL.md); `bumperstream.js` plays
+the samples back about 125 ms late, interpolated (a popped ball flies its arc between samples). `createBumper3D({ spectator: true })` is the same
+view for the browser TV view (`BumperBash.SpectatorView`).
+
+| Level | Avatars in the balls | Shore props | Ice and snow | Rim posts | Pixel ratio |
+|---|---|---|---|---|---|
+| High | the TV's avatar glbs | the Pop phone kit (firs, candy canes, snowmen, gift boxes, presents), 1024 px atlas | the TV's procedural ice and snow with the CC0 `ice_d` / `snow_d` photos at 1024 px | `bumper/phone/bumper_phone_props.glb` (when built) | ≤ 2 |
+| Standard | same | same, 512 px atlas | same, 512 px | same | ≤ 2 |
+| Low | the avatar LODs | the kit, flat colours, lite shader | procedural only | procedural | ≤ 1.5 |
+| Basic | a blob in the slot colour | procedural pines, canes, gifts, snowmen | procedural only | procedural | ≤ 2 |
+
+The capsule shells, the slot rings, shadows, charge halos, the ice's breaking band, shards, splashes, ripples, string lights and particles are
+the TV's shaders ported to WebGL2 on every level; Standard and High add a clear-plastic reflection to the shells. `bumperlook.js` holds the
+colours and texture choices (astra's spec: `assets-src/bumper_phone/LOOK.md`). Screenshots and timing: `node web/test/bumper-shots.mjs`
+(with `web/test/models-serve.mjs` running; the page is `web/test/bumper-view.html`, fed by the stand-in sim `web/test/bumper-fake.mjs`).
+
 ## Building the Low assets
 
 - Avatar LODs: `powershell -ExecutionPolicy Bypass -Command "& .\tools\run_blender.ps1 -A @('-b','--factory-startup','--python','assets-src\characters\phone_lod.py','--')"` (options after `--`: `ids=a,b target=2000 tex=256`). For each of the 72 avatars, Blender poses the skinned chibi in the first frame of `hold_loop` (the pose the phone bakes for the full model), applies the armature, decimates it (collapse) to about 2,000 triangles from about 7,000, scales the face atlas to 256 px and exports a static GLB (no skin, no animation) to `game/assets/characters/lod/`. That folder has a `.gdignore`, so the TV never imports it. The LODs are about 66–77 KB each (54 KB brotli) against 370–500 KB (147 KB brotli). Together they add 5.0 MB to the repo. Re-run after the avatars are rebuilt.
