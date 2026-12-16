@@ -130,7 +130,9 @@ public sealed record SessionView(
     /// <summary>Demo game (every player a bot): plays itself and loops; nothing goes to history.</summary>
     bool Demo,
     /// <summary>Kicked players the host can unblock (KickedRecord ids).</summary>
-    IReadOnlyList<KickedView>? Kicked = null);
+    IReadOnlyList<KickedView>? Kicked = null,
+    /// <summary>Perpetual mode (the online game): rotation and its ranking; null (not sent) for a party game.</summary>
+    PerpetualView? Perpetual = null);
 
 /// <summary>A kicked player in the host menu: unblock with the display command <c>unkick { kickId }</c>.</summary>
 public sealed record KickedView(int Id, string Name, string AvatarId);

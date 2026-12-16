@@ -48,6 +48,9 @@ public sealed record SessionOptions
     public Func<DateTimeOffset> Clock { get; init; } = () => DateTimeOffset.Now;
     /// <summary>Real avatar ids (data/avatars.json) bots pick from. Empty: bots get "bot:N".</summary>
     public Func<IReadOnlyList<string>> AvatarIds { get; init; } = () => [];
+    /// <summary>Perpetual mode (the online game); null = off, today's party game. Change at runtime with
+    /// <see cref="Session.SetPerpetual"/> (this property then shows the current options).</summary>
+    public PerpetualOptions? Perpetual { get; init; }
 
     public static int Ticks(double seconds) => (int)Math.Round(seconds * TickRate);
 }

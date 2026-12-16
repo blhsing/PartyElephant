@@ -8,7 +8,7 @@ namespace PartyElephant.Core;
 /// </summary>
 public sealed partial class Session
 {
-    private readonly SessionOptions _opt;
+    private SessionOptions _opt; // replaced only by SetPerpetual (Session.Perpetual.cs)
     private readonly List<SessionEvent> _events = [];
     private readonly Dictionary<int, PlayerInput> _inputs = new();
     private readonly Dictionary<int, PlayerInput> _tickInputs = new();
@@ -32,12 +32,18 @@ public sealed partial class Session
         State.CreatedAt = now;
         State.Seed = seed ?? Random.Shared.Next();
         State.Settings = (settings ?? new GameSettings()).Normalized(_opt.KnownMinigames());
+        if (IsPerpetual) State.Settings = PinPerpetualSettings(State.Settings);
         SyncBots(); // a saved player total fills the lobby with bots
     }
 
     private Session(SessionState state, SessionOptions? options)
     {
         _opt = options ?? new SessionOptions();
+        if (_opt.Perpetual is { } po)
+        {
+            _opt = _opt with { Perpetual = po.Normalized(_opt.KnownMinigames(), _opt.MaxPlayers) };
+            state.Perpetual ??= new PerpetualState();
+        }
         State = state;
     }
 
@@ -105,6 +111,7 @@ public sealed partial class Session
         var s = new Session(save.State, options);
         var st = s.State;
         st.Settings = (st.Settings ?? new GameSettings()).Normalized(s._opt.KnownMinigames());
+        if (s.IsPerpetual) st.Settings = PinPerpetualSettings(st.Settings);
         foreach (var p in st.Players) { p.Connected = p.IsBot; p.Hidden = false; p.PauseWaived = false; p.ClearSettings(); }
         st.Players.RemoveAll(p => !p.Registered);
         foreach (var p in st.Players.Where(p => p.Slot < 0).OrderBy(p => p.JoinSeq).ToList()) p.Slot = s.LowestFreeSlot(); // older saves
@@ -116,7 +123,7 @@ public sealed partial class Session
         }
         if (st.WhiteElephant is { Turn: WeTurnState.JumpWindow } w)
             w.JumpTicks = SessionOptions.Ticks(st.Settings.JumpInSeconds); // restart the countdown
-        if (st.Phase is not (Phase.Lobby or Phase.Finished)) st.ManualPause = true;
+        if (st.Phase is not (Phase.Lobby or Phase.Finished) && !s.IsPerpetual) st.ManualPause = true; // perpetual: never paused
         if (st.Phase == Phase.Lobby) s.SyncBots();
         s.Emit("restored", new { st.GameId, phase = st.Phase });
         return s;
@@ -128,6 +135,7 @@ public sealed partial class Session
     /// <summary>A fresh game in the lobby with the same (non-quit) players and settings.</summary>
     public void NewGame()
     {
+        if (IsPerpetual) { ResetRotation(); return; } // perpetual: a fresh rotation (or the idle lobby)
         var st = State;
         var now = _opt.Clock();
         _game = null;

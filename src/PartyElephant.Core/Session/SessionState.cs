@@ -36,6 +36,14 @@ public sealed class PlayerState
     /// garage, else the Dasher for humans and a seeded car for bots), so the pick screens show the kart the race will use. Null before.</summary>
     public string? Car { get; set; }
     public bool IsProvider { get; set; }
+    /// <summary>Perpetual mode: a filler bot (added to reach PerpetualOptions.MinPlayers, swapped for humans at minigame
+    /// boundaries). Never recorded in the player store. Not written when false.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Filler { get; set; }
+
+    /// <summary>The key the player store knows this player by: the TMC key ("tmc:…") when there is one, else the first key.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string PlayerKey => Keys.FirstOrDefault(k => k.StartsWith("tmc:", StringComparison.Ordinal)) ?? Keys.FirstOrDefault() ?? "";
 
     /// <summary>Points per round index (absent = did not take part in that round).</summary>
     public Dictionary<int, int> RoundPoints { get; set; } = new();
@@ -70,6 +78,14 @@ public sealed class RoundRecord
     public string MinigameId { get; set; } = "";
     public List<RoundPlacement> Placements { get; set; } = [];
     public DateTimeOffset FinishedAt { get; set; }
+
+    // Filled when the round is scored, for Session.RoundFinished (the player store). Never saved or sent (player keys).
+    /// <summary>The scored participants with their player keys and bot tags (place order).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public IReadOnlyList<RoundParticipant> Participants { get; set; } = [];
+    /// <summary>Perpetual mode: the 1-based rotation this round belongs to (0 in a party game).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public int Rotation { get; set; }
+    /// <summary>The session's game id (a rotation's own id in perpetual mode).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string GameId { get; set; } = "";
 }
 
 public sealed record RoundPlacement(int PlayerId, int Place, int Points);
@@ -168,6 +184,8 @@ public sealed class SessionState
 
     public WhiteElephantState? WhiteElephant { get; set; }
     public List<SettingsChange> SettingsLog { get; set; } = [];
+    /// <summary>Perpetual mode bookkeeping (rotation, standings); null for a party game (not written then).</summary>
+    public PerpetualState? Perpetual { get; set; }
 }
 
 /// <summary>The save file: whole session (PLAN §3 save/restore).</summary>
