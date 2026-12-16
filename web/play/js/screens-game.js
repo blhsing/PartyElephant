@@ -1,7 +1,7 @@
 // Party Elephant phone page: header, settings, lobby, waiting, controller (practice / countdown / playing),
 // round results, podium, finished, internet-provider flow.
 import { h, t, has, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
-import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, turnedScroll, navGuard, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
+import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, turnedScroll, turnedTaps, navGuard, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
 import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe, setBusy, demoRunning, hooks, phaseSecondsLeft } from './store.js';
 import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, stopLoops, preloadSound } from './fx.js';
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
@@ -660,7 +660,7 @@ export function openUplink() {
 export function makeOverlays(pauseEl, linkEl) {
   let sig = '', lsig = '';
   // a tall card on a short landscape screen scrolls inside its veil (app.css .veil), also when the veil is turned with the UI
-  turnedScroll(pauseEl); turnedScroll(linkEl); navGuard();
+  turnedScroll(pauseEl); turnedScroll(linkEl); turnedTaps(pauseEl); turnedTaps(linkEl); navGuard();
   return {
     update() {
       const st = S.st;
