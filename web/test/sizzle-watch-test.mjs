@@ -3,7 +3,7 @@
 //   - once the player is done, the pad turns into the split-screen watch view of the cooks still at it (sizzlewatch.js): cells by
 //     orientation and graphics level, names and progress, the "finished" banner, no done overlay; cells stay with their players.
 // Also the cell picking rules (pickCells) without a browser. Screenshots go to the folder given (default: the temp folder).
-// node web/test/sizzle-watch-test.mjs [shots folder]
+// node web/test/sizzle-watch-test.mjs [shots folder] [en|zh-TW] [readme]   (readme: the portrait phone at 390x844, dpr 2, as the README's phone shots)
 import path from 'node:path';
 import os from 'node:os';
 import assert from 'node:assert/strict';
@@ -13,6 +13,9 @@ import { pickCells } from '../play/js/sizzlepredict.js';
 let failed = 0;
 const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (!ok) failed++; };
 const shots = process.argv[2] || path.join(os.tmpdir(), 'pe-sizzle-watch');
+const lang = process.argv[3] === 'zh-TW' ? 'zh-TW' : 'en';
+const readme = process.argv[4] === 'readme';
+const NAMES = lang === 'zh-TW' ? ['王小明', 'Chen', '林美玲', 'Eli', '陳怡君', 'Gus', 'Hana'] : ['Bao', 'Chen', 'Dina', 'Eli', 'Fumi', 'Gus', 'Hana'];
 
 // ---------------------------------------------------------------- pickCells
 {
@@ -29,7 +32,7 @@ const shots = process.argv[2] || path.join(os.tmpdir(), 'pe-sizzle-watch');
 const B = await startBrowser('szw');
 if (!B) { console.log('skip: no Chrome / Edge found'); process.exit(0); }
 const GEO = [0.30, 0.44, 0.10, 65, 0.6158, 0.24];
-const players = (n) => Array.from({ length: n }, (_, i) => ({ id: 10 + i, name: ['Bao', 'Chen', 'Dina', 'Eli', 'Fumi', 'Gus', 'Hana'][i], avatarId: ['m-cool-02', 'f-cute-05', 'f-evil-01', 'm-cute-07', 'f-cool-09', 'm-evil-04', 'f-cute-11'][i], slot: i + 1, joinSeq: i + 1, playing: true, left: false, ready: true, points: 0, rank: 0 }));
+const players = (n) => Array.from({ length: n }, (_, i) => ({ id: 10 + i, name: NAMES[i], avatarId: ['m-cool-02', 'f-cute-05', 'f-evil-01', 'm-cute-07', 'f-cool-09', 'm-evil-04', 'f-cute-11'][i], slot: i + 1, joinSeq: i + 1, playing: true, left: false, ready: true, points: 0, rank: 0 }));
 /** One `sz.w` entry: a pan of player id at time t (moving a little), nd faces done. */
 const entry = (id, t, nd, leader) => {
   const a = Math.sin(t * 2 + id) * 0.12, h = Math.sin(t * 3 + id) * 0.5;
@@ -38,7 +41,8 @@ const entry = (id, t, nd, leader) => {
 };
 
 async function run(phone, nCooks, label) {
-  const page = await B.open(PHONES[phone], '/test/controller-view.html?game=sizzle&phase=playing&motion=1');
+  const P = readme && phone === 'portrait' ? { ...PHONES.portrait, w: 390, h: 844, dpr: 2, insets: undefined } : PHONES[phone];
+  const page = await B.open(P, '/test/controller-view.html?game=sizzle&phase=playing&motion=1&lang=' + lang);
   check(page.ready, `${label}: the page is up`);
   await page.holdSensors();
   await page.ev(`(async () => { const { S } = await import('/js/store.js'); S.st.players.push(...${JSON.stringify(players(nCooks))}); })()`);
@@ -81,7 +85,7 @@ async function run(phone, nCooks, label) {
   check(st.canvases === want && st.drawn === want, `${label}: every cell draws its pan (${st.drawn}/${want})`);
   check(st.ownCanvas === 0, `${label}: the own 3D view gave its context back`);
   check(st.names.every((n) => n && !/\d/.test(n)) && st.names.length === want, `${label}: names on the cells, no seat numbers (${st.names.join(', ')})`);
-  check(/place 2/.test(st.banner || ''), `${label}: the "finished" banner shows the place (${st.banner})`);
+  check((lang === 'en' ? /place 2/ : /2/).test(st.banner || ''), `${label}: the "finished" banner shows the place (${st.banner})`);
   check(st.overlay === 'none', `${label}: the done overlay does not cover the watch view`);
   check(st.grid > 150, `${label}: the grid fills the pad (${Math.round(st.grid)} px)`);
   await sleep(400);

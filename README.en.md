@@ -174,9 +174,11 @@ Twirl and Bumper Bash have no TV in the room online, so the phone **redraws the 
 landscape**, with **semi-transparent controls in the bottom corners**: the stick on the left (Glide can also steer by tilting),
 Shove or Dash on the right. Trapdoor's phone view tags only your own runner, so you can find yourself at a glance.
 
-**Instant controls.** Over the internet a message takes a while to reach the server and come back, so the phone
-**predicts your own kart, glider, runner or ball**: it moves the moment you steer and is gently corrected by what the
-server says. Everyone else is **smoothed** between updates, so they glide rather than jump.
+**Instant controls.** Over the internet a message takes a while to reach the server and come back, so in **all six
+minigames** the phone **predicts your own movement**: your kart in Jingle Rally and Jingle Pop, your glider in Glide
+Academy, your runner in Trapdoor Twirl, your ball in Bumper Bash and your pan in Sizzle Cube. It moves the moment you
+steer, tilt or flick and is gently corrected by what the server says. Everyone else is **smoothed** between updates, so
+they glide rather than jump.
 
 **Sound.** Unlike the party phones (silent apart from Sizzle Cube), the online page and the TV view play sound:
 - the **host commentary** voices (two zh-TW hosts by default, with captions on screen; the captions stay when the voice
@@ -377,7 +379,8 @@ it is turned.
 </p>
 
 **Kart games on the phone**: the phone draws its own **3D chase view** behind your kart, with the track, the scenery,
-the nearest rivals and Santa's sleigh overhead, and it predicts your kart's movement so steering feels immediate even
+the nearest rivals and Santa's sleigh overhead (the giant Santa and the other landmarks stand clear of the road,
+so you never drive into one), and it predicts your kart's movement so steering feels immediate even
 over Wi-Fi. After the screen was off (or the browser in the background), the kart picks up from the server's position
 and drives on normally. The HUD shows your place, lap or balloons, speed and the boost meter, your two item slots and your talent,
 all with the same 3D-rendered icons as the TV. In Jingle Rally the phone draws the items, the critters and the loose
@@ -480,6 +483,23 @@ ranks below every finisher, by faces cooked. The TV splits into one first-person
 finishing place. Your phone draws the same cell live (pan, cube and your character). The sizzle sound comes from the
 phones, not the TV.
 
+- **Your own pan answers at once.** The phone runs the pan's physics itself (the same simulation as the server, line for
+  line) on your own tilts and flicks: the pan tilts, and the cube is tossed, flies and lands on the very next frame,
+  then is gently corrected by what the server says. Cooking, a finished face and a lost cube still come from the
+  server. This works on the party Wi-Fi and online alike.
+- **Watch the others once you are done.** When you have cooked all six faces (or are out of the round), the phone switches
+  to a **split screen of the players still cooking**: 2–4 live pans in portrait and 4–6 in landscape, depending on the
+  graphics level, each with the cook's name, colour tag and six-dot progress. The leaders are always shown, the others
+  take turns, and each cell stays with its player until they finish. A banner on top says **Finished: place N!** and
+  how many are still cooking. The split screen is silent: you never hear the others' pans. It works in laptop mode
+  (party) and online.
+
+<p align="center">
+  <img src="docs/media/en/phone-sizzle-watch.jpg" width="240" alt="Sizzle Cube on the phone after finishing: the Finished: place 2! banner with 5 still cooking, and a 2x2 split screen of the cooks still at it, each a live pan with the cube, the character beside the stove, the name and six progress dots">
+</p>
+
+*The watch view on a phone held upright (390×844), from `web/test/sizzle-watch-test.mjs`; the names are test data.*
+
 ### Glide Academy 滑翔學園
 
 ![Glide Academy: six gliders flying down the candy-ring tunnel, each with its name tag](docs/media/en/mg-glide.jpg)
@@ -532,9 +552,12 @@ A 3D kart race for up to 36 players, one to five laps (three by default) of **Sa
 Circuit**, by day, by night or as a sunset run, sometimes mirrored. There are six festive cars with different speed, acceleration,
 grip, weight and drift (every player picks one before practice, see "Kart pick and talents" below; the bots have their own), each driven by the player's
 own character, who leans into the turns and cheers or sulks with the race. Drift through
-corners for a boost, take the boost pads and the jumps, and stay on the road: there are no guard rails, the snowy verge
-is slow, and a kart that drives off the edge or into a ravine is carried back by an elf. Whoever finishes first starts
-a 30-second countdown for everyone else. The grid is the reverse of the overall ranking, so the last-placed player
+corners for a boost, take the boost pads and the jumps, and stay on the road: there are no guard rails and the snowy verge
+is slow. Where the scenery beyond the verge shows open land, the land is **drivable** too, as slow as the verge (not at
+tunnels, bridges, frozen shores or the inside of bends). Past that land, or into a ravine, an elf picks the kart up
+where it is and carries it straight back to the road, with no fall through the snow first. Whoever finishes first starts
+a 30-second countdown for everyone else, and once **everyone but one** has finished, the race ends **10 seconds** later at
+most (the TV's finish countdown shows it); the last kart is then placed by the distance it covered. The grid is the reverse of the overall ranking, so the last-placed player
 starts on pole.
 
 The karts run at the original, calmer pace. <!-- TODO(rally-pace): race length at the original pace (Santa's Workshop Run, 3 laps, items and talents on: the winners and the whole field for Easy, Normal, Hard and Expert) and the class balance. -->
@@ -773,7 +796,7 @@ the talent keeps its own button beside them:
 | Snowball | thrown straight ahead, curving a little toward a kart; spins out the kart it hits | mostly the front |
 | Curling Stone | slides ahead and bounces off the road edges for five seconds | everyone |
 | Snowball Trio | three snowballs orbit the kart and block a hit; throw them one by one | middle |
-| Homing Robin | flies to the kart one place ahead and spins it out | not the leader |
+| Homing Robin | always launches: homes in on the kart one place ahead when it is within reach, otherwise flies along the road and homes in on the first rival it sees; spins it out | not the leader |
 | Snow Owl | flies down the track, knocking aside anyone in its path, and dives on the leader | rare, 5th place and back only |
 | Candy Cane Boomerang | flies out, hits up to three karts and comes back to you | everyone |
 | Cocoa Turbo | one strong boost | everyone |
@@ -1003,7 +1026,8 @@ Windows 11 Pro):
 - Party Elephant Online: the rotation in unit tests and a multi-hour soak with players joining and leaving; the service
   (sign-in, store, WebSocket play, TV feed, admin API) in its tests; the phone's online mode, the TV view and the admin
   console in headless browsers against stubs; the own-kart, glider, runner and ball prediction behind a simulated
-  round trip.
+  round trip; Sizzle Cube's own-pan prediction for parity with the server's physics and, with the split-screen watch
+  view, in a headless browser.
 
 **Not tested yet** (needs real hardware and a person):
 - **Real phones**: motion sensors and calibration, flick thresholds, vibration, the iPhone switch tick, audio,

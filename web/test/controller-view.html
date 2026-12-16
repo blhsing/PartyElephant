@@ -34,7 +34,7 @@ const sensors = await import('/js/sensors.js');
 if (q.get('motion')) await sensors.requestMotion();
 const { S } = await import('/js/store.js');
 const CONTROLS = { sizzle: 'PanFlick', glide: 'Tilt', trapdoor: 'StickDash', bumper: 'StickDash' };
-const NAMES = { sizzle: ['Sizzle Cube', '滋滋方塊'], glide: ['Glide Academy', '滑翔學院'], trapdoor: ['Trapdoor Twirl', '活板門'], bumper: ['Bumper Bash', '碰碰球'] };
+const NAMES = { sizzle: ['Sizzle Cube', '滋滋骰子牛'], glide: ['Glide Academy', '滑翔學園'], trapdoor: ['Trapdoor Twirl', '陷阱轉轉樂'], bumper: ['Bumper Bash', '碰碰大亂鬥'] };   // the real names (online.mg.* in zh-TW.json)
 const mg = { id, nameEn: NAMES[id][0], nameZh: NAMES[id][1], controls: CONTROLS[id] || 'Stick', rulesKey: `mg.${id}.rules` };
 const me = { id: 1, name: 'Ada', avatarId: 'f-cute-03', slot: 0, joinSeq: 0, playing: true, left: false, ready: false, points: 12, rank: 2 };
 const phase = q.get('phase') || 'practice';
