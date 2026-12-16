@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- Party Elephant Online (docs/ONLINE_SERVICE_PLAN.md, docs/ONLINE_CONTRACT.md): the perpetual online game on aiservices.
+       Publish: dotnet publish src/PartyElephant.Online -p:PublishProfile=win-x64 (self-contained win-x64). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>PartyElephant.Online</RootNamespace>
+    <UserSecretsId>partyelephant-online-7c1e</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PartyElephant.Core\PartyElephant.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Player store (MIT). -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
+    <!-- Windows service hosting (MIT); a no-op when not started by the service manager. -->
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.0" />
+  </ItemGroup>
+
+  <!-- Hosts/ is the hosts helper's own library (PartyElephant.Online.Hosts), fed through Hosting/OnlineHostsBridge. -->
+  <ItemGroup>
+    <Compile Remove="Hosts/**" />
+    <Content Remove="Hosts/**" />
+    <None Remove="Hosts/**" />
+    <EmbeddedResource Remove="Hosts/**" />
+    <ProjectReference Include="Hosts\PartyElephant.Online.Hosts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- data\ beside the binary: the hosts' voices and trivia (game/data) and the bots' avatars (data/avatars.json). -->
+    <Content Include="..\..\game\data\voices.json;..\..\game\data\evergreen.json;..\..\data\avatars.json" Link="data\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PartyElephant.Online.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The admin UI (another helper's folder), copied next to the binary when present. -->
+    <Content Include="wwwroot-admin\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('wwwroot-admin')" />
+  </ItemGroup>
+
+</Project>
