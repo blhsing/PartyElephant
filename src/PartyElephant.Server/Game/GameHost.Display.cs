@@ -150,7 +150,10 @@ public sealed partial class GameHost
             {
                 var names = m.TryGetProperty("names", out var ns) && ns.ValueKind == JsonValueKind.Array
                     ? ns.EnumerateArray().Select(x => x.GetString() ?? "").Where(x => x.Length > 0).Take(64).ToList() : [];
-                Reply(true, new { players = _playerHistory.Lookup(names), known = _playerHistory.Count });
+                // TMC players also get the online service's record of their employee ID
+                var tmcIds = TmcNameMap();
+                bool anyTmc = names.Any(n => tmcIds(n) is not null);
+                Reply(true, new { players = anyTmc ? _playerHistory.Lookup(names, tmcIds) : _playerHistory.Lookup(names), known = _playerHistory.Count });
                 break;
             }
             case "clearPlayerHistory": _playerHistory.Clear(); Reply(true); break;
@@ -232,6 +235,7 @@ public sealed partial class GameHost
             }
             case "devWe": Reply(false, error: "devOnly"); break;
             case "getSession": Reply(true, s.GetView()); break;
+            case "onlineStatus" or "onlineKey" or "onlineTest": HandleTmcDisplay(cmd, m, (ok, d, e) => Reply(ok, d, e)); break;
             case "network": HandleNetworkCommand(m, Reply); break;
             default: Reply(false, error: "unknownCommand"); break;
         }
@@ -281,6 +285,7 @@ public sealed partial class GameHost
                 continue;
             }
             BindPlayer(c, res.Player.Id);
+            if (c.Tmc is { } tmc) EnsureTmcName(res.Player, tmc);   // TMC phone in a loaded game: its AD name
             SendWelcome(c);
         }
         _lastRevisionPublished = -1;

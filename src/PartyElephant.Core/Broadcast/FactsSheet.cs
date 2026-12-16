@@ -75,7 +75,19 @@ public sealed record FactsSheet(string Json, string ValuesText, IReadOnlyList<st
                 if (h.FavouriteAvatar is { } fa) r[K("最愛頭像風格", "usual_avatar_style")] = AvatarStyleOf(fa);
                 d[K("紀錄", "record")] = r;
             }
-            else d[K("紀錄", "record")] = K("第一次玩", "first time playing");
+            else if (p.History?.Online is not { RoundsPlayed: > 0 }) d[K("紀錄", "record")] = K("第一次玩", "first time playing");
+            // TMC mode: the online service's record of this employee (online practice rounds and earlier parties), counted by round
+            if (p.History?.Online is { RoundsPlayed: > 0 } o)
+            {
+                var r = new Dictionary<string, object?> { [K("玩過局數", "rounds_played")] = o.RoundsPlayed };
+                if (o.RoundsOnline > 0) r[K("線上局數", "rounds_online")] = o.RoundsOnline;
+                if (o.RoundWins > 0) { r[K("單局第一", "round_wins")] = o.RoundWins; evidence.Add("win"); evidence.Add("podium"); }
+                if (o.RoundPodiums > 0) { r[K("單局前三", "round_top_three")] = o.RoundPodiums; evidence.Add("podium"); }
+                if (o.FavouriteGame is { } fg) r[K("最常玩", "most_played_game")] = OnlineRecord.GameName(fg, f.Lang);
+                if (o.BestGame is { } bg) r[K("最拿手", "best_game")] = OnlineRecord.GameName(bg, f.Lang);
+                if (o.LastPlayed is { } lp) r[K("上次線上", "last_played_online")] = Ago(lp, f.Now, f.Lang);
+                d[K("線上紀錄", "online_record")] = r;
+            }
             if (p.Story.Count > 0) d[K("近況", "story_so_far")] = p.Story;
             players.Add(d);
         }

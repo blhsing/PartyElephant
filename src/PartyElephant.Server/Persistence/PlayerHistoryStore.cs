@@ -45,6 +45,26 @@ public sealed class PlayerHistoryStore
         lock (_gate) return names.Distinct(StringComparer.Ordinal).Select(_book.Lookup).OfType<PlayerRecord>().ToList();
     }
 
+    /// <summary>TMC mode: the records of these exact names, each with the online record of its employee ID (<paramref name="employeeIdOf"/>:
+    /// name → employee ID or null) attached. A TMC player without local games is included when there is an online record.</summary>
+    public List<PlayerRecord> Lookup(IEnumerable<string> names, Func<string, string?> employeeIdOf)
+    {
+        lock (_gate) return names.Distinct(StringComparer.Ordinal).Select(n => _book.Lookup(n, employeeIdOf(n))).OfType<PlayerRecord>().ToList();
+    }
+
+    /// <summary>Keeps a TMC player's online record (saved with the book). False when it has no employee ID.</summary>
+    public bool SetOnline(OnlineRecord record)
+    {
+        lock (_gate)
+        {
+            if (!_book.SetOnline(record)) return false;
+            try { _data.WriteAtomic(Path, _book.ToJson()); } catch (IOException) { }
+            return true;
+        }
+    }
+
+    public OnlineRecord? LookupOnline(string employeeId) { lock (_gate) return _book.LookupOnline(employeeId); }
+
     public int Count { get { lock (_gate) return _book.Count; } }
 
     /// <summary>Forgets every player and deletes the file.</summary>

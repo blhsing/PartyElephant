@@ -22,6 +22,14 @@ public sealed partial class GameHost
         public string? LastStateJson;
         public string? LastWeJson;
         public readonly Dictionary<string, Upload> Uploads = new();
+        // TMC mode (GameHost.Tmc.cs)
+        /// <summary>Told to sign in (`tmcNeeded`); its hello waits in <see cref="PendingHello"/>.</summary>
+        public bool AwaitingTmc;
+        public JsonElement? PendingHello;
+        /// <summary>The signed-in TMC identity of this phone (null = not a TMC phone).</summary>
+        public PartyElephant.Server.Online.TmcIdentity? Tmc;
+        public bool SigninBusy;
+        public readonly List<long> SigninAt = [];
     }
 
     private sealed class Upload
@@ -149,6 +157,7 @@ public sealed partial class GameHost
     {
         string? t = Str(m, "t");
         if (t == "hello") { HandleHello(c, m); return; }
+        if (t == "tmcSignin") { HandleTmcSignin(c, m); return; }
         if (c.PlayerId is not { } pid) return; // everything else needs a hello first
         switch (t)
         {
@@ -164,6 +173,7 @@ public sealed partial class GameHost
                 break;
             }
             case "setName":
+                if (c.Tmc is not null || EmployeeIdOf(Session.Player(pid)) is not null) { SendWelcome(c); break; }   // TMC: the AD name, never typed
                 if (Session.SetName(pid, Str(m, "name") ?? "") is { } r1) Reject(c.ConnId, r1, "name");
                 SendWelcome(c);
                 break;
@@ -269,7 +279,19 @@ public sealed partial class GameHost
         c.Key = key;
         c.Popup = Str(m, "client") != "browser";
         _log.LogInformation("Phone hello from {Ip}: client={Client}, popup={Popup}, ua={Ua}", c.Info?.RemoteIp, Str(m, "client"), c.Popup, Str(m, "ua"));
-        var res = Session.Hello(key, Str(m, "name"), Str(m, "avatarId"), Str(m, "lang"));
+        // TMC mode: a signed-in phone plays as "tmc:" + employee ID; one without a valid token signs in first (GameHost.Tmc.cs)
+        PartyElephant.Server.Online.TmcIdentity? tmc = null;
+        string helloKey = key;
+        c.Tmc = null;
+        if (Session.Settings.RequireTmcAuth)
+        {
+            if (TmcHello(c, key, m) is not { } th) return;
+            (helloKey, tmc) = th;
+            c.Key = helloKey;
+        }
+        c.AwaitingTmc = false;
+        c.PendingHello = null;
+        var res = tmc is null ? Session.Hello(key, Str(m, "name"), Str(m, "avatarId"), Str(m, "lang")) : Session.Hello(helloKey, null, null, Str(m, "lang"));
         if (res.Player is null)
         {
             Reject(c.ConnId, res.Rejects.FirstOrDefault(RejectReason.Invalid));
@@ -278,6 +300,7 @@ public sealed partial class GameHost
         }
         if (Bool(m, "vibration") is { } vib) Session.SetVibration(res.Player.Id, vib);
         BindPlayer(c, res.Player.Id);
+        if (tmc is not null) AfterTmcHello(c, res.Player, tmc, key);
         SendWelcome(c);
         PortalMarkJoined(c);
         foreach (var r in res.Rejects) Reject(c.ConnId, r, r is RejectReason.NameTaken or RejectReason.NameTooLong ? "name" : "avatar");
@@ -334,6 +357,7 @@ public sealed partial class GameHost
             nameWidth = p.Name is null ? 0 : NameRules.Width(p.Name),
             nameUnits = NameUnits,
             demo = Session.State.Demo,
+            tmc = c.Tmc is not null || EmployeeIdOf(p) is not null ? true : (bool?)null,   // TMC mode: the name is the AD name (no name box)
         });
         c.LastStateJson = null;
         _phonesDirty = true;

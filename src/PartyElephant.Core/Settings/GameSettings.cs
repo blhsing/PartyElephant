@@ -87,6 +87,21 @@ public sealed record GameSettings
     /// <summary>Last internet-sharing choice (free text owned by the network module, e.g. "usb:Ethernet 3").</summary>
     public string? Uplink { get; init; }
 
+    // ---- TMC sign-in (docs/TMC_LAPTOP_MODE.md): off by default, so a party without it behaves exactly as before ----
+    /// <summary>Phones joining this laptop sign in with their TMC account (verified by the online service), play under their AD name, and get
+    /// their online profile and history; round results are uploaded. Off (default) = today's join with a typed name.</summary>
+    public bool RequireTmcAuth { get; init; }
+    /// <summary>The one-time seed of <see cref="RequireTmcAuth"/> from the install marker (<see cref="SettingsSeeds"/>) has been applied; it is
+    /// never applied again, so the host can switch TMC sign-in off for good.</summary>
+    public bool TmcAuthSeeded { get; init; }
+    /// <summary>Base address of the Party Elephant online service (host API); null = <see cref="DefaultOnlineServiceUrl"/>.</summary>
+    public string? OnlineServiceUrl { get; init; }
+
+    public const string DefaultOnlineServiceUrl = "https://test-officialwebsite.azurewebsites.net/PartyElephant/";
+
+    /// <summary>The online service base address in effect (always ends with a slash).</summary>
+    public string EffectiveOnlineServiceUrl => OnlineServiceUrl is { Length: > 0 } u ? (u.EndsWith('/') ? u : u + "/") : DefaultOnlineServiceUrl;
+
     /// <summary>Free-form host-shell preferences (window/display, …) owned by the Godot game. Persisted as-is.</summary>
     public Dictionary<string, string> Display { get; init; } = new();
 
@@ -124,6 +139,9 @@ public sealed record GameSettings
         HotspotName = machine.HotspotName,
         HotspotPassword = machine.HotspotPassword,
         Uplink = machine.Uplink,
+        RequireTmcAuth = machine.RequireTmcAuth,
+        TmcAuthSeeded = machine.TmcAuthSeeded,
+        OnlineServiceUrl = machine.OnlineServiceUrl,
         Display = new Dictionary<string, string>(machine.Display ?? []),
     };
 
@@ -162,6 +180,7 @@ public sealed record GameSettings
             HotspotName = string.IsNullOrWhiteSpace(HotspotName) ? "PartyElephant" : HotspotName.Trim(),
             HotspotPassword = HotspotPassword is { Length: >= 8 and <= 63 } ? HotspotPassword : RandomPassword(),
             RoomCode = IsValidRoomCode(RoomCode) ? RoomCode : RandomRoomCode(),
+            OnlineServiceUrl = CleanServiceUrl(OnlineServiceUrl),
             Display = Display ?? new(),
         };
     }
@@ -180,6 +199,16 @@ public sealed record GameSettings
         var s = System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
         if (s.Length > MaxPartyText) s = s[..MaxPartyText].Trim();
         return s.Length == 0 ? null : s;
+    }
+
+    /// <summary>An absolute http(s) address, trimmed; anything else (or the default itself) is null.</summary>
+    public static string? CleanServiceUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return null;
+        var u = url.Trim();
+        if (!Uri.TryCreate(u, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return null;
+        if (!u.EndsWith('/')) u += "/";
+        return u == DefaultOnlineServiceUrl ? null : u;
     }
 
     private const string RoomAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

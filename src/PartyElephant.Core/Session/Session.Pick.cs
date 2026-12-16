@@ -71,6 +71,23 @@ public sealed partial class Session
         return PickResult.Ok;
     }
 
+    /// <summary>
+    /// TMC mode: presets a joining player's remembered kart choices (from the online profile) as if they had picked them before: the paint and
+    /// talent stay the player's "last pick" for <see cref="AssignPicks"/> (a paint held by another player falls back as usual) and the car goes
+    /// into <see cref="RallyGarage"/>. Choices made in this session are never overwritten; invalid values are ignored. True when anything was set.
+    /// </summary>
+    public bool PresetKart(int playerId, int? paint, string? talent, string? car)
+    {
+        var p = Player(playerId);
+        if (p is null || p.IsBot) return false;
+        bool any = false;
+        if (p.Paint is null && paint is { } pa && KartPaints.IsValid(pa)) { p.Paint = pa; any = true; }
+        if (p.Talent is null && talent is not null && KartTalents.IsValid(talent)) { p.Talent = talent; any = true; }
+        if (car is not null && !RallyGarage.ContainsKey(playerId) && RallyCars.All.Any(c => c.Id == car)) { RallyGarage[playerId] = car; any = true; }
+        if (any) Touch();
+        return any;
+    }
+
     private void TickPick()
     {
         var st = State;
