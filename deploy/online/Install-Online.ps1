@@ -8,7 +8,11 @@
      stand-in with the same assembly name that answers /PartyElephant/api/health and echoes WebSockets at
      /PartyElephant/online/ws) and zips it. -Package installs an existing zip of a publish folder instead.
   2. Over PowerShell remoting with the credential inventory row "aiservices local administrator" (column 5 user, column 6
-     password), copies it to aiservices, stops the service, replaces D:\PartyElephantOnline\app and registers the service
+     password), takes D:\PartyElephantOnline\install.lock on aiservices (one install at a time; a lock older than 30 minutes
+     is stale), copies the zip there (every hop - laptop to room b, room b to aiservices - is checked against the package's
+     size and SHA-256 and tried up to 3 times; each run stages under its own name), unpacks it to app.new beside the
+     running version and checks it, and only then stops the service, swaps app.new in for D:\PartyElephantOnline\app (a
+     damaged package never leaves the service stopped without an app) and registers the service
      (virtual account NT SERVICE\PartyElephantOnline; automatic, restart on failure) with its environment
      (ASPNETCORE_URLS=http://127.0.0.1:18130, PE_ONLINE_DATA, DOTNET_ENVIRONMENT=Production).
   3. Writes C:\ProgramData\AIServices\PartyElephantOnline\secrets.json from the inventory (Directory:Key, Tts:Key,
@@ -44,8 +48,15 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 # The part that runs where the inventory is (this PC or room b). Values are passed as parameters; it reads the secrets itself.
 $installer = @'
-param([string]$Zip, [int]$Port, [string]$CredentialsPath, [string]$Target, [bool]$Uninstall, [bool]$RemoveData)
+param([string]$Zip, [int]$Port, [string]$CredentialsPath, [string]$Target, [bool]$Uninstall, [bool]$RemoveData,
+      [string]$Sha256, [long]$Length, [string]$RunId)
 $ErrorActionPreference = 'Stop'
+if (-not $Uninstall) {
+    # the package as it arrived here (the copy from the laptop to room b has truncated a zip before)
+    $here = Get-Item -LiteralPath $Zip
+    $hereHash = (Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash
+    if ($Sha256 -and ($here.Length -ne $Length -or $hereHash -ne $Sha256)) { throw "The package at $Zip is damaged ($($here.Length) bytes, expected $Length); nothing was changed on $Target." }
+}
 $lines = [IO.File]::ReadAllLines($CredentialsPath, [Text.Encoding]::UTF8)
 function Get-Cell([string]$name, [int]$cell, [switch]$Optional) {
     $row = $lines | Where-Object { $_.StartsWith("| $name |") } | Select-Object -First 1
@@ -72,14 +83,49 @@ foreach ($section in $secretRows.Keys) {
 }
 if ($missing) { "warning: no inventory value for: $($missing -join '; ')" }
 
+if (-not $RunId) { $RunId = [guid]::NewGuid().ToString('N').Substring(0, 12) }
 $session = New-PSSession -ComputerName $Target -Credential $cred -Authentication Negotiate
+$locked = $false
+$incoming = "D:\PartyElephantOnline\incoming\$RunId.zip"
 try {
+    # One install at a time: D:\PartyElephantOnline\install.lock (created exclusively; one older than 30 minutes is stale).
+    $lock = Invoke-Command -Session $session -ArgumentList $RunId, $env:COMPUTERNAME -ScriptBlock {
+        param([string]$RunId, [string]$From)
+        $path = 'D:\PartyElephantOnline\install.lock'
+        New-Item -ItemType Directory -Path 'D:\PartyElephantOnline' -Force | Out-Null
+        foreach ($try in 1, 2) {
+            try {
+                $f = [IO.File]::Open($path, 'CreateNew', 'Write', 'None')
+                $w = New-Object IO.StreamWriter($f); $w.Write("$RunId from $From since $((Get-Date).ToString('s'))"); $w.Dispose()
+                return 'ok'
+            } catch {
+                if (-not (Test-Path -LiteralPath $path)) { throw }      # not "it exists": a real failure
+                $item = Get-Item -LiteralPath $path -ErrorAction SilentlyContinue
+                if ($try -eq 1 -and $item -and ((Get-Date) - $item.LastWriteTime).TotalMinutes -gt 30) { Remove-Item -LiteralPath $path -Force; continue }
+                return 'busy: ' + (Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue)
+            }
+        }
+    }
+    if ($lock -ne 'ok') { throw "Another install of PartyElephantOnline is running on $Target ($lock); nothing was changed." }
+    $locked = $true
+
     if (-not $Uninstall) {
         Invoke-Command -Session $session -ScriptBlock { New-Item -ItemType Directory -Path 'D:\PartyElephantOnline\incoming' -Force | Out-Null }
-        Copy-Item -LiteralPath $Zip -Destination 'D:\PartyElephantOnline\incoming\app.zip' -ToSession $session -Force
+        # copy, then check size and SHA-256 there; up to 3 tries
+        foreach ($try in 1..3) {
+            $got = 'nothing'
+            try {
+                Copy-Item -LiteralPath $Zip -Destination $incoming -ToSession $session -Force
+                $got = Invoke-Command -Session $session -ArgumentList $incoming -ScriptBlock {
+                    param([string]$p) "$((Get-Item -LiteralPath $p).Length) $((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash)" }
+            } catch { $got = "error: $($_.Exception.Message)" }
+            if ($got -eq "$((Get-Item -LiteralPath $Zip).Length) $hereHash") { "package copied to $Target and verified (SHA-256 $($hereHash.Substring(0, 12))...)"; break }
+            "copy to $Target, try $try of 3: got $got"
+            if ($try -eq 3) { throw "The package did not arrive whole on $Target after 3 tries; nothing was changed." }
+        }
     }
-    Invoke-Command -Session $session -ArgumentList $Port, $secrets, $Uninstall, $RemoveData -ScriptBlock {
-        param([int]$Port, [hashtable]$Secrets, [bool]$Uninstall, [bool]$RemoveData)
+    Invoke-Command -Session $session -ArgumentList $Port, $secrets, $Uninstall, $RemoveData, $incoming -ScriptBlock {
+        param([int]$Port, [hashtable]$Secrets, [bool]$Uninstall, [bool]$RemoveData, [string]$Incoming)
         $ErrorActionPreference = 'Stop'
         $ProgressPreference = 'SilentlyContinue'
         $name = 'PartyElephantOnline'
@@ -90,8 +136,9 @@ try {
         $secretsPath = Join-Path $data 'secrets.json'
 
         $service = Get-Service $name -ErrorAction SilentlyContinue
-        if ($service -and $service.Status -ne 'Stopped') { Stop-Service $name -Force; (Get-Service $name).WaitForStatus('Stopped', '00:00:30') }
+        function Stop-Online { if ($service -and (Get-Service $name).Status -ne 'Stopped') { Stop-Service $name -Force; (Get-Service $name).WaitForStatus('Stopped', '00:00:30') } }
         if ($Uninstall) {
+            Stop-Online
             if ($service) { & sc.exe delete $name | Out-Null; "service $name deleted" }
             if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force; "$root removed" }
             if ($RemoveData -and (Test-Path -LiteralPath $data)) { Remove-Item -LiteralPath $data -Recurse -Force; "$data removed" }
@@ -102,13 +149,27 @@ try {
             Where-Object { (Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue).ProcessName -ne 'PartyElephant.Online' }
         if ($busy) { throw "Port $Port is already in use on this host (pid $($busy[0].OwningProcess)); not installing." }
 
-        if (Test-Path -LiteralPath $appDir) { Remove-Item -LiteralPath $appDir -Recurse -Force }
+        # The new version is unpacked beside the running one (app.new) and checked; only then is the service stopped and the
+        # folders swapped, so a damaged package never leaves the service stopped without an app.
         # Expand-Archive does not load in the nested remote session on aiservices; ZipFile does.
         Add-Type -AssemblyName System.IO.Compression.FileSystem
-        [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path $root 'incoming\app.zip'), $appDir)
-        Remove-Item -LiteralPath (Join-Path $root 'incoming') -Recurse -Force
+        $newDir = Join-Path $root 'app.new'
+        $oldDir = Join-Path $root 'app.old'
+        try {
+            if (Test-Path -LiteralPath $newDir) { Remove-Item -LiteralPath $newDir -Recurse -Force }
+            [IO.Compression.ZipFile]::ExtractToDirectory($Incoming, $newDir)
+        } catch { throw "The package could not be unpacked ($($_.Exception.Message)); the running service was not touched." }
+        finally { Remove-Item -LiteralPath $Incoming -Force -ErrorAction SilentlyContinue }
+        if (-not (Test-Path -LiteralPath (Join-Path $newDir 'PartyElephant.Online.exe'))) {
+            Remove-Item -LiteralPath $newDir -Recurse -Force
+            throw "The package has no PartyElephant.Online.exe; the running service was not touched."
+        }
+        Stop-Online
+        if (Test-Path -LiteralPath $oldDir) { Remove-Item -LiteralPath $oldDir -Recurse -Force }
+        if (Test-Path -LiteralPath $appDir) { Rename-Item -LiteralPath $appDir -NewName 'app.old' }
+        Rename-Item -LiteralPath $newDir -NewName 'app'
+        Remove-Item -LiteralPath $oldDir -Recurse -Force -ErrorAction SilentlyContinue
         $exe = Join-Path $appDir 'PartyElephant.Online.exe'
-        if (-not (Test-Path -LiteralPath $exe)) { throw "The package has no PartyElephant.Online.exe" }
 
         if (-not $service) {
             & sc.exe create $name binPath= "`"$exe`"" start= auto obj= $account DisplayName= "Party Elephant Online (aiservices:$Port)" | Out-Null
@@ -163,7 +224,17 @@ try {
         if (-not $health) { throw "PartyElephantOnline did not answer /PartyElephant/api/health" }
         "INSTALL OK"
     }
-} finally { Remove-PSSession $session }
+} finally {
+    if ($locked) {
+        Invoke-Command -Session $session -ArgumentList $RunId, $incoming -ScriptBlock {
+            param([string]$RunId, [string]$Incoming)
+            Remove-Item -LiteralPath $Incoming -Force -ErrorAction SilentlyContinue
+            $path = 'D:\PartyElephantOnline\install.lock'
+            if ((Get-Content -LiteralPath $path -Raw -ErrorAction SilentlyContinue) -like "$RunId *") { Remove-Item -LiteralPath $path -Force }
+        }
+    }
+    Remove-PSSession $session
+}
 '@
 
 $zip = $null
@@ -189,20 +260,39 @@ try {
         }
         "package: $zip ($([int]((Get-Item -LiteralPath $zip).Length / 1MB)) MB)"
     }
+    # Every hop is checked against the package's size and SHA-256; every run stages under its own name, so two installs
+    # started at once cannot overwrite each other's package (the lock on aiservices then lets only one of them in).
+    $runId = [guid]::NewGuid().ToString('N').Substring(0, 12)
+    $length = if ($zip) { (Get-Item -LiteralPath $zip).Length } else { 0 }
+    $sha = if ($zip) { (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash } else { '' }
 
     if (Test-Path -LiteralPath $CredentialsPath) {
         & ([scriptblock]::Create($installer)) -Zip $zip -Port $Port -CredentialsPath $CredentialsPath -Target $Target `
-            -Uninstall ([bool]$Uninstall) -RemoveData ([bool]$RemoveData) 2>&1 | Tee-Object -Variable out | Out-Host
+            -Uninstall ([bool]$Uninstall) -RemoveData ([bool]$RemoveData) -Sha256 $sha -Length $length -RunId $runId 2>&1 | Tee-Object -Variable out | Out-Host
     } else {
         if (-not (Test-Path -LiteralPath $RoomB)) { throw "No inventory at $CredentialsPath and no room b helper at $RoomB" }
-        $remoteZip = "$RoomBStaging\app.zip"
-        if (-not $Uninstall) {
-            & $RoomB -Command "New-Item -ItemType Directory -Path '$RoomBStaging' -Force | Out-Null" | Out-Null
-            & $RoomB -CopyFrom $zip -CopyTo $remoteZip
-        }
         $q = { param($s) "'" + ($s -replace "'", "''") + "'" }
-        $call = "& { $installer } -Zip $(& $q $remoteZip) -Port $Port -CredentialsPath $(& $q $CredentialsPath) -Target $(& $q $Target) " +
-            "-Uninstall `$$([bool]$Uninstall) -RemoveData `$$([bool]$RemoveData); Remove-Item -LiteralPath $(& $q $RoomBStaging) -Recurse -Force -ErrorAction SilentlyContinue"
+        $stage = "$RoomBStaging\$runId"
+        $remoteZip = "$stage\app.zip"
+        if (-not $Uninstall) {
+            & $RoomB -Command "New-Item -ItemType Directory -Path $(& $q $stage) -Force | Out-Null" | Out-Null
+            foreach ($try in 1..3) {
+                $got = 'nothing'
+                try {
+                    & $RoomB -CopyFrom $zip -CopyTo $remoteZip
+                    $got = & $RoomB -Command "`$i = Get-Item -LiteralPath $(& $q $remoteZip); `"`$(`$i.Length) `$((Get-FileHash -LiteralPath $(& $q $remoteZip) -Algorithm SHA256).Hash)`""
+                } catch { $got = "error: $($_.Exception.Message)" }
+                if ("$got" -eq "$length $sha") { "package copied to room b and verified"; break }
+                "copy to room b, try $try of 3: got $got"
+                if ($try -eq 3) {
+                    & $RoomB -Command "Remove-Item -LiteralPath $(& $q $stage) -Recurse -Force -ErrorAction SilentlyContinue" | Out-Null
+                    throw "The package did not arrive whole on room b after 3 tries; nothing was changed on $Target."
+                }
+            }
+        }
+        $call = "try { & { $installer } -Zip $(& $q $remoteZip) -Port $Port -CredentialsPath $(& $q $CredentialsPath) -Target $(& $q $Target) " +
+            "-Uninstall `$$([bool]$Uninstall) -RemoveData `$$([bool]$RemoveData) -Sha256 $(& $q $sha) -Length $length -RunId $(& $q $runId) } " +
+            "finally { Remove-Item -LiteralPath $(& $q $stage) -Recurse -Force -ErrorAction SilentlyContinue }"
         & $RoomB -Command $call 2>&1 | Tee-Object -Variable out | Out-Host
     }
     if (-not ($out | Where-Object { "$_" -eq 'INSTALL OK' })) { throw 'The install on aiservices did not finish (see the errors above).' }
