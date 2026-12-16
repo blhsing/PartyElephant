@@ -115,7 +115,7 @@ export function paintTalent(tal, dial, paint, extraKey = '') {
  */
 export function makeLandscape(root, over) {
   const pose = new UiPose(), grav = new GravitySource(env.isIOS), steering = new Steering();
-  let rot = 0, key = '', sm = null;
+  let rot = 0, key = '', sm = null, lastUp = null, lastUpAt = 0;
   /** Up vector in viewport axes from the sensors (lightly smoothed), or null. */
   function sense(now) {
     const ori = motion.rawAt && now - motion.rawAt < 400 ? [motion.raw.beta, motion.raw.gamma] : null;
@@ -150,11 +150,14 @@ export function makeLandscape(root, over) {
     /** Per frame: sensors -> UI rotation -> wheel. */
     tick(now = performance.now()) {
       const up = sense(now);
+      if (up) { lastUp = up; lastUpAt = now; }
       layout(now, up);
       if (up) { const u = rotVec(up[0], up[1], rot); steering.feed(u[0], u[1]); }
     },
-    /** Re-applies the layout now (resize, orientation change). */
-    relayout() { layout(performance.now(), null); },
+    /** Re-applies the layout now (resize, orientation change, every screen update). With the newest sensor reading: without one, the
+     *  UiPose took "no reading" and restarted its 250 ms wait before turning the UI round, and the screens call this on every state change
+     *  (several a second in a game), so a phone held the other way (270 degrees in a locked portrait browser) never got its UI turned. */
+    relayout() { const now = performance.now(); layout(now, lastUp && now - lastUpAt < 400 ? lastUp : null); },
     /** The wheel angle in radians (clockwise positive): the world view turns back by this much. */
     rollRad() { return (steering.degrees() || 0) * Math.PI / 180; },
     uiX(clientX, clientY) { return uiXOf(rot, clientX, clientY); },

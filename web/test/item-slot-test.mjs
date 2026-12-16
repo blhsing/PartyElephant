@@ -54,7 +54,9 @@ let passed = 0, failed = 0;
 const check = (ok, what) => { if (ok) passed++; else { failed++; console.log('FAIL  ' + what); } };
 const BTN = { A: 1, C: 4, E: 16 };
 
+const only = process.env.PHONES ? process.env.PHONES.split(',') : null;       // PHONES=locked270,... runs only these
 for (const game of games) for (const [phone, P] of Object.entries(PHONES)) {
+  if (only && !only.includes(phone)) continue;
   const tag = `${game}/${phone}`;
   errors.length = 0;
   const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
@@ -75,14 +77,24 @@ for (const game of games) for (const [phone, P] of Object.entries(PHONES)) {
   // the input samples the screen hands the input loop (app.js inputLoop: ctl.sample() once per frame), here every 16 ms
   await ev(`(() => { const ctl = __rules.screen.ctl; globalThis.__bits = []; clearInterval(globalThis.__bt); globalThis.__bt = setInterval(() => { try { __bits.push(ctl.sample().b | 0); } catch (e) { __bits.push(-1); } }, 16); })()`);
   // a phone with motion sensors (as the user's Android): gravity along the device x axis held sideways (+x: the UI turns 90, -x: -90)
+  // Both readings the wheel takes (GravitySource: deviceorientation first, then accelerationIncludingGravity) agree, every 30 ms: with
+  // only the acceleration faked, the orientation the browser itself reports (level, beta = gamma = 0) won and the -90 turn came late or
+  // never (the layout then turned in the middle of the taps). The browser's own events get the same pose (DeviceOrientation override).
   if (P.force) {
-    await ev(`(async () => { const { motion } = await import('/js/sensors.js'); motion.status = 'granted'; const g = ${P.force > 0 ? 9.8 : -9.8};
-      clearInterval(globalThis.__gt); globalThis.__gt = setInterval(() => { motion.acc = [g, 0, 0]; motion.accAt = performance.now(); }, 30); })()`);
-    await sleep(1200);
-    const rot = await ev('document.documentElement.className');
-    // (the emulated gravity does not always turn a UI already turned the other way: then this phone runs as the 90 degree one)
-    if (!rot.includes(P.force === 90 ? 'rot90' : 'rot270')) console.log(`note  ${tag}: the UI stayed ${rot.match(/rot\d+/)} (emulated sensors)`);
-    check(/rot(90|270)/.test(rot), `${tag}: the UI is turned (${rot})`);
+    const gamma = P.force > 0 ? -90 : 90, g = P.force > 0 ? 9.8 : -9.8;      // planeFromOrientation(0, gamma) = [-sin(gamma), 0] = [g / 9.8, 0]
+    await call('DeviceOrientation.setDeviceOrientationOverride', { alpha: 0, beta: 0, gamma }, sessionId).catch(() => {});
+    await ev(`(async () => { const { motion } = await import('/js/sensors.js'); motion.status = 'granted';
+      const feed = () => { const now = performance.now(); motion.raw.beta = 0; motion.raw.gamma = ${gamma}; motion.rawAt = now; motion.acc = [${g}, 0, 0]; motion.accAt = now; };
+      feed(); clearInterval(globalThis.__gt); globalThis.__gt = setInterval(feed, 30); })()`);
+    const want = P.force > 0 ? 'rot90' : 'rot270';
+    let rot = '';
+    for (let i = 0; i < 40; i++) { rot = await ev('document.documentElement.className'); if (rot.split(' ').includes(want)) break; await sleep(100); }
+    if (process.env.VERBOSE) console.log(tag, await ev(`(async () => { const { motion } = await import('/js/sensors.js'); const d = await import('/js/rallydrive.js'); const gs = new d.GravitySource(false); const now = performance.now();
+      const up = gs.read(motion.rawAt && now - motion.rawAt < 400 ? [motion.raw.beta, motion.raw.gamma] : null, motion.acc && now - motion.accAt < 400 ? motion.acc : null);
+      const p = new d.UiPose(); return JSON.stringify({ st: motion.status, raw: motion.raw, rawAge: now - motion.rawAt, acc: motion.acc, up, pick: p.pick(true, up, now), w: innerWidth, h: innerHeight, sa: screen.orientation && screen.orientation.angle, root: document.querySelector('.ra-root').style.transform }); })()`));
+    check(rot.split(' ').includes(want), `${tag}: the UI is turned ${P.force} degrees (${rot})`);
+    await sleep(400);          // settled: no turn after this (the taps below aim at the slots' places now)
+    check(await ev('document.documentElement.className') === rot, `${tag}: the UI stays turned`);
   }
   const touch = (type, pts) => call('Input.dispatchTouchEvent', { type, touchPoints: pts }, sessionId);
   const samplesWith = async (bit) => { const bits = await ev('__bits.slice()'); return { n: bits.filter((b) => b > 0 && (b & bit)).length, seen: [...new Set(bits)].join(',') }; };
@@ -105,14 +117,24 @@ for (const game of games) for (const [phone, P] of Object.entries(PHONES)) {
     r = await samplesWith(bit);
     check(r.n >= 3, `${tag}: a tap on slot ${n + 1} followed by a 200 ms frame still goes out in 3+ input samples (${r.n}; bits ${r.seen})`);
     // a tap while a thumb holds the gas (right half, low)
-    const gas = await ev(`(() => { const z = document.querySelector('.ra-zone.right'); const r = z.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height * 0.75 }; })()`);
-    await touch('touchStart', [{ x: gas.x, y: gas.y, id: 2 }]); await sleep(80);
+    // the thumb's place: where a right thumb rests, the lower outer part of the gas half in the UI's own axes (the zone's corner mapped
+    // through the turn), clear of the practice card in the middle
+    const gas = await ev(`(() => { const z = document.querySelector('.ra-zone.right'); const r = z.getBoundingClientRect(), w = z.offsetWidth, hh = z.offsetHeight;
+      const m = new DOMMatrix(getComputedStyle(document.querySelector('.ra-root')).transform); const root = document.querySelector('.ra-root');
+      const ux = root.offsetWidth - w * 0.3, uy = hh * 0.8; const p = m.transformPoint(new DOMPoint(ux, uy));
+      const e = document.elementFromPoint(p.x, p.y); return { x: p.x, y: p.y, top: e ? (e.closest('.ra-zone.right') ? 'gas' : (e.className || e.tagName)) : null }; })()`);
+    check(gas.top === 'gas', `${tag}: the gas zone is under the thumb (${gas.top} at ${gas.x.toFixed(0)},${gas.y.toFixed(0)})`);
+    await touch('touchStart', [{ x: gas.x, y: gas.y, id: 2 }]); await sleep(120);
     await ev('__bits.length = 0');
-    await touch('touchStart', [{ x: gas.x, y: gas.y, id: 2 }, { x: at.x, y: at.y, id: 3 }]); await sleep(50);
-    await touch('touchEnd', [{ x: gas.x, y: gas.y, id: 2 }]); await sleep(200);
-    await touch('touchEnd', []); await sleep(100);
+    // a second finger on the slot while the thumb stays on the gas; CDP's touchEnd lists the points that are lifted: the slot finger,
+    // then (after a check that the gas is still held) the thumb
+    await touch('touchStart', [{ x: gas.x, y: gas.y, id: 2 }, { x: at.x, y: at.y, id: 3 }]); await sleep(60);
+    await touch('touchEnd', [{ x: at.x, y: at.y, id: 3 }]); await sleep(250);
+    const gasHeld = await ev('__bits.slice(-3)');
+    await touch('touchEnd', [{ x: gas.x, y: gas.y, id: 2 }]); await sleep(150);
     r = await samplesWith(bit);
     check(r.n >= 3, `${tag}: a tap on slot ${n + 1} with a thumb on the gas goes out in 3+ input samples (${r.n}; bits ${r.seen})`);
+    check(gasHeld.every((b) => b & BTN.A), `${tag}: the gas stays held through the slot tap (last samples ${gasHeld.join(',')})`);
   }
   check(errors.length === 0, `${tag}: no page errors (${errors.slice(0, 2).join(' | ')})`);
   await call('Target.closeTarget', { targetId });
