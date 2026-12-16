@@ -12,7 +12,7 @@ public class TrapdoorPhoneViewTests
 {
     private sealed class Rig
     {
-        public readonly TrapdoorTwirl G = new();
+        public readonly TrapdoorTwirl G = new() { PhoneViews = true };
         public readonly List<MinigamePlayer> Players;
         private readonly Dictionary<int, PlayerInput> _in = new();
         public Rig(int n, bool practice = false)
@@ -184,6 +184,16 @@ public class TrapdoorPhoneViewTests
         var part = CoreJson.Serialize(r.View(0));
         Assert.True(part.Length < 1500, $"view {part.Length} bytes");
         Assert.True(json.Length < 2300, $"full {json.Length} bytes");
+    }
+
+    [Fact]
+    public void Off_by_default_so_the_party_laptops_phones_get_no_view_stream()
+    {
+        Assert.False(TrapdoorTwirl.DefaultPhoneViews);
+        var g = MinigameRegistry.Create("trapdoor");
+        g.Start(MinigameSimTests.MakePlayers(3), 1, false);
+        g.Tick(new Dictionary<int, PlayerInput>());
+        Assert.Null(g.PhoneView(MinigameSimTests.MakePlayers(3)[0].PlayerId, true));
     }
 
     [Fact]

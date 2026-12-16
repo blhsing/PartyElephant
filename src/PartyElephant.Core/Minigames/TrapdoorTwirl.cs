@@ -631,6 +631,11 @@ public sealed class TrapdoorTwirl : SimBase
     /// <summary>A new phone view sample is taken at most this often (ticks): 4 → 15 a second at the direct channel's 33 ms polls,
     /// 10 a second at the relay's 50 ms. Between samples the same object is returned, so the host skips the unchanged body.</summary>
     public const int ViewEveryTicks = 4;
+    /// <summary>Process default for <see cref="PhoneViews"/>: off, so the party laptop's phones get no `view` stream (they show the
+    /// portrait controller); the online service turns it on at startup.</summary>
+    public static bool DefaultPhoneViews { get; set; }
+    /// <summary>Whether <see cref="PhoneView"/> answers (the online landscape view and the browser TV view); null otherwise.</summary>
+    public bool PhoneViews { get; set; } = DefaultPhoneViews;
     private TrapdoorView? _view;
     private Phase _viewPhase;
     private bool _viewFinished;
@@ -641,7 +646,7 @@ public sealed class TrapdoorTwirl : SimBase
     /// </summary>
     public override object? PhoneView(int playerId, bool full)
     {
-        if (N == 0) return null;
+        if (N == 0 || !PhoneViews) return null;
         if (_view is null || TickNo - _view.N >= ViewEveryTicks || TickNo < _view.N || _phase != _viewPhase || IsFinished != _viewFinished)
         {
             _view = BuildView();

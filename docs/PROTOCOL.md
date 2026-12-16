@@ -567,7 +567,8 @@ frame small (≈ 6.6 KB).
 - Haptics: `tap` at countdown start; `tick` in each of the last 3 s for players standing where the sector will stop
   (or under it now, before the slow-down has started); `out` on the drop.
 - **Phone view** (`view`, a `TrapdoorView`; for the online landscape view `web/play/js/trapdoor3d.js` and the browser TV view): the
-  whole stage, the same for every phone and for a spectator id. A new sample at most every 4 ticks (`ViewEveryTicks`: ≈ 15/s at
+  whole stage, the same for every phone and for a spectator id. Off unless `TrapdoorTwirl.DefaultPhoneViews` (or the instance's
+  `PhoneViews`) is on: the online service turns it on; the party laptop's phones keep the portrait controller and get no stream. A new sample at most every 4 ticks (`ViewEveryTicks`: ≈ 15/s at
   the direct channel's 33 ms polls, 10/s on the relay), at once on a phase change or the end; between samples the same body
   comes back, so the host skips it. `n` = the sample's tick (interpolate on `n`, not on the message's `k`), `w` wave, `ph` (0 sweep,
   1 count, 2 drop, 3 rest), `cd` countdown (cs), `a` / `av` / `aa` angle (mrad), angular velocity (mrad/s), acceleration (mrad/s²)

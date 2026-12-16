@@ -260,6 +260,11 @@
   "play.won": "You win!",
   "play.done": "All done!",
   "play.watchTv": "Watch the TV",
+  "td.wave": "Go {n}/{total}",
+  "td.twoTraps": "Two trapdoors!",
+  "td.oneSafe": "Only one safe quarter!",
+  "td.loading": "Setting up the stage…",
+  "td.you": "YOU",
 
   "mg.common.watch": "You're out. Watch the TV and cheer!",
   "mg.common.respawning": "Back in a moment…",

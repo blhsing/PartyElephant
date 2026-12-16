@@ -9,6 +9,7 @@ import { createController, needsMotion } from './controllers.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
 import { makeDrive } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
+import { makeTrapdoorLand, landscapeView } from './trapdoorscreen.js';
 import { badgeImg } from './icons3d.js';
 import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels, RESOLUTIONS, resolutionPref, setResolutionPref } from './gpucaps.js';
 
@@ -427,6 +428,7 @@ export function playScreen() {
   const mg = S.st.minigame;
   const sc = scheme(mg);
   if (sc === 'drive') return mg.id === 'pop' ? makePop(mg, { openRules, openSettings }) : makeDrive(mg, { openRules, openSettings });   // Jingle Rally: its own landscape screen
+  if (landscapeView(mg.id)) return makeTrapdoorLand(mg, { openRules });   // online: the TV's Trapdoor screen in landscape with the overlay controls
   const ctl = createController(sc, mg.id);
   if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
   const hint = h('div.hintline');

@@ -432,7 +432,7 @@ void main() {
 
 
 // ================================================================ assets
-async function fetchBin(url) {
+export async function fetchBin(url) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(url + ': ' + r.status);
   const bytes = await inflate(await r.arrayBuffer());
@@ -443,7 +443,7 @@ async function fetchBin(url) {
   const blob = bytes.slice(8 + jl);   // own buffer: aligned typed-array views
   return { magic, meta, blob: blob.buffer };
 }
-function loadImage(url) {
+export function loadImage(url) {
   return new Promise((res, rej) => {
     const im = new Image();
     im.onload = () => res(im);
@@ -452,14 +452,14 @@ function loadImage(url) {
   });
 }
 let shared = null;   // index, clips, emotes: loaded once per page
-function loadShared() {
+export function loadShared() {
   if (!shared) shared = Promise.all([fetch(ASSET('index.json')).then((r) => { if (!r.ok) throw new Error('index'); return r.json(); }), fetchBin(ASSET('anims.bin')), loadImage(ASSET('emotes.webp'))])
     .then(([index, anims, emotes]) => ({ index, anims: parseClips(anims), emotes }))
     .catch((e) => { shared = null; throw e; });
   return shared;
 }
 const avatarCache = new Map();
-function loadAvatar(id) {
+export function loadAvatar(id) {
   if (!avatarCache.has(id)) avatarCache.set(id, Promise.all([fetchBin(ASSET('av/' + id + '.bin')), loadImage(ASSET('av/' + id + '.webp'))])
     .then(([mesh, tex]) => ({ mesh, tex })).catch((e) => { avatarCache.delete(id); throw e; }));
   return avatarCache.get(id);
@@ -480,7 +480,7 @@ export function resolveAvatar(id) {
   if (m) h = (Number(m[1]) * 29 + 5) >>> 0;
   return AVATAR_IDS[h % AVATAR_IDS.length];
 }
-function parseClips(a) {
+export function parseClips(a) {
   const clips = {};
   for (const c of a.meta.clips) {
     const tracks = c.tracks.map((t) => ({
@@ -518,7 +518,7 @@ const STYLE_REACT = {
 /** The style part of an avatar id (f-cool-01 → cool); unknown = cute (AvatarFaces.StyleOf). */
 export function styleOf(id) { const st = String(id || '').split('-')[1]; return st === 'cool' || st === 'evil' ? st : 'cute'; }
 
-class Avatar {
+export class Avatar {
   constructor(gl, data, sh, seed, style = 'cute') {
     const { meta, blob } = data.mesh;
     this.meta = meta;
@@ -1267,3 +1267,6 @@ export async function createSizzle3D(opts = {}) {
     },
   };
 }
+
+/** The avatar and particle programs, for the other views that draw these avatars (trapdoor3d.js). */
+export const AVATAR_SHADERS = { VS_SKIN, FS_SKIN, VS_PART, FS_PART, GLSL_HEAD };
