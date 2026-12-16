@@ -103,12 +103,12 @@ function screenOff(scName, { up = 2, down = 2, every = 2, at = 150, gap = 600, a
 for (const [sc, net] of [['straight', { up: 1, down: 1 }], ['slalom', { up: 2, down: 2 }], ['route_veil_heavy', { up: 4, down: 3 }]]) for (const resumeFirst of [true, false]) {
   const r = screenOff(sc, { resumeFirst, ...net }), base = screenOff(sc, { ...net, gap: 0, withResume: false });   // base: the same drive, never away
   await test(`${sc} start, rtt ${((net.up + net.down) * TICK).toFixed(0)} ms, ${resumeFirst ? 'resume then the backlog' : 'the backlog then resume'}: after 10 s away the kart drives on with the server's (end speed ${r.speed.toFixed(1)} m/s; shown vs server mean ${r.mean.toFixed(2)} p95 ${r.p95.toFixed(2)} max ${r.max.toFixed(2)} m, ${r.back} backward steps, ${r.snaps} snaps; never away p95 ${base.p95.toFixed(2)})`, () => {
-    assert.equal(r.resumes, 1);
+    assert.ok(r.resumes >= 1, 'resumes ' + r.resumes);     // the backlog first: the predictor resumes by itself, then the page again
     assert.ok(r.n > 300, 'samples ' + r.n);
     assert.ok(r.speed > 12, 'end speed ' + r.speed);
     assert.ok(r.p95 < base.p95 + 0.4, 'p95 ' + r.p95); assert.ok(r.max < 2.5, 'max ' + r.max);
     assert.equal(r.back, 0, 'backward steps');
-    assert.ok(r.snaps <= 1, 'snaps ' + r.snaps);
+    assert.equal(r.snaps, 0, 'snaps');
   });
 }
 await test(`a round trip of seconds (a ping across the freeze) is capped at ${MAX_RTT_MS} ms`, () => {
@@ -267,7 +267,7 @@ async function browserPart() {
       await test(`${tag}: gas and brake held before the screen goes off (bits ${before})`, () => { assert.equal(before & 3, 3); });
       // the screen goes off: hidden, then the page frozen for 2.5 s (no frames, no timers: the main thread held, as a frozen page; a page
       // frozen through DevTools, Page.setWebLifecycleState, got no animation frames in headless Chrome afterwards); the server's kart coasts
-      await ev(`(() => { globalThis.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); __srv.frames.length = 0; })()`);
+      await ev(`(() => { globalThis.__vis = 'hidden'; document.dispatchEvent(new Event('visibilitychange')); __srv.frames.length = 0; __srv.snaps0 = __rules.screen.ctl.predictor.stats.snaps; })()`);
       await ev('(() => { const t = performance.now(); while (performance.now() - t < 2500); })()');
       // back: visible; nothing is held until a finger says so (the brake finger has gone; its end never came)
       await ev(`(() => { globalThis.__vis = 'visible'; document.dispatchEvent(new Event('visibilitychange')); })()`);
@@ -280,9 +280,9 @@ async function browserPart() {
       const res = await ev(`(() => { const pr = __rules.screen.ctl.predictor; const f = __srv.frames; let back = 0, moving = 0;
         for (let i = 1; i < f.length; i++) { const a = f[i - 1], b = f[i], sv = Math.hypot(b.svx, b.svz); if (sv < 3) continue; moving++; if ((b.x - a.x) * b.svx + (b.z - a.z) * b.svz < -0.25 * sv) back++; }
         const last = f[f.length - 1] || {}; const err = f.slice(-60).map((r) => Math.hypot(r.x - r.sx, r.z - r.sz)).sort((a, b) => a - b);
-        return { resumes: pr.stats.resumes || 0, back, moving, frames: f.length, bits: __srv.bits, speed: Math.hypot(last.svx || 0, last.svz || 0), dist: f.length ? Math.hypot(last.sx - f[0].sx, last.sz - f[0].sz) : 0, errMed: err[err.length >> 1] ?? -1, errMax: err[err.length - 1] ?? -1, burst: __srv.burst }; })()`);
+        return { snaps: pr.stats.snaps - __srv.snaps0, resumes: pr.stats.resumes || 0, back, moving, frames: f.length, bits: __srv.bits, speed: Math.hypot(last.svx || 0, last.svz || 0), dist: f.length ? Math.hypot(last.sx - f[0].sx, last.sz - f[0].sz) : 0, errMed: err[err.length >> 1] ?? -1, errMax: err[err.length - 1] ?? -1, burst: __srv.burst }; })()`);
       await test(`${tag}: right after the page is back the fingers whose touchend never came are let go (bits ${right})`, () => { assert.equal(right & 3, 0); });
-      await test(`${tag}: the prediction started over from the server (resumes ${res.resumes}; the backlog came as a burst of ${res.burst} views)`, () => { assert.ok(res.resumes >= 1); });
+      await test(`${tag}: the prediction started over from the server, no snap (resumes ${res.resumes}, snaps ${res.snaps}; the backlog came as a burst of ${res.burst} views)`, () => { assert.ok(res.resumes >= 1); assert.equal(res.snaps, 0, 'snaps'); });
       await test(`${tag}: the thumb still on the gas is held again on its next move, the brake stays free (bits ${res.bits})`, () => { assert.equal(res.bits & 3, 1); });
       await test(`${tag}: the kart drives on with the server's: ${res.back} frames jumping back (25 cm or more) of ${res.moving} moving, ${res.dist.toFixed(0)} m driven, speed ${res.speed.toFixed(1)} m/s (${res.frames} frames), shown vs server median ${res.errMed.toFixed(2)} max ${res.errMax.toFixed(2)} m`, () => {
         assert.ok(res.moving > 30, 'moving frames ' + res.moving);
