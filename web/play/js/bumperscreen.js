@@ -10,6 +10,7 @@ import { icon, btn, slotInfo } from './widgets.js';
 import { S, send, slotOf, playerById, players } from './store.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { controllerOverlay, orientUi } from './controlleroverlay.js';
+import { turnPrompt, NEUTRAL } from './turnprompt.js';
 import { createBumper3D } from './bumper3d.js';
 import { bumperOwnPredictor } from './bumperpredict.js';
 
@@ -86,6 +87,7 @@ export function makeBumper(mg, helpers = {}) {
 
   // ------------------------------------------------------------ landscape turn (a portrait browser held sideways)
   const orient = orientUi(root, { onChange: () => { pad.relayout(); } });
+  const turnUp = turnPrompt({ kind: 'game', upright: () => !orient.land });     // "Turn your phone sideways" while the portrait layout shows (turnprompt.js): inputs neutral meanwhile
   document.documentElement.classList.add('bb-on');
 
   // ------------------------------------------------------------ knock-out feed (the TV's elimination chips) and the count of balls in
@@ -110,7 +112,7 @@ export function makeBumper(mg, helpers = {}) {
   // ------------------------------------------------------------ the controller object (app.js input loop and `view` routing)
   const ctl = {
     el: root,
-    sample: () => pad.sample(),
+    sample: () => (turnUp.shown ? { ...NEUTRAL } : pad.sample()),
     feedback: (fb) => pad.feedback(fb),
     /** Every `in` packet app.js sends: the own ball moves on it at once. */
     onSent(seq, pkt) { own.input(seq, pkt); },
@@ -126,7 +128,7 @@ export function makeBumper(mg, helpers = {}) {
       destroyed = true;
       if (view) view.destroy();
       pad.destroy();
-      orient.destroy();
+      orient.destroy(); turnUp.destroy();
       document.documentElement.classList.remove('bb-on');
       if (rules) rules.close();
     },

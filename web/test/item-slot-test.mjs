@@ -94,7 +94,9 @@ for (const game of games) for (const [phone, P] of Object.entries(PHONES)) {
       const p = new d.UiPose(); return JSON.stringify({ st: motion.status, raw: motion.raw, rawAge: now - motion.rawAt, acc: motion.acc, up, pick: p.pick(true, up, now), w: innerWidth, h: innerHeight, sa: screen.orientation && screen.orientation.angle, root: document.querySelector('.ra-root').style.transform }); })()`));
     check(rot.split(' ').includes(want), `${tag}: the UI is turned ${P.force} degrees (${rot})`);
     await sleep(400);          // settled: no turn after this (the taps below aim at the slots' places now)
-    check(await ev('document.documentElement.className') === rot, `${tag}: the UI stays turned`);
+    // (the turn classes only: html.turn-up comes and goes with the turn prompt, turnprompt.js, while the sensors start)
+    const turnOf = (c) => c.split(' ').filter((x) => /^rot\d+$/.test(x)).join(' ');
+    check(turnOf(await ev('document.documentElement.className')) === turnOf(rot), `${tag}: the UI stays turned`);
   }
   const touch = (type, pts) => call('Input.dispatchTouchEvent', { type, touchPoints: pts }, sessionId);
   const samplesWith = async (bit) => { const bits = await ev('__bits.slice()'); return { n: bits.filter((b) => b > 0 && (b & bit)).length, seen: [...new Set(bits)].join(',') }; };

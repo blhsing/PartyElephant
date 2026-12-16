@@ -17,6 +17,7 @@ import { play, vibrate, flash, confetti } from './fx.js';
 import { onGraphicsChange } from './gpucaps.js';
 import { TouchSteer, packButtons, BTN } from './rallydrive.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent, resumeWatch } from './drivepad.js';
+import { turnPrompt } from './turnprompt.js';
 import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, ITEM_IDS, meStatus, rivalState, slotButtons, popTalent } from './popdrive.js';
 import { PopScreenFx } from './popfx.js';
 import { icon3d, preload, TALENT_IDS, TALENT_COLOR, iconKey, CHIP_ICON } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
@@ -89,6 +90,7 @@ export function makePop(mg, helpers = {}) {
 
   // ------------------------------------------------------------ landscape layout (drawn by us, no orientation lock) and the wheel
   const lands = makeLandscape(root, over);
+  const turn = turnPrompt({ kind: 'drive' });     // "Turn your phone sideways" while it is held upright (turnprompt.js): inputs neutral meanwhile
   const steering = lands.steering;
   steering.sens = st.sens;
   const layout = () => lands.relayout();
@@ -158,6 +160,7 @@ export function makePop(mg, helpers = {}) {
     const { item, item2 } = slotButtons(slotTap[0].on || keys.has('z'), slotTap[1].on || keys.has('c'), st.serverMe && st.serverMe.it, grem);
     pad.steer = s; pad.accelHeld = accel; pad.brakeHeld = brake; pad.item = item || item2;
     pad.b = packButtons({ accel, brake, auto: st.auto, item, item2, talent: items.talent.tap.on || keys.has('x') });
+    if (turn.shown) { pad.steer = 0; pad.b = 0; pad.accelHeld = false; pad.brakeHeld = false; }
     return pad;
   }
   const padForPredictor = () => ({ steer: pad.steer, accel: !!(pad.b & BTN.A), brake: !!(pad.b & BTN.B), item: pad.item });
@@ -317,7 +320,7 @@ export function makePop(mg, helpers = {}) {
       st.destroyed = true; cancelAnimationFrame(raf); offGfx(); away.destroy(); clearTimeout(showSlowHint.t);
       removeEventListener('resize', layout); removeEventListener('keydown', onKeyDown); removeEventListener('keyup', onKeyUp); removeEventListener('blur', onBlur);
       if (screen.orientation && screen.orientation.removeEventListener) screen.orientation.removeEventListener('change', layout);
-      document.documentElement.classList.remove('drive-on'); lands.destroy();
+      document.documentElement.classList.remove('drive-on'); lands.destroy(); turn.destroy();
       if (st.renderer) st.renderer.destroy();
       if (rules) rules.close();
       if (globalThis.__pePop && globalThis.__pePop.ctl === ctl) delete globalThis.__pePop;
@@ -332,20 +335,17 @@ export function makePop(mg, helpers = {}) {
   }
   function paintCard() {
     if (!(S.phase === 'practice' || S.phase === 'countdown')) { card.hidden = true; return; }
-    // "turn your phone sideways": the phone is held upright (from gravity; without sensors: a portrait page)
-    const portrait = sensorUsable() ? Math.abs(steering.degrees()) > 55 : window.innerHeight > window.innerWidth, mode = touchMode();
+    const mode = touchMode();
     let kind = '';
     if (env.needsMotionTap && motion.status === 'unknown') kind = 'motion';
     else if (mode && S.phase === 'practice' && !st.touchShown) kind = 'touch';
-    if (!kind && portrait && !st.turnDismissed && S.phase === 'practice') kind = 'turn';
-    const key = kind + '|' + getLang() + '|' + portrait;
+    const key = kind + '|' + getLang();
     if (card.dataset.key === key) { card.hidden = !kind; return; }
     card.dataset.key = key; card.hidden = !kind;
     if (!kind) return;
     const phone = h('div.ra-phone', { html: icon('phone').outerHTML });
     if (kind === 'motion') card.replaceChildren(phone, h('p', t('motion.holdSteer')), btn({ label: t('motion.enable'), kind: 'gold', icon: 'phone', block: false, onclick: async () => { await requestMotion(); play('ready', 0.7); vibrate('tap'); changed(); } }));
     else if (kind === 'touch') card.replaceChildren(h('p', t('rally.calibrate.touch')), btn({ label: t('rules.gotIt'), kind: 'green', small: true, block: false, onclick: () => { st.touchShown = true; paintCard(); } }));
-    else card.replaceChildren(phone, h('p', t('rally.turn')), h('p.fine', t('rally.turnTip')), btn({ label: t('rules.gotIt'), kind: 'green', small: true, block: false, onclick: () => { st.turnDismissed = true; paintCard(); } }));
   }
 
   function update() {

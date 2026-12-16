@@ -222,7 +222,7 @@ export function kartHud(C, game, view) {
   let mapBounds = null, mapLine = null;
   function drawMap() {
     const m = view.map(); if (!m) return;
-    const r = canvas.getBoundingClientRect(); if (!r.width) return;
+    const r = { width: canvas.clientWidth, height: canvas.clientHeight }; if (!r.width) return;     // its own axes (the view may be turned, tv.js)
     const dpr = Math.min(2, globalThis.devicePixelRatio || 1), W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
     const c = canvas.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H);

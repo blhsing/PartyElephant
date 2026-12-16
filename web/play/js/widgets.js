@@ -314,6 +314,7 @@ export function navGuard() {
 // link veils (#pause, #link) turn the same way and scroll the same way.
 function uiTurn() {
   const c = document.documentElement.classList;
+  if (c.contains('turn-up')) return 0;      // the turn prompt is up: the sheets stand upright (turnprompt.js, app.css html.turn-up)
   return c.contains('rot90') ? 90 : c.contains('rot270') ? -90 : c.contains('rot180') ? 180 : 0;
 }
 export function turnedScroll(body) {
