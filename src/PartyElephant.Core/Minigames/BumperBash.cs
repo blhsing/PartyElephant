@@ -548,6 +548,11 @@ public sealed class BumperBash : SimBase
     /// <summary>The phone view is sampled on every <see cref="ViewEveryTicks"/>-th tick (15 Hz): between samples PhoneView is null, so
     /// a host polling it every 33–50 ms sends about 15 views a second (the phone interpolates between them).</summary>
     public const int ViewEveryTicks = 4;
+    /// <summary>Process default for <see cref="PhoneViews"/>: off, so the party laptop's phones get no `view` stream (they keep the
+    /// portrait pad); the online service turns it on at startup.</summary>
+    public static bool DefaultPhoneViews { get; set; }
+    /// <summary>Whether <see cref="PhoneView"/> answers (the online landscape view); <see cref="SpectatorView"/> always does.</summary>
+    public bool PhoneViews { get; set; } = DefaultPhoneViews;
 
     private int BallState(int i) => Gone[i] && _st[i] != St.Fall ? 3 : _st[i] switch
     {
@@ -563,7 +568,7 @@ public sealed class BumperBash : SimBase
     /// unknown player and between the 15 Hz samples (<see cref="ViewEveryTicks"/>); <paramref name="full"/> is never throttled.</summary>
     public override object? PhoneView(int playerId, bool full)
     {
-        if (!Index.ContainsKey(playerId)) return null;
+        if (!PhoneViews || !Index.ContainsKey(playerId)) return null;
         if (!full && TickNo % ViewEveryTicks != 0) return null;
         return SpectatorView(full);
     }

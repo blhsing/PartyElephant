@@ -99,6 +99,7 @@ public static class OnlineApp
         // the online landscape views (Glide, Trapdoor) send the whole scene to phones and the TV view; off in the party laptop build
         PartyElephant.Core.Minigames.GlideAcademy.PhoneViewEnabled = true;
         PartyElephant.Core.Minigames.TrapdoorTwirl.DefaultPhoneViews = true;
+        PartyElephant.Core.Minigames.BumperBash.DefaultPhoneViews = true;
 
         var app = builder.Build();
         Configure(app);

@@ -16,7 +16,7 @@ public class BumperPhoneViewTests
 
     private sealed class Rig
     {
-        public readonly BumperBash G = new();
+        public readonly BumperBash G = new() { PhoneViews = true };
         public readonly List<MinigamePlayer> Players;
         public readonly Dictionary<int, PlayerInput> In = new();
         public Rig(int n, bool practice = false)
