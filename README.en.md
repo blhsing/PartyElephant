@@ -464,10 +464,10 @@ Run, so picking a line is part of the race. The item boxes stand in rows of five
 | ![A green kart shoulders the fallen log on the dirt trail, turning it on the snow](docs/media/rally-log.jpg) | ![A kart ploughs into the reindeer herd: one reindeer is knocked aside with dizzy stars and a shock ring on the road, the rest of the herd still crossing](docs/media/rally-critter-reindeer.jpg) | ![Toy soldiers after a kart went through the parade: two tumble across the road, their bearskin hats and rifles flying, while three others march on](docs/media/rally-critter-soldiers.jpg) |
 - **Santa's flyover.** Two or three times a race Santa's sleigh flies over the track, the reindeer following one
   another round the turns like a real team, and drops presents on the road ahead; whoever picks one up gets a boost.
-- **Sunset run.** Besides plain day and night races, the light can follow the race: lap 1 is a sunny afternoon, the
-  middle laps run through the golden hour (a low orange sun, long shadows, a pink sky, warm haze), and early in the final
-  lap the sun goes down, the stars come out, and the lamps, lanterns and kart headlights switch on, so the last lap is a
-  night race. The hosts call it when the lights come on. At night each kart's headlights throw two soft beams in a V
+- **Sunset run.** Besides plain day and night races, the light can follow the race distance evenly, whatever the number
+  of laps: the start is a sunny afternoon, half distance is the golden hour (a low orange sun, long shadows, a pink sky,
+  warm haze), and by about three quarters the sun is down, the stars are out, and the lamps, lanterns and kart headlights
+  are on, so the last quarter is a night race. The hosts call it when the lights come on. At night each kart's headlights throw two soft beams in a V
   that lie on the road ahead, over crests, dips, banking and the snow past a bend, and fade out before the edges.
   The light follows the leader and never goes back. The host
   setting **Time of day** picks Random (the default: day, sunset run or night with equal odds), Day, Sunset run or Night.

@@ -75,10 +75,12 @@ public class RallyTimeOfDayTests
     }
 
     [Theory]
+    [InlineData(1)]
     [InlineData(2)]
     [InlineData(3)]
+    [InlineData(4)]
     [InlineData(5)]
-    public void The_target_light_is_monotonic_afternoon_in_lap_1_golden_in_the_middle_and_night_early_in_the_final_lap(int laps)
+    public void The_target_light_is_monotonic_afternoon_at_the_start_golden_at_half_distance_and_night_by_three_quarters(int laps)
     {
         const float L = 1000f;
         float prev = -1;
@@ -87,15 +89,38 @@ public class RallyTimeOfDayTests
             float d = JingleRally.DuskTarget(tot, L, laps);
             Assert.InRange(d, 0f, 1f);
             Assert.True(d >= prev, $"target went back at {tot} m");
+            Assert.True(d - prev <= 0.02f || prev < 0, $"target jumped at {tot} m");          // smooth: no step anywhere
             prev = d;
         }
-        Assert.Equal(0f, JingleRally.DuskTarget(0, L, laps));
-        Assert.True(JingleRally.DuskTarget(0.5f * L, L, laps) < 0.2f);                         // mid lap 1: still the afternoon
-        Assert.InRange(JingleRally.DuskTarget((laps - 1) * L - 1, L, laps), 0.45f, 0.6f);     // the end of the middle laps: golden hour
-        Assert.True(JingleRally.DuskTarget((laps - 1) * L - 1, L, laps) < JingleRally.LightsOnAt);
-        Assert.Equal(1f, JingleRally.DuskTarget((laps - 1 + 0.25f) * L, L, laps));             // a quarter into the final lap: night
+        float At(float share) => JingleRally.DuskTarget(share * laps * L, L, laps);
+        Assert.Equal(0f, At(0));
+        Assert.True(At(0.25f) < 0.2f);                                                         // a quarter in: still the afternoon
+        Assert.InRange(At(0.5f), 0.4f, 0.6f);                                                  // half distance: golden hour
+        Assert.True(At(0.5f) < JingleRally.LightsOnAt);
+        Assert.True(At(0.6f) < JingleRally.LightsOnAt);                                        // the lamps come on in the third quarter
+        Assert.True(At(0.7f) >= JingleRally.LightsOnAt);
+        Assert.Equal(1f, At(0.75f));                                                           // the last quarter is a night race
+        Assert.Equal(1f, At(1f));
         Assert.Equal(0f, JingleRally.LampLevel(0.5f));
         Assert.Equal(1f, JingleRally.LampLevel(1f));
+    }
+
+    [Fact]
+    public void The_light_at_a_share_of_the_race_is_the_same_for_one_to_five_laps()
+    {
+        const float L = 1234f;
+        for (float share = 0; share <= 1.001f; share += 0.01f)
+        {
+            float one = JingleRally.DuskTarget(share * L, L, 1);
+            for (int laps = 2; laps <= 5; laps++)
+                Assert.Equal(one, JingleRally.DuskTarget(share * laps * L, L, laps), 4);
+        }
+        // night by about 72..75 % of the distance in every race length, not before 65 %
+        for (int laps = 1; laps <= 5; laps++)
+        {
+            Assert.Equal(1f, JingleRally.DuskTarget(0.75f * laps * L, L, laps));
+            Assert.True(JingleRally.DuskTarget(0.65f * laps * L, L, laps) < 1f);
+        }
     }
 
     [Fact]
@@ -108,12 +133,12 @@ public class RallyTimeOfDayTests
     }
 
     [Fact]
-    public void A_sunset_race_gets_darker_with_the_leader_and_is_night_on_the_final_lap_with_one_lights_on_event()
+    public void A_sunset_race_gets_darker_with_the_leader_and_is_night_by_three_quarters_with_one_lights_on_event()
     {
         const int laps = 2;
         var g = Start(3, 11, new RallyOptions { Laps = laps, TimeOfDay = RallyTimeOfDay.Sunset, FinishCountdownSeconds = 5f, Santa = false });
-        int prevWire = -1, lightsOn = 0, lightsLap = 0, nightTick = -1, finalLapTick = -1, lastLight = -1;
-        float prevDusk = -1;
+        int prevWire = -1, lightsOn = 0, lightsLap = 0, nightTick = -1, finalLapTick = -1, lastLight = -1, finishTick = -1;
+        float prevDusk = -1, duskAtHalf = -1;
         var seenEv = new HashSet<(int, string)>();
         for (int t = 0; t < 60 * 60 * 4 && !g.IsFinished; t++)
         {
@@ -127,15 +152,20 @@ public class RallyTimeOfDayTests
             Assert.InRange(f.Dk.Value, 0, 255);
             prevWire = f.Dk.Value;
             int leaderLap = f.K.Where(k => k.Pl == 1).Select(k => k.Lp).FirstOrDefault();
-            if (finalLapTick < 0 && f.Ev.Any(e => e.K == "lastLap")) finalLapTick = g.TickNo;
+            if (finalLapTick < 0 && f.Ev.Any(e => e.K == "lastLap")) { finalLapTick = g.TickNo; duskAtHalf = g.Dusk; }
+            if (finishTick < 0 && f.Ev.Any(e => e.K == "finish")) finishTick = g.TickNo;
             if (nightTick < 0 && f.Dk == 255) { nightTick = g.TickNo; Assert.Equal(laps, leaderLap); }
             foreach (var e in f.Ev)
                 if (seenEv.Add((e.T, e.K)) && e.K == "lightsOn") { lightsOn++; lightsLap = (int)(e.V ?? 0); lastLight = e.T; Assert.True(e.P >= 0); }
             if (g.TickNo == 8 * 60) Assert.True(g.Dusk < 0.1f, $"8 s in, lap 1: still the afternoon ({g.Dusk:0.00})");
         }
         Assert.True(finalLapTick > 0, "nobody reached the final lap");
-        Assert.True(nightTick > finalLapTick, "night came before the final lap");
-        Assert.True(nightTick - finalLapTick < 20 * 60, $"night took {(nightTick - finalLapTick) / 60.0:0.0} s into the final lap");
+        Assert.True(finishTick > finalLapTick, "nobody finished");
+        Assert.InRange(duskAtHalf, 0.35f, 0.6f);                                               // half distance (2 laps): golden hour
+        Assert.True(nightTick > finalLapTick, "night came before half distance");
+        // night at about 72 % of the distance: about 44 % into the second (flying) lap, well before the finish
+        double into = (nightTick - finalLapTick) / (double)(finishTick - finalLapTick);
+        Assert.InRange(into, 0.25, 0.7);
         Assert.Equal(1, lightsOn);
         Assert.Equal(laps, lightsLap);
         Assert.InRange(lastLight, finalLapTick, nightTick);
