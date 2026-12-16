@@ -6,8 +6,8 @@
 //   - SzStream: the interpolated playback of the server's `sz` samples (what the phone drew before prediction, and still draws for the
 //     server-owned parts: cook levels, state, events; and the watched pans of the split-screen view).
 //   - SizzlePredictor: the player's own pan, simulated on the phone from its own inputs at once, reconciled with the server: every `sz`
-//     carries the physics state (`ph`) after the input `sq` had been applied since tick `sk`; the predictor loads it, replays the inputs it
-//     sent after that and blends the small difference out over ~150 ms (a snap on discrete events: lost / new cube / another face down).
+//     carries the physics state (`ph`) at its tick, the input `ak` that tick ran on and for how many ticks in a row (`an`: PROTOCOL
+//     "Own-avatar prediction", SimBase.AppliedSeq / AppliedRun); the predictor loads it, replays the inputs it sent after that and blends the small difference out over ~150 ms (a snap on discrete events: lost / new cube / another face down).
 // PROTOCOL "Phone views" (`sz`), docs/PROTOCOL.md.
 
 export const HZ = 60, DT = 1 / HZ;
@@ -143,7 +143,7 @@ export class SizzlePhysics {
     const head = [E(this.X[0]), E(this.X[1]), E(this.X[2]), E(this.Q[0]), E(this.Q[1]), E(this.Q[2]), E(this.Q[3]), E(this.Tilt[0]), E(this.Tilt[1]), this.Touching, Math.min(this.AirSubSteps, 9999), this.Lost ? 1 : 0, extra];
     const toss = this.TossT < 0 ? -1 : Math.round(this.TossT * SUB_STEPS * HZ);
     const mv = [...this.V, ...this.W, ...this.Snap, this.Lift, ...this.Shift].map(E).concat([toss], [this.tossV, ...this.tossW, ...this.tossShift, ...this.tossPull, ...this.PanVel, ...this.PanOmega].map(E));
-    return toss >= 0 || mv.some((v, i) => i !== 11 && v !== 0) ? head.concat(mv) : head;
+    return toss >= 0 || mv.some((v, i) => i !== 11 && Math.abs(v) > 200) ? head.concat(mv) : head;   // SizzlePhysics.MoveEps
   }
 
   /** Phone tilt (−1..1) → target pan tilt. */
@@ -363,7 +363,7 @@ export class PanSim {
     this.down = faceToward(this.ph.Q, scale(this.ph.panUp, -1))[0];
   }
   /** SizzleCube.RestBits of this pan (`ph[12]`). */
-  restBits() { return Math.min(255, this.restTicks) | (this.resting ? 256 : 0) | (this.airborne ? 512 : 0) | (this.dropping ? 1024 : 0) | (this.st === ST_LOST ? 2048 : 0) | (this.st === ST_DONE ? 4096 : 0); }
+  restBits() { return Math.min(3, this.restTicks) | (this.resting ? 256 : 0) | (this.airborne ? 512 : 0) | (this.dropping ? 1024 : 0) | (this.st === ST_LOST ? 2048 : 0) | (this.st === ST_DONE ? 4096 : 0); }
   /** The view's state code `s` (SizzleCube.PanSnapshot, without the cook levels: 0 for cooking or flip now). */
   code() { return this.st === ST_QUIT ? 5 : this.st === ST_DONE ? 4 : this.st === ST_LOST ? 3 : this.resting ? 0 : 2; }
   /**
@@ -477,9 +477,10 @@ export class SzStream {
 // ---------------------------------------------------------------- the own-pan predictor
 /** Cosmetic events the predictor shows at once; the stream's copies of these are dropped while it runs. */
 export const PREDICTED_EVENTS = new Set(['flip', 'hop', 'hit', 'land']);
+const AN_CAP = 30;              // SizzleCube.AnCap
 const HISTORY = 240;            // ticks of sent input kept (4 s: more than any round trip worth predicting over)
 const BLEND_TAU_MS = 55;        // visual error decays as exp(-t / tau): ~90 % gone after 130 ms
-const SNAP_POS = 0.12, SNAP_ROT = 0.7, SNAP_PAN = 0.25;   // a miss larger than this (units / rad) snaps
+const SNAP_POS = 0.4, SNAP_ROT = 1.2, SNAP_PAN = 0.25;    // a miss larger than this (units: 12 cm / rad) snaps; smaller ones blend
 
 /**
  * The player's own pan, run on the phone. Feed it the packets the phone sends (`sent({seq, tx, ty, f}, nowMs)`), let it run up to now
@@ -507,7 +508,7 @@ export class SizzlePredictor {
 
   /** Runs the 60 Hz ticks due at nowMs (each on the newest packet sent by then). Returns how many ran. */
   advance(nowMs) {
-    if (this.frozen || !this.have) { this.lastNow = nowMs; this.acc = 0; while (this.pending.length && this.pending[0].at <= nowMs) this.cur = this.pending.shift(); return 0; }
+    if (this.frozen) { this.lastNow = nowMs; this.acc = 0; while (this.pending.length && this.pending[0].at <= nowMs) this.cur = this.pending.shift(); return 0; }
     let dt = nowMs - this.lastNow;
     this.lastNow = nowMs;
     if (dt > 250) dt = 250; if (dt < 0) dt = 0;
@@ -521,6 +522,7 @@ export class SizzlePredictor {
       const inp = this.cur;
       this.hist.push({ seq: inp.seq, tx: inp.tx, ty: inp.ty, f: inp.f });
       if (this.hist.length > HISTORY) this.hist.shift();
+      if (!this.have) continue;                 // remembered before the first sample too: its `ak` is a packet sent a round trip ago
       const ev = [];
       this.sim.step(inp, this.prevSeq, ev);
       this.prevSeq = inp.seq;
@@ -530,26 +532,27 @@ export class SizzlePredictor {
   }
   takeEvents() { const e = this.events.slice(); this.events.length = 0; return e; }
 
-  /** A server sample `sz` (with ph / sq / sk) arrived at nowMs. Returns {err, snap} or null when it carried no prediction data. */
+  /** A server sample `sz` (with ph / ak / an) arrived at nowMs. Returns {err, snap} or null when it carried no prediction data. */
   onServer(m, nowMs = 0) {
-    if (!m || !Array.isArray(m.ph) || m.ph.length < STATE_HEAD || typeof m.sq !== 'number') { this.serverS = m && typeof m.s === 'number' ? m.s : this.serverS; return null; }
+    if (!m || !Array.isArray(m.ph) || m.ph.length < STATE_HEAD || typeof m.ak !== 'number') { this.serverS = m && typeof m.s === 'number' ? m.s : this.serverS; return null; }
     const prevS = this.serverS;
     this.serverS = m.s | 0;
     const s = this.scratch;
     s.load(m.ph, m.s | 0);
     s.tick = this.sim.tick;
-    // the ticks the phone ran after the server's state: the first local tick on `sq`, plus the ticks the server already ran it for
-    const ranFor = Math.max(0, (m.k | 0) - (m.sk | 0)) + 1;
+    // the ticks the phone ran after the server's state: the first local tick on packet `ak`, plus the ticks the server already ran it for
+    const ranFor = Math.max(1, m.an | 0);
+    const saturated = ranFor >= AN_CAP;          // the server stopped counting: replay only what is newer than packet `ak`
     let first = -1;
-    for (let i = 0; i < this.hist.length; i++) if (this.hist[i].seq === m.sq) { first = i; break; }
+    for (let i = 0; i < this.hist.length; i++) if (this.hist[i].seq === m.ak) { first = i; break; }
     let start;
-    if (first < 0) {
-      // not in the history (the first sample, a reload, a long pause): the newer packets are what we have after `sq`
-      start = this.hist.findIndex((h) => h.seq > m.sq);
+    if (first < 0 || saturated) {
+      // not in the history (the first sample, a reload, a long pause): the newer packets are what we have after `ak`
+      start = this.hist.findIndex((h) => h.seq > m.ak);
       if (start < 0) start = this.hist.length;
-      this.stats.unaligned++;
+      if (first < 0) this.stats.unaligned++;
     } else start = Math.min(this.hist.length, first + ranFor);
-    let prev = m.sq;
+    let prev = m.ak;
     for (let i = start; i < this.hist.length; i++) { const h = this.hist[i]; s.step(h, prev, null); prev = h.seq; }
     this.stats.replay = this.hist.length - start;
     if (!this.have) {
@@ -566,7 +569,7 @@ export class SizzlePredictor {
     const discrete = a.Lost !== b.Lost || this.sim.st !== s.st || (prevS === 3) !== (this.serverS === 3)
       || (this.sim.resting && s.resting && this.sim.down !== s.down);
     const snap = discrete || err > SNAP_POS || rerr > SNAP_ROT || perr > SNAP_PAN;
-    if (snap) { this.off = { p: [0, 0, 0], q: [0, 0, 0, 1], pa: [0, 0, 0, 0, 0] }; st.snaps++; }
+    if (snap) { this.off = { p: [0, 0, 0], q: [0, 0, 0, 1], pa: [0, 0, 0, 0, 0] }; st.snaps++; const why = discrete ? (a.Lost !== b.Lost ? 'lost' : this.sim.st !== s.st ? 'state' : (prevS === 3) !== (this.serverS === 3) ? 'newcube' : 'face') : err > SNAP_POS ? 'pos' : rerr > SNAP_ROT ? 'rot' : 'pan'; st.why = st.why || {}; st.why[why] = (st.why[why] || 0) + 1; }
     else {
       // what was on screen stays on screen: the difference becomes a visual offset that fades
       const o = this._offNow(nowMs);

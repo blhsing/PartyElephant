@@ -38,17 +38,19 @@ public readonly record struct SizzlePan(int Id, int Sl, int S, int F, int[] Q, i
 /// fields and units as <see cref="SizzlePan"/>, except <paramref name="Oi"/> in percent (integer).</summary>
 /// <param name="Ev">This player's recent events (each stays 20 ticks, like the TV frame's), null when none.</param>
 /// <param name="Geo">The constant geometry (<see cref="SizzleFrame.Geo"/>), only in a "full" view.</param>
-/// <param name="Sq">Own-pan prediction: the input <c>seq</c> the sim applied on this tick (null for bots, finished and quit players).</param>
-/// <param name="Sk">The tick on which <paramref name="Sq"/> was first applied (so the phone knows how many ticks of it the state holds).</param>
+/// <param name="Ak">Own-pan prediction (PROTOCOL "Own-avatar prediction"): the input <c>seq</c> this tick ran on (<see cref="SimBase.AppliedSeq"/>;
+/// null for bots, finished and quit players).</param>
+/// <param name="An">On how many ticks in a row, up to this one, the sim ran on <paramref name="Ak"/> (<see cref="SimBase.AppliedRun"/>, at most
+/// <see cref="SizzleCube.AnCap"/>).</param>
 /// <param name="Ph">The whole physics state (<see cref="SizzlePhysics.ExportState"/>, extra = rest bookkeeping, see
-/// <see cref="SizzleCube.RestBits"/>), for the phone to replay its inputs newer than <paramref name="Sq"/> on.</param>
+/// <see cref="SizzleCube.RestBits"/>), for the phone to replay its later inputs on.</param>
 /// <param name="Fp">Finishing place once this player finished (not in practice).</param>
 /// <param name="W">Once this player is done or out (not in practice): the pans of players still cooking to watch, at most
 /// <see cref="SizzleCube.WatchMax"/>, refreshed every <see cref="SizzleCube.WatchTicks"/> ticks (so the view changes ~10×/s and the hosts'
 /// "unchanged view" rule sends it about that often). Each: [id, s, f, nd, oi %, leader 0/1, q×4, p×3, pa×5, c×6] as in <see cref="SizzlePan"/>.</param>
 /// <param name="Wn">How many players are still cooking (with <paramref name="W"/>).</param>
 public sealed record SizzleView(int S, int F, int[] Q, int[] P, int[] Pa, int[] C, int Nd, int Oi,
-    SizzleViewEvent[]? Ev, float[]? Geo, int? Sq = null, int? Sk = null, int[]? Ph = null, int? Fp = null, int[][]? W = null, int? Wn = null);
+    SizzleViewEvent[]? Ev, float[]? Geo, int? Ak = null, int? An = null, int[]? Ph = null, int? Fp = null, int[][]? W = null, int? Wn = null);
 
 /// <summary>A frame event of one player: tick, kind, optional strength.</summary>
 public readonly record struct SizzleViewEvent(int T, string K, float? V);
@@ -102,8 +104,8 @@ public sealed class SizzleCube : SimBase
         public float Tx, Ty;
         public string? LastHint;
         public int HintTick = -1000;
-        public int Seq = int.MinValue, SeqTick = -1;   // the input seq applied this tick and the tick it was first applied (phone prediction)
-        public SizzlePan? DoneSnap;                     // the pan as it was when all six faces were done (the finished phone's frozen own view)
+        public SizzlePan? DoneSnap;
+        public int[]? LastPh;                           // the physics state last put in a view (Steady)                     // the pan as it was when all six faces were done (the finished phone's frozen own view)
         // bot
         public int BotFlickAt = -1, BotStuck;
         public float BotTiltX, BotTiltY, BotAimX, BotAimY, BotFlick;
@@ -170,7 +172,6 @@ public sealed class SizzleCube : SimBase
             if (Gone[i]) continue;
             var p = _pans[i];
             var inp = inputs[i];
-            if (inp.Seq != p.Seq || p.SeqTick < 0) { p.Seq = inp.Seq; p.SeqTick = TickNo; }
             p.Tx = Math.Clamp(float.IsFinite(inp.TiltX) ? inp.TiltX : 0, -1, 1);
             p.Ty = Math.Clamp(float.IsFinite(inp.TiltY) ? inp.TiltY : 0, -1, 1);
             p.StTicks++;
@@ -253,6 +254,7 @@ public sealed class SizzleCube : SimBase
                 p.St = St.Done; p.StTicks = 0; p.DoneTick = TickNo;
                 Emit("done", i);
                 p.DoneSnap = PanSnapshot(i);
+                if (!Practice) UpdateWatch();          // at once: the finisher leaves the watched set (and starts watching)
                 // first finisher: win; later finishers: a lighter "go" cue
                 bool first = Practice || !_pans.Any(q => q.DoneTick >= 0 && q.DoneTick < TickNo);   // same-tick finishers tie
                 Haptic(i, first ? Haptics.Win : Haptics.Go, first ? 1f : 0.6f);
@@ -271,6 +273,8 @@ public sealed class SizzleCube : SimBase
         Emit("lost", i);
         Haptic(i, Haptics.Out);
     }
+
+    protected override void OnQuit(int i) { if (!Practice) UpdateWatch(); }
 
     private void SetHint(Pan p, string key) { p.LastHint = key; p.HintTick = TickNo; }
 
@@ -360,7 +364,7 @@ public sealed class SizzleCube : SimBase
     /// <summary>
     /// The player's own pan for their phone's 3D view: the pan of <see cref="Snapshot"/> plus that player's recent events (null for an
     /// unknown player). While the player cooks (a person, not a bot) it also carries what the phone's own-pan predictor needs
-    /// (<see cref="SizzleView.Sq"/>, <see cref="SizzleView.Sk"/>, <see cref="SizzleView.Ph"/>). Once they are done or out (not in
+    /// (<see cref="SizzleView.Ak"/>, <see cref="SizzleView.An"/>, <see cref="SizzleView.Ph"/>). Once they are done or out (not in
     /// practice) the own pan is frozen as it was when they finished and the view carries the pans of the players still cooking
     /// (<see cref="SizzleView.W"/>, refreshed every <see cref="WatchTicks"/> ticks) for the phone's split-screen watch view.
     /// </summary>
@@ -382,13 +386,30 @@ public sealed class SizzleCube : SimBase
         if (finished)
             return v with { Fp = FinishPlace(i) is > 0 and var fp ? fp : null, W = _watchView, Wn = _watchView is null ? null : _cooking };
         if (Gone[i] || P[i].IsBot) return v;
-        return v with { Sq = p.Seq == int.MinValue ? 0 : p.Seq, Sk = Math.Max(0, p.SeqTick), Ph = p.Ph.ExportState(RestBits(p)) };
+        return v with { Ak = AppliedSeq(i), An = Math.Min(AppliedRun(i), AnCap), Ph = Steady(p, p.Ph.ExportState(RestBits(p))) };
     }
 
-    /// <summary>The sim's rest bookkeeping for the phone's predictor (<c>ph[12]</c>): ticks at rest (≤ 255), then flags 256 resting,
+    /// <summary><see cref="SizzleView.An"/> stops counting here (half a second on one packet: the phone sends one every 66 ms at least, so it
+    /// is not sending and has nothing to replay); an idle pan's view then stays the same and is not resent.</summary>
+    public const int AnCap = 30;
+
+    /// <summary>A still cube creeps by a few 0.0001 (solver residue): while it stays within that of the state last sent, the same state
+    /// goes again, so a resting pan's view stays unchanged and the hosts do not resend it.</summary>
+    private static int[] Steady(Pan p, int[] ph)
+    {
+        if (p.LastPh is { } last && ph.Length == SizzlePhysics.StateHead && last.Length == ph.Length && ph[11] == last[11] && ph[12] == last[12])
+        {
+            bool same = true;
+            for (int k = 0; k < 9 && same; k++) same = Math.Abs(ph[k] - last[k]) <= 3;
+            if (same) return last;
+        }
+        return p.LastPh = ph;
+    }
+
+    /// <summary>The sim's rest bookkeeping for the phone's predictor (<c>ph[12]</c>): ticks at rest (≤ 3: only 0..3 matter), then flags 256 resting,
     /// 512 airborne since the last rest, 1024 a new cube dropping in, 2048 lost (flying off), 4096 all done.</summary>
     public static int RestBits(int restTicks, bool resting, bool airborne, bool dropping, bool lost = false, bool done = false) =>
-        Math.Min(255, Math.Max(0, restTicks)) | (resting ? 256 : 0) | (airborne ? 512 : 0) | (dropping ? 1024 : 0) | (lost ? 2048 : 0) | (done ? 4096 : 0);
+        Math.Min(3, Math.Max(0, restTicks)) | (resting ? 256 : 0) | (airborne ? 512 : 0) | (dropping ? 1024 : 0) | (lost ? 2048 : 0) | (done ? 4096 : 0);
 
     private static int RestBits(Pan p) => RestBits(p.RestTicks, p.Resting, p.Airborne, p.Dropping, p.St == St.Lost, p.St == St.Done);
 

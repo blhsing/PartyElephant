@@ -97,10 +97,14 @@ public sealed class SpeechClips : IDisposable
         finally { _inFlight.TryRemove(job.Key, out _); }
     }
 
+    /// <summary>Called after each failed render with the failure count so far (the service logs the first and every 50th).</summary>
+    public Action<int>? OnFailure { get; set; }
+
     private void Fail()
     {
-        Interlocked.Increment(ref _failed);
+        int n = Interlocked.Increment(ref _failed);
         LastOk = false;
+        try { OnFailure?.Invoke(n); } catch (Exception) { /* logging never breaks rendering */ }
         if (Interlocked.Increment(ref _failures) >= FailuresBeforeBackoff)
         {
             _backoffUntil = _clock() + FailBackoffSeconds;

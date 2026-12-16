@@ -54,26 +54,26 @@ public class SizzlePhoneViewTests(ITestOutputHelper output)
         var r = new Run(3, 4, bots: 1);
         r.Step(30);
         var v = r.View(10);
-        Assert.NotNull(v.Ph); Assert.NotNull(v.Sq); Assert.NotNull(v.Sk);
-        Assert.Equal(30, v.Sq);                               // the seq applied on this tick
-        Assert.Equal(30, v.Sk);                               // ... first applied on tick 30 (every packet is new)
+        Assert.NotNull(v.Ph); Assert.NotNull(v.Ak); Assert.NotNull(v.An);
+        Assert.Equal(30, v.Ak);                               // the seq applied on this tick
+        Assert.Equal(1, v.An);                                // ... for one tick (every packet is new)
         Assert.InRange(v.Ph!.Length, SizzlePhysics.StateHead, SizzlePhysics.StateFull);
         Assert.Null(v.W);
         var bot = r.View(12);
-        Assert.Null(bot.Ph); Assert.Null(bot.Sq);
+        Assert.Null(bot.Ph); Assert.Null(bot.Ak);
         var j = Json(v);
-        Assert.Contains("\"sq\":", j); Assert.Contains("\"sk\":", j); Assert.Contains("\"ph\":[", j);
+        Assert.Contains("\"ak\":", j); Assert.Contains("\"an\":", j); Assert.Contains("\"ph\":[", j);
     }
 
     [Fact]
-    public void Sk_is_the_tick_the_newest_input_was_first_applied()
+    public void An_counts_the_ticks_the_newest_input_ran_on()
     {
         var r = new Run(1, 2);
         var inp = new PlayerInput(0, 0, Buttons.None, 0.2f, 0, 0, 77);
         for (int t = 0; t < 10; t++) r.G.Tick(new Dictionary<int, PlayerInput> { [10] = inp });   // the same packet held for 10 ticks
         var v = r.View(10);
-        Assert.Equal(77, v.Sq);
-        Assert.Equal(1, v.Sk);
+        Assert.Equal(77, v.Ak);
+        Assert.Equal(10, v.An);
         Assert.Equal(10, r.G.TickNo);
     }
 

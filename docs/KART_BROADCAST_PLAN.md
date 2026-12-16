@@ -25,7 +25,7 @@ drawn rotated; a "turn your phone sideways" card with a picture shows first.
 
 | Input | Action |
 |---|---|
-| Tilt the phone like a steering wheel | Steer. Read from the gravity vector in the screen plane, so it works at any pitch. Dead zone 2°, full lock at 35°, adjustable sensitivity (3 steps). |
+| Tilt the phone like a steering wheel | Steer. Read from the gravity vector in the screen plane, so it works at any pitch. Dead zone 2°, full lock at 25° (35° until 2026-12-16), adjustable sensitivity (3 steps: 35°, 25°, 20°). |
 | Right half of the screen (hold) | Accelerate |
 | Left half of the screen (hold) | Brake; below walking speed it reverses |
 | Left + right while turning | **Drift**: the rear slides out; release the left thumb to straighten with a mini-boost (three tiers by drift length: blue, gold, red sparks) |

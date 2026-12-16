@@ -131,8 +131,9 @@ export class GlideStream {
     for (const w of s.sw) this.swarms.set(w.id, { s: w, t: s.t, last: s.t });
     return s;
   }
-  /** The scene at time `now` (ms, same clock as feed). */
-  sample(now) {
+  /** The scene at time `now` (ms, same clock as feed). `swarmT` (optional): the server tick to draw the swarms at instead of the
+   *  playback point (own-avatar prediction: the swarms on the predicted glider's clock, so it meets them where the server will). */
+  sample(now, swarmT = null) {
     const buf = this.buf;
     if (!buf.length) return null;
     let rt = ((now - this.base - this.delayMs) * TICK) / 1000;
@@ -158,8 +159,9 @@ export class GlideStream {
     const cam = [lerp(a.cam[0], b.cam[0], ka), lerp(a.cam[1], b.cam[1], ka), lerp(a.cam[2], b.cam[2], ka)];
     // swarms: every one known, at its exact distance now; dropped once it has faded behind the flock
     const swarms = [];
+    const st = swarmT == null ? rt : Math.min(swarmT, newest.t + 30);
     for (const [id, e] of this.swarms) {
-      const w = e.s, dtS = (rt - e.t) / TICK;
+      const w = e.s, dtS = (st - e.t) / TICK;
       const z = w.z - w.spd * dtS;
       if (z < -FADE_SPAN - 2 || rt - e.last > 6 * TICK) { this.swarms.delete(id); continue; }
       const age = w.ag + dtS;

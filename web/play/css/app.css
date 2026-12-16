@@ -601,23 +601,34 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .viewer-foot .dots-steal i.on { background: var(--grape); }
 
 /* ---------- sheets ---------- */
+/* the screen edges a sheet keeps clear of, in the sheet's own axes: the safe-area insets (notch, home bar, Android's navigation bar), or
+   at least --navl / --navr / --navb (widgets.js navGuard: Android's 3-button bar drawn over a page that spans the whole screen while
+   Chrome / Brave report a 0 inset for it). On the turned drive and controller screens (html.rot90 / rot270 below) the sheets turn with
+   the UI, so the phone's edges map to other sides of the sheet: the bar at the phone's bottom is the sheet's right (90) or left (270). */
 #sheets { position: relative; z-index: 60; pointer-events: none; }
+#sheets, #pause, #link {
+  --nl: max(var(--sal), var(--navl, 0px)); --nr: max(var(--sar), var(--navr, 0px)); --nt: var(--sat); --nb: max(var(--sab), var(--navb, 0px)); }
+html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { --nl: var(--sat); --nr: max(var(--sab), var(--navb, 0px)); --nt: max(var(--sar), var(--navr, 0px)); --nb: max(var(--sal), var(--navl, 0px)); }
+html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { --nl: max(var(--sab), var(--navb, 0px)); --nr: var(--sat); --nt: max(var(--sal), var(--navl, 0px)); --nb: max(var(--sar), var(--navr, 0px)); }
+html.rot180 #sheets, html.rot180 #pause, html.rot180 #link { --nl: max(var(--sar), var(--navr, 0px)); --nr: max(var(--sal), var(--navl, 0px)); --nt: max(var(--sab), var(--navb, 0px)); --nb: var(--sat); }
 /* an empty #sheets must never catch taps: on the turned drive screens (html.rot90 / rot270 below) it is a fixed full-screen box */
 #sheets > * { pointer-events: auto; }
 .sheet-wrap { position: fixed; inset: 0; display: flex; align-items: flex-end; background: rgba(46, 38, 86, .55); animation: fade 160ms ease-out; }
 .sheet-wrap.out { opacity: 0; transition: opacity 160ms ease-in; }
-.sheet { position: relative; width: 100%; max-height: calc(100dvh - var(--sat) - 34px); margin: 0; display: flex; flex-direction: column; background: var(--cream); border: var(--bw) solid var(--ink); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 0; animation: sheet-in 300ms var(--pop); box-shadow: none; }
+.sheet { position: relative; width: 100%; max-height: calc(100dvh - var(--nt) - 34px); margin: 0; display: flex; flex-direction: column; background: var(--cream); border: var(--bw) solid var(--ink); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 0; animation: sheet-in 300ms var(--pop); box-shadow: none; }
 @keyframes sheet-in { from { transform: translateY(60%); } }
 .sheet-wrap.out .sheet { transform: translateY(40%); transition: transform 160ms ease-in; }
-.sheet .tab { top: -19px; left: 20px; height: 38px; line-height: 31px; font-size: 18px; }
-.sheet-x { position: absolute; right: 12px; top: -22px; z-index: 2; }
+.sheet .tab { top: -19px; left: calc(max(16px, var(--nl)) + 4px); height: 38px; line-height: 31px; font-size: 18px; }
 .sheet { min-width: 0; max-width: 100%; }
 /* the sheet scrolls inside the visible screen: the body shrinks to the card (min-height 0: a flex item would otherwise keep its content's
-   height and push the card's end off the screen, unscrollable), and stays clear of the notch, the home bar and Android's side
-   navigation bar (safe-area insets); the close button stays inside them */
-.sheet-body { flex: 1 1 auto; min-height: 0; padding-left: max(16px, var(--sal)); padding-right: max(16px, var(--sar)); }
-.sheet-x { right: max(12px, var(--sar)); z-index: 3; }    /* above the rules' sticky head row */
-.sheet-body { overflow-y: auto; overflow-x: hidden; min-width: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 30px 16px calc(var(--sab) + 18px); display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
+   height and push the card's end off the screen, unscrollable), and its content and the close button stay clear of the edges above
+   (one padding shorthand: a later shorthand used to reset the side paddings to 16 px, so the rows ran under a side navigation bar;
+   8 px more beside a bar, for a selected card's pop) */
+.sheet-x { position: absolute; top: -22px; right: max(12px, calc(var(--nr) + 6px)); z-index: 3; }    /* above the rules' sticky head row */
+.sheet-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 30px max(16px, calc(var(--nr) + 8px)) calc(var(--nb) + 18px) max(16px, calc(var(--nl) + 8px)); display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
+/* turned with the UI: the browser cannot pan a turned scroller by touch, the body scrolls itself (widgets.js turnedScroll) */
+html.rot90 .sheet-body, html.rot270 .sheet-body, html.rot180 .sheet-body { touch-action: none; }
 .sheet-text { font-size: 17.5px; font-weight: 600; text-align: center; line-height: 1.4; }
 .sheet-icon { display: grid; place-items: center; }
 .sheet-icon .ic { width: 76px; height: 76px; }
@@ -651,6 +662,11 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 /* ---------- veils: pause, reconnect ---------- */
 .veil { position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--sat) + 62px); z-index: 40; display: grid; place-items: center; padding: 22px; background: rgba(46, 38, 86, .9); color: #fff; text-align: center; animation: fade 200ms ease-out;
   background-image: radial-gradient(circle, rgba(255, 255, 255, .1) 2.4px, transparent 3px); background-size: 30px 30px; }
+/* a card taller than a landscape screen scrolls inside the veil (safe centring keeps its top reachable), clear of a side navigation bar
+   (--nl / --nr: see #sheets); turned with the UI it scrolls itself (widgets.js turnedScroll) */
+.veil { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; align-items: safe center;
+  padding-left: max(22px, calc(var(--nl) + 8px)); padding-right: max(22px, calc(var(--nr) + 8px)); padding-bottom: max(22px, calc(var(--nb) + 12px)); }
+html.rot90 .veil, html.rot270 .veil, html.rot180 .veil { touch-action: none; }
 .veil.link { z-index: 45; }
 .pause-card, .link-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 24em; }
 .pause-card .pao { width: 130px; height: 130px; }
@@ -846,10 +862,11 @@ html.drive-on body { background: #CFE6FF; }
 .ra-card .ra-phone .ic { width: 52px; height: 52px; transform: rotate(-90deg); animation: ra-wheel 1.8s ease-in-out infinite; }
 @keyframes ra-wheel { 0%, 100% { transform: rotate(-90deg) rotate(-14deg); } 50% { transform: rotate(-90deg) rotate(14deg); } }
 .ra-card .btn { min-height: 54px; }
-html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
-html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateY(100vh) rotate(-90deg); }
+/* the visible screen (dvh: 100vh is the tallest viewport, with the address bar hidden; it pushed the turned sheets' right side off the screen) */
+html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; width: 100dvh; height: 100vw; height: 100dvw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
+html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; width: 100dvh; height: 100vw; height: 100dvw; transform-origin: 0 0; transform: translateY(100vh) rotate(-90deg); transform: translateY(100dvh) rotate(-90deg); }
 html.rot180 #sheets, html.rot180 #pause, html.rot180 #link { transform: rotate(180deg); }
-html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--sat) - 34px); }
+html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--nt) - 34px); }
 /* Jingle Pop (popscreen.js): balloons, item and talent buttons, radar ring overlay, zone arrow, Shake, knock-out */
 .po-balbox { position: absolute; left: 12px; top: 6px; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: 26px; border: 3px solid var(--ink); background: rgba(255, 255, 255, .78); }
 .po-balbox.hide { display: none; } .po-bals { display: flex; gap: 4px; } .po-balcount { font-size: 22px; color: var(--ink); }

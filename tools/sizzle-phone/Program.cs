@@ -45,7 +45,7 @@ void Run(string name, int ticks, Func<int, Random, (float tx, float ty, float f)
         var ph = v.Ph!;
         poses.Add([ph[0], ph[1], ph[2], ph[3], ph[4], ph[5], ph[6], v.Pa[0] * 10, v.Pa[1] * 10, v.Pa[2] * 10, v.Pa[3] * 10, v.Pa[4] * 10, v.S, v.F]);
         bool reset = (v.Ev ?? []).Any(e => e.T == t && e.K is "newcube" or "done");
-        if (t % 10 == 0 || reset) states.Add(new { t, ph, sq = v.Sq, sk = v.Sk, s = v.S });
+        if (t % 10 == 0 || reset) states.Add(new { t, ph, ak = v.Ak, an = v.An, s = v.S });
         foreach (var e in v.Ev ?? [])
             if (seen.Add(e.T + ":" + e.K)) events.Add(new object?[] { e.T, e.K, e.V });
     }

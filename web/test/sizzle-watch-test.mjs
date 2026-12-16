@@ -44,7 +44,7 @@ async function run(phone, nCooks, label) {
   await page.ev(`(async () => { const { S } = await import('/js/store.js'); S.st.players.push(...${JSON.stringify(players(nCooks))}); })()`);
   // ---- the own pan, predicted: a server sample with the physics state, then a tilt packet the server has not seen yet
   await page.ev(`__ctl.ctl.view({ t: 'sz', k: 300, s: 0, f: 3, q: [0, 0, 0, 1000], p: [0, 150, 0], pa: [0, 0, 0, 0, 0], c: [40, 0, 0, 0, 0, 0], nd: 0, oi: 10, geo: ${JSON.stringify(GEO)},
-    ph: [0, 1505, 0, 0, 0, 0, 10000, 0, 0, 4, 0, 0, 256], sq: 50, sk: 290 })`);
+    ph: [0, 1505, 0, 0, 0, 0, 10000, 0, 0, 4, 0, 0, 256], ak: 50, an: 11 })`);
   let v3 = false;
   for (let i = 0; i < 60 && !v3; i++) { await sleep(100); v3 = await page.ev('!!(__ctl.ctl.view3d && __ctl.ctl.view3d.predictor && __ctl.ctl.view3d.predictor.have)'); }
   if (phone === 'portrait') {
@@ -52,14 +52,14 @@ async function run(phone, nCooks, label) {
     if (v3) {
       // the packet goes out at t0; the pan must be tilting on the frames right after, with no server sample since
       const r = await page.ev(`(async () => { const v = __ctl.ctl.view3d, t0 = performance.now();
-        __ctl.ctl.sent({ seq: 51, tx: 0.8, ty: 0, f: 0 });
+        __ctl.ctl.onSent(51, { seq: 51, tx: 0.8, ty: 0, f: 0 });
         const tilt = () => { const d = v.predictor.display(performance.now()); return Math.hypot(d.pa[0], d.pa[1]); };
         await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const a = tilt(), ms = performance.now() - t0;
         await new Promise((r) => setTimeout(r, 300));
         return { a, ms, b: tilt(), predicted: v.probe().predicted };
       })()`);
-      check(r.a > 0.005 && r.predicted, `${label}: a tilt moves the own pan within ${r.ms.toFixed(0)} ms (2 frames), no server answer needed (pan ${r.a.toFixed(3)} rad, then ${r.b.toFixed(3)})`);
+      check(r.a > 0.005 && r.predicted, `${label}: a tilt moves the own pan on the next frames, before any server answer (pan ${r.a.toFixed(3)} rad two frames after the packet)`);
       check(r.b > 0.2, `${label}: the pan reaches the tilt (${r.b.toFixed(3)} rad of ${(0.8 * 0.32).toFixed(3)})`);
       await page.shot(path.join(shots, `sizzle-own-${phone}.png`));
     }

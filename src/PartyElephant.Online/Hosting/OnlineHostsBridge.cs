@@ -131,7 +131,8 @@ public sealed class OnlineHostsBridge(IOnlineHosts hosts) : IHostsBridge, IDispo
             bool speech;
             try { speech = await hosts.CheckSpeechAsync(ct).WaitAsync(TimeSpan.FromSeconds(5), ct); }
             catch (Exception) { speech = false; }
-            string detail = $"{h.Tts}; {h.CachedClips} clips cached, {h.Rendered} rendered, {h.RenderFailures} failed, {h.LinesSaid} lines said";
+            string detail = $"{h.Tts}; {h.CachedClips} clips cached, {h.Rendered} rendered, {h.RenderFailures} failed, {h.LinesSaid} lines said"
+                + (h.LastRenderError is { } err ? $"; last failure: {err}" : "");
             tts = speech ? (h.RenderFailures > 0 && h.RenderFailures * 4 > h.Rendered ? HealthCheck.Degraded(detail, sw.ElapsedMilliseconds) : HealthCheck.Ok(sw.ElapsedMilliseconds, detail))
                 : HealthCheck.Down(detail, sw.ElapsedMilliseconds);
         }

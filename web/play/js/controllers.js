@@ -184,8 +184,8 @@ function panController() {
       if (watch) { watch.feed(m); return; }
       v3d.feed && v3d.feed(m);
     },
-    /** The packet the phone just sent (app.js input loop): the own-pan predictor runs on it. */
-    sent(pkt) { if (!watch && v3d.sent) v3d.sent(pkt); },
+    /** The packet the phone just sent (app.js input loop, as for the other games' own-avatar prediction): the own-pan predictor runs on it. */
+    onSent(seq, pkt) { if (!watch && v3d.sent) v3d.sent(pkt); },
     /** The watch view when it runs (tests, screenshots). */
     get watch() { return watch; },
     get watching() { return !!watch; },

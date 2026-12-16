@@ -1,7 +1,7 @@
 // Sizzle Cube's own-pan prediction on the phone (web/play/js/sizzlepredict.js):
 //   1. Parity of the JS physics port with the C# sim (web/test/sizzle-vectors.json from tools/sizzle-phone): whole runs from the first
 //      state, and short runs (0.5 s, a slow round trip's worth) restarted from every exported server state, the way the predictor replays.
-//   2. Latency: a simulated server (the JS port, 60 Hz, latest input wins, `sz` every 50 ms with ph / sq / sk) behind a network of
+//   2. Latency: a simulated server (the JS port, 60 Hz, latest input wins, `sz` every 50 ms with ph / ak / an) behind a network of
 //      150..300 ms round trip with jitter and loss. Measures how late the shown pan follows a tilt and a flick, before (the old interpolated
 //      stream, SzStream) and with the predictor, and how big its corrections are.
 // node web/test/sizzle-test.mjs [--verbose]
@@ -98,7 +98,7 @@ function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, s
   const pred = new SizzlePredictor(), stream = new SzStream(130);
   const upQ = [], downQ = [];
   let seq = 0, lastBody = '', lastSentAt = -1e9, flickHold = 0, flickVal = 0;
-  let srvInput = { tx: 0, ty: 0, f: 0, seq: 0 }, srvSeqTick = 0, srvPrev = -1, srvTick = 0, lastViewAt = -1e9;
+  let srvInput = { tx: 0, ty: 0, f: 0, seq: 0 }, srvRun = 0, srvPrev = -1, srvTick = 0, lastViewAt = -1e9;
   let idealPrev = -1, idealCur = { tx: 0, ty: 0, f: 0, seq: 0 };
   const frames = [];
   const oneWay = () => rttMs / 2 + rand() * jitterMs;
@@ -130,13 +130,13 @@ function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, s
     if (now >= nextSrv) {
       nextSrv += 1000 / HZ;
       srvTick++;
-      if (srvInput.seq !== srvPrev) srvSeqTick = srvTick;
+      srvRun = srvInput.seq !== srvPrev ? 1 : Math.min(30, srvRun + 1);
       server.step(srvInput, srvPrev, null); srvPrev = srvInput.seq;
       idealCur && ideal.step(idealCur, idealPrev, null); idealPrev = idealCur.seq;
       if (now - lastViewAt >= viewMs) {
         lastViewAt = now;
         const ph = server.ph;
-        const m = { k: srvTick, s: server.code(), f: server.down, q: ph.Q.map(M), p: ph.X.map(M), pa: ph.pa().map(M), c: [0, 0, 0, 0, 0, 0], nd: 0, oi: 0, ph: ph.exportState(server.restBits()), sq: srvInput.seq, sk: srvSeqTick };
+        const m = { k: srvTick, s: server.code(), f: server.down, q: ph.Q.map(M), p: ph.X.map(M), pa: ph.pa().map(M), c: [0, 0, 0, 0, 0, 0], nd: 0, oi: 0, ph: ph.exportState(server.restBits()), ak: srvInput.seq, an: srvRun };
         if (rand() >= loss) downQ.push({ at: now + oneWay(), m: JSON.parse(JSON.stringify(m)) });
       }
     }
@@ -209,8 +209,9 @@ for (const r of lat) {
     const { pred, frames } = simulate({ ...L, script, durationMs: 20000, seed: 7 });
     const e = pred.errorStats();
     const gap = frames.filter((f) => f.pred && !f.pred.lost).map((f) => Math.hypot(f.pred.p[0] - f.server.p[0], f.pred.p[2] - f.server.p[2]) * 30);
-    console.log(`   20 s of flicks, ${L.name}: corrections mean ${(e.mean * 30).toFixed(2)} cm  p95 ${(e.p95 * 30).toFixed(2)}  max ${(e.max * 30).toFixed(2)}  snaps ${e.snaps}  (${e.n} samples)`);
+    console.log(`   20 s of flicks, ${L.name}: corrections mean ${(e.mean * 30).toFixed(2)} cm  p95 ${(e.p95 * 30).toFixed(2)}  max ${(e.max * 30).toFixed(2)}  snaps ${e.snaps} ${JSON.stringify(pred.stats.why || {})}  (${e.n} samples)`);
     check(e.p95 * 30 < 2, `20 s of flicks, ${L.name}: p95 correction under 2 cm`, (e.p95 * 30).toFixed(2));
+    check(e.snaps <= 5, `20 s of flicks, ${L.name}: few snaps`, String(e.snaps));
     void gap;
   }
 }

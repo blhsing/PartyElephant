@@ -741,6 +741,36 @@
   color: var(--gold);
 }
 
+/* "Tap for sound": the browser keeps audio off until the first click; hangs under the corner tools until then. */
+.tv .tv-sound-chip {
+  position: absolute;
+  top: calc(100% + 12 * var(--u));
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  padding: calc(8 * var(--u)) calc(18 * var(--u)) calc(8 * var(--u)) calc(12 * var(--u));
+  border-radius: calc(30 * var(--u));
+  border: calc(2 * var(--u)) solid rgba(255,255,255,.85);
+  background: var(--gold);
+  color: var(--ink);
+  font: inherit;
+  font-size: calc(22 * var(--u));
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 calc(4 * var(--u)) 0 rgba(26,14,43,.35);
+}
+
+.tv .tv-sound-chip[hidden] {
+  display: none;
+}
+
+.tv .tv-sound-chip .ic {
+  width: calc(28 * var(--u));
+  height: calc(28 * var(--u));
+}
+
 /* Top-centre metric. Shared between gameplay and full-screen boards. */
 .tv .tv-metric {
   position: absolute;

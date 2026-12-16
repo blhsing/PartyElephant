@@ -357,6 +357,7 @@ public sealed class SizzlePhysics
     public const float StateScale = 10000f;
     /// <summary>Length of the always-present head of <see cref="ExportState"/>; the moving block follows only when non-zero.</summary>
     public const int StateHead = 13, StateFull = StateHead + 25;
+    private const int MoveEps = 200;  // 0.02 units/s (6 mm/s), 0.02 rad/s
 
     private static int E(float v) => (int)MathF.Round(Math.Clamp(v, -200_000f, 200_000f) * StateScale);
     private static float D(int v) => v / StateScale;
@@ -381,8 +382,9 @@ public sealed class SizzlePhysics
             E(_tossW.X), E(_tossW.Y), E(_tossShift.X), E(_tossShift.Y), E(_tossPull.X), E(_tossPull.Y),
             E(PanVel.X), E(PanVel.Y), E(PanVel.Z), E(PanOmega.X), E(PanOmega.Y), E(PanOmega.Z),
         };
+        // a cube at rest keeps some solver residue in V and W (and micro-bounces): below MoveEps it counts as still (a steady, short view)
         bool moving = toss >= 0;
-        for (int i = 0; i < mv.Length && !moving; i++) if (i != 11 && mv[i] != 0) moving = true;
+        for (int i = 0; i < mv.Length && !moving; i++) if (i != 11 && Math.Abs(mv[i]) > MoveEps) moving = true;
         return moving ? [.. head, .. mv] : head;
     }
 

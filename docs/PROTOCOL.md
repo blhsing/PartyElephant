@@ -65,7 +65,7 @@ old one); the old connection's later disconnect is ignored (no disconnect, no pa
 | `reject` | `reason` (`nameTaken`\|`avatarTaken`\|`kicked`\|`full`\|`locked`\|`invalid`\|`nameTooLong`), `detail?` (`name`\|`avatar`\|`claim`\|`playerKey`). `kicked`/`full` are followed by the connection closing. A `hello` whose name/avatar is taken still gets `welcome` (unregistered) followed by the `reject`s |
 | `state` | `phase`, `you`, `registered`, `canEdit`, `labelStyle` (host setting: `name`\|`badge`, what the kart and avatar labels of the drive views show), `playing` (you take part in the current minigame), `players` (PlayerView[]), `minigame?` (MinigameInfo + `rulesKey` = `mg.<id>.rules`), `paused`, `pauseReason?`, `pauseReasons` ([{`reason`, `playerId?`, `secondsLeft?`, `canSkip?`}]; `secondsLeft` for `phoneSettings` and `graphicsAdjust`: seconds until the game goes on by itself; `canSkip` only for `phoneSettings`: whether `skipWait` is allowed yet), `resumeIn?` (whole seconds), `round`, `rounds`, `lastRound`, `phaseEndsIn?` (whole seconds: kart pick, countdown, round results), `lastResults?` (during `roundResults`), `taken`, `room`, `demo` (every player is a bot: the game plays itself). Sent only when changed (≤ 10/s) |
 | `fb` | `state?`, `progress?`, `lives?`, `hint?` — the current minigame cue (an `fb` with none of them = clear); `haptic?`, `strength?` (0..1). Cue fields ≤ 20/s, on change. **Haptics are one-shot events**: never coalesced away, at most one per `fb`, at most one per 66 ms per phone (later ones queue), not sent to players with vibration off |
-| `sz` | Sizzle Cube live view of **your own pan only** (see "Phone views" under Minigame frames): `k` (tick), `s`, `f`, `q`, `p`, `pa`, `c`, `nd`, `oi` (%), `ev?`, `geo?`. ~30/s on the direct channel (unreliable `in` channel: drop stale `k`), ~20/s on the relay; the first one per connection and minigame carries `geo` and is sent reliably |
+| `sz` | Sizzle Cube live view of **your own pan only** (see "Phone views" under Minigame frames): `k` (tick), `s`, `f`, `q`, `p`, `pa`, `c`, `nd`, `oi` (%), `ev?`, `geo?`; while cooking also `ak`, `an`, `ph` (own-pan prediction); once done or out (not in practice) `fp?`, `w`, `wn` (the pans still cooking, for the split-screen watch view). ~30/s on the direct channel (unreliable `in` channel: drop stale `k`), ~20/s on the relay; the first one per connection and minigame carries `geo` and is sent reliably |
 | `we` | `view`: WhiteElephantView (whole, on change) |
 | `photo` | `giftId`, `size`, `seq`, `last`, `data` (base64 chunk ≤ 48 KB), `missing?` (true: no such photo) |
 | `photoReq` | `giftId?` (null = the gift being unwrapped), `forPlayerId`, `retake` — any phone may take this photo now |
@@ -426,14 +426,46 @@ data channel (sent unreliably on the `in` channel, so a late or out-of-order pac
 connection and minigame is "full": it adds the constant data (`geo`) and is sent reliably; a reconnecting phone (a
 new connection, e.g. relay → direct) gets a full one again. An unchanged view (cube resting with its face cooked to
 the 200 % cap, game paused) is resent only every 0.5 s: a phone that sees a jump in `k` should hold the previous
-state until just before the new sample instead of interpolating across the gap. Typical size 110–150 bytes
-(≈ 4 KB/s per phone at 30/s; 36 phones ≈ 150 KB/s on the game Wi-Fi). The `fb` cue stream (state, hint, sound
+state until just before the new sample instead of interpolating across the gap. Typical size 110–150 bytes, ≈ 250 with the
+prediction fields below (≈ 7.3 KB/s per phone at 30/s; 36 phones ≈ 265 KB/s on the game Wi-Fi). The `fb` cue stream (state, hint, sound
 level, haptics) is unchanged and still drives sound, haptics and hints.
 
 `sz` fields (a `SizzleView`, same units as the TV frame's pan below): `s`, `f`, `q`, `p`, `pa`, `c`, `nd` as in
 `SizzlePan`; `oi` = oil agitation in **percent** (integer 0..100); `ev?` = this player's recent events
 `[{t, k, v?}]` (tick, kind, strength; each stays in every message for 20 ticks like the TV frame's, so dedupe by
 `t` + `k`); `geo?` = the `geo` array of `SizzleFrame` (full messages only).
+
+Sizzle's **own-pan prediction** (`web/play/js/sizzlepredict.js`, the scheme of "Own-avatar prediction" below): while the player cooks
+(a person, not a bot; not once done or out) `sz` also carries `ak`, `an` (as below, from `SimBase.AppliedSeq` / `AppliedRun`;
+`an` stops at `SizzleCube.AnCap` = 30: half a second on one packet means the phone is not sending, so an idle pan's view stays
+unchanged and is not resent) and `ph`: the pan's whole physics state after tick `k` (`SizzlePhysics.ExportState`), integers × 10000:
+- head (always, 13): cube centre X[3], cube orientation Q[4] (x, y, z, w), pan tilt [2] (about X, about Z, rad), corners touching,
+  sub-steps in the air, lost (0/1), the sim's rest bookkeeping as raw bits (ticks at rest ≤ 3, 256 resting, 512 airborne since the
+  last rest, 1024 a new cube dropping in, 2048 lost, 4096 all done);
+- moving block (25 more, only while anything in it is above 0.02 units/s or rad/s, or a toss runs): V[3], W[3], toss snap [2], lift,
+  catch shift [2], toss sub-steps (−1 none; 240 per second), toss lift speed, toss snap rate [2], toss catch [2], toss pull [2],
+  pan velocity [3], pan angular velocity [3]. The pan's position and orientation follow from tilt, snap, lift and shift.
+A still cube's state is kept while it creeps by at most 0.0003 (solver residue), so a resting pan's `sz` stays the same.
+The phone runs the same physics (a line-for-line port, parity checked by `web/test/sizzle-test.mjs` on `web/test/sizzle-vectors.json`
+from `tools/sizzle-phone`) on the packets it sends, at once: the pan tilts and the cube is tossed, flies, hits and lands on the next
+frame. Each `sz` is loaded and the ticks after it replayed; the difference to what was on screen fades out (~150 ms); it snaps on
+discrete events (lost, a new cube, all done, another face down after a landing) and on misses above 12 cm or 1.2 rad. The flip,
+hop, hit and land effects come from the prediction (the stream's copies are dropped); cooking, burning, `cooked`, `done`, `lost`,
+`newcube`, the state and the cook levels stay the server's (the phone shows the cube moving at once, but searing, the gauge, a
+finished face or a lost cube only when the server says so). Paused or counting down: the prediction holds. `?nopredict` on the phone
+page draws the server's stream only. Sizes: a cooking phone's `sz` ≈ 250 B (max ~300 while tossing), ≈ 7.3 KB/s at 30/s.
+
+Sizzle's **split-screen watch view** (`web/play/js/sizzlewatch.js`): once the player is done or out (not in practice), the own pan in
+`sz` is frozen as it was at the finish and `sz` adds `fp?` (the finishing place), `wn` (players still cooking) and `w`: the pans
+of at most `SizzleCube.WatchMax` = 6 of them, each `[id, s, f, nd, oi %, leader 0/1, q×4, p×3, pa×5, c×6]` in the units of
+`SizzlePan`, in player order. The set: everyone still cooking when they fit, else the `WatchLeaders` = 3 leaders (faces done, then
+the cook of the face on the pan) plus others taking turns (one non-leader cell changes hands every 6 s); a member stays until it
+finishes or quits. `w` is refreshed every `WatchTicks` = 6 ticks, so the view changes ~10×/s and the hosts' "unchanged view" rule
+sends it at that rate (no host change). The phone shows 2–4 cells in portrait and 4–6 in landscape by its graphics level, keeps each
+cell with its player and prefers the leaders, plays them back interpolated (no prediction), and stays silent (no sizzle of other
+pans). Measured at 36 players (`SizzlePhoneViewTests.Bandwidth_with_36_phones`): a finished phone ≈ 540 B per view (max ~700),
+10 views/s ≈ 5.3 KB/s; a hotspot with 30 finished and 6 cooking phones ≈ 200 KB/s, all 36 cooking ≈ 265 KB/s (both modes; the laptop
+sends it too: the same order as before the change).
 
 Glide Academy `view` (a `GlidePhoneView`; **online mode only**: `GlideAcademy.PhoneViewEnabled` is off by default, so the party
 laptop sends none): the whole TV scene for the phone's landscape 3D view (`web/play/js/glide3d.js`), and with `me` = -1 the
@@ -445,6 +477,31 @@ not `k`, for playback), `me`, `r`, `v`, `dz` (cm flown), `g` (8 ints per glider:
 (balls) only on moving swarms), `cam` ([cx, cy, spread]: the flying flock's centre and spread as the TV frames it), `al` (gliders
 still flying), `ev?` (the whole flock's recent events, as the TV frame's), full only: `ro` (`[{id, sl, n, a, b}]`: id, slot, name,
 avatar, bot, in the order of `g`) and `r0` (starting radius). About 1–3.2 KB with 36 gliders (the TV frame: up to 5.1 KB).
+For own-avatar prediction (below; absent on the spectator view): `ak`, `an` (the input acknowledgement at `tk`) and `mv` (this
+player's glider velocity [vx, vy] in cm/s at `tk`, exact: the roll and pitch in `g` are derived from it and rounded).
+
+**Own-avatar prediction** (additive; the online landscape views of Glide Academy, Trapdoor Twirl and Bumper Bash,
+`web/play/js/ownpredict.js`): the phone moves its own avatar at once on its own input with a JS port of the sim's movement
+(`glidephys.js`, ...; parity with the C# sim: `web/test/predict-test.mjs` replays the scripted runs in `web/test/predict-*.json` that
+`PredictionParityTests` makes), and corrects it from the server's samples. No new message and no change to `in`: its `seq` (one more
+per packet sent) is the input's identity. Each of these views adds, for the receiving player only:
+- `ak`: the `seq` of the `in` packet this player's tick `tk` (the view's sample tick) ran on: the server runs the newest packet that
+  has arrived on every tick, so a packet runs on one tick, on several (nothing newer came) or on none (a newer one came in the same
+  tick). 0 = no packet yet (an Idle input).
+- `an`: on how many ticks in a row, up to and including `tk`, the sim ran on packet `ak` (1 = it arrived for `tk`).
+- the avatar's controllable state at `tk` that the view does not already carry exactly (Glide: `mv`).
+
+The phone remembers which packet was its newest on each of its own 60 Hz ticks. The sample matches its tick "first tick of packet
+`ak`" + `an` − 1: it takes the server's state there and replays its later ticks (the rest of packet `ak`'s ticks, then every newer
+packet's); the difference to the avatar on screen fades out over ~150 ms (a correction of more than 1.5 m snaps). The server stays
+the authority for everything but the player's own steering: collisions with obstacles and other players, lives, falls, knock-outs.
+While the server owns the avatar (Glide: state 2 falling / 3 out) the phone draws the server's interpolated avatar, eased in from the
+predicted one, and never shows a fall or a knock-out before the server sends it. Glide's phone also draws the swarms at the predicted
+glider's server tick (`tk` + the ticks replayed since), so the glider meets them where the server will have it. Paused or counting
+down (the sim does not tick): the prediction holds and starts over from the next sample. Both hosts send these fields (they come from
+the sims: `SimBase.AppliedSeq` / `AppliedRun`); the laptop's phones see the views only in online mode or with the test flags.
+`?lag=250&jitter=60` on the phone page adds a simulated round trip (half each way) with jitter to its `in` packets and to every message
+it receives (`web/play/js/lagsim.js`), to feel the prediction on a fast link; `?nopredict` draws the server's avatar only.
 
 Bumper Bash `view` (a `BumperView`, online play's landscape view `web/play/js/bumper3d.js`): the **whole rink**, the same picture for
 every player (`BumperBash.SpectatorView(full)` gives it to a watcher). Sampled at 15 Hz (`BumperBash.ViewEveryTicks` = 4: between samples

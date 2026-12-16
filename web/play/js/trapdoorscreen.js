@@ -27,7 +27,9 @@ function addCss() {
 .td-screen .td-hint{position:absolute;z-index:3;left:50%;bottom:calc(var(--ub, var(--sab)) + 10px);transform:translateX(-50%);max-width:44%;text-align:center;font:600 14px/1.2 Fredoka,system-ui;color:#FFF6E5;-webkit-text-stroke:4px #3A2348;paint-order:stroke fill;pointer-events:none}
 .td-screen .td-hint.orange{color:#FFC48A}.td-screen .td-hint.gold{color:#FFE59A}.td-screen .td-hint.grey{color:#ddd}
 .td-screen .td-side{position:absolute;z-index:4;top:calc(var(--ut, var(--sat)) + 6px);right:calc(var(--ur, var(--sar)) + 8px);display:flex;gap:6px}
-.td-screen .td-side .btn{pointer-events:auto}
+.td-screen .td-side .btn,.td-screen .td-side .td-gear{pointer-events:auto}
+.td-screen .td-prac{display:flex;gap:6px}
+.td-screen .td-gear{height:36px;min-width:36px;align-self:flex-start}
 .td-screen .td-over{position:absolute;z-index:3;left:50%;top:30%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:4px;font:700 34px/1 Fredoka,system-ui;color:#FFF6E5;-webkit-text-stroke:7px #3A2348;paint-order:stroke fill;pointer-events:none}
 .td-screen .td-over.show{display:flex}
 .td-screen .td-over span{font:600 15px/1 Fredoka,system-ui;-webkit-text-stroke:4px #3A2348}
@@ -41,7 +43,7 @@ function addCss() {
 
 const HINT = { out: 'grey', won: 'gold', countdown: 'orange', respawn: 'grey' };
 
-/** The landscape Trapdoor screen (see the top of the file). helpers: { openRules(mg) -> sheet }. */
+/** The landscape Trapdoor screen (see the top of the file). helpers: { openRules(mg) -> sheet, openSettings() }. */
 export function makeTrapdoorLand(mg, helpers = {}) {
   addCss();
   const stage = h('div.td-stage');
@@ -53,7 +55,10 @@ export function makeTrapdoorLand(mg, helpers = {}) {
   let rules = null, view = null, dead = false, pending = [], lastPhase = '', lastState = '', lastCount = null, lastReady = null;
   const readyBtn = btn({ label: '', kind: 'cream', cls: 'ready', small: true, block: false, quiet: true, onclick: () => { const r = !(S.you && S.you.ready); send({ t: 'ready', ready: r }); play(r ? 'ready' : 'tap', 0.8); vibrate('tap'); } });
   const rulesBtn = btn({ icon: 'book', label: t('rules.short'), kind: 'cream', small: true, block: false, onclick: () => { rules = helpers.openRules && helpers.openRules(mg); } });
-  const side = h('div.td-side', rulesBtn, readyBtn);
+  // the settings gear (the header is hidden in landscape): always there; Rules and Ready in practice only
+  const gearBtn = h('button.ra-mini.gear.td-gear', { type: 'button', 'aria-label': t('settings.title'), onclick: () => { if (helpers.openSettings) helpers.openSettings(); } }, icon('gear'));
+  const prac = h('div.td-prac', rulesBtn, readyBtn);
+  const side = h('div.td-side', prac, gearBtn);
   const ov = controllerOverlay('shove', { transparent: true, landscape: true });
   const el = h('div.screen.play.td-screen', { 'data-scheme': 'stickdash' },
     stage, h('div.td-top', h('span.mg-badge.trapdoor', icon('trapdoor')), phaseTag), hint, over, pre, why, ov.el, side);
@@ -109,7 +114,7 @@ export function makeTrapdoorLand(mg, helpers = {}) {
     if (phase !== lastPhase) {
       el.dataset.phase = phase;
       phaseTag.textContent = t('play.phase.' + phase);
-      side.hidden = phase !== 'practice';
+      prac.hidden = phase !== 'practice';
       if (phase !== 'practice' && rules) { rules.close(); rules = null; }
       // the rules sheet once per minigame (as the portrait play screen: autoRules), in practice
       if (phase === 'practice' && !prefs.seenRules[mg.id] && !rules && helpers.openRules && S.rulesShownFor !== mg.id + ':' + (S.st && S.st.round)) {
