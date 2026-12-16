@@ -387,7 +387,8 @@ public class MinigameRallyTests
         Assert.Equal(5, n.RallyLaps);
         var n2 = s.Normalized([.. MinigameRegistry.Builtin, "rally"]);
         Assert.Equal(["rally", "bumper"], n2.Minigames);
-        Assert.Equal(2, (new GameSettings { RallyLaps = 0 }).Normalized().RallyLaps);
+        Assert.Equal(1, (new GameSettings { RallyLaps = 0 }).Normalized().RallyLaps);
+        Assert.Equal(1, (new GameSettings { RallyLaps = 1 }).Normalized().RallyLaps);   // a one-lap sprint is allowed
         Assert.Equal(3, GameSettings.Default().RallyLaps);
         Assert.True(CoreJson.Deserialize<GameSettings>(CoreJson.Serialize(n2))!.SameAs(n2));
         Assert.True(CoreJson.Deserialize<GameSettings>("{\"minigames\":[\"bumper\"]}")!.RallyLaps == 3);   // old settings files
@@ -881,6 +882,19 @@ public class MinigameRallyTests
     }
 
     [Fact]
+    public void A_one_lap_race_finishes_on_its_first_lap_without_a_final_lap_call()
+    {
+        var r = new Race(1, 9, new RallyOptions { Laps = 1 });
+        Assert.Equal(1, r.G.Laps);
+        var kinds = new HashSet<string>();
+        r.Run(300 * 60, t => { foreach (var e in ((RallyFrame)r.G.Snapshot()).Ev) kinds.Add(e.K); });
+        Assert.True(r.G.IsFinished);
+        Assert.Contains("finish", kinds);
+        Assert.DoesNotContain("lastLap", kinds);    // the race starts on its last lap: no "final lap!" mid-race
+        Assert.Equal(1, ((RallyFrame)r.G.Snapshot()).Laps);
+    }
+
+    [Fact]
     public void Crossing_the_line_from_the_grid_is_not_a_lap_but_the_next_crossing_is()
     {
         var r = new Rig(1, new RallyOptions { Laps = 3 }, practice: false);
@@ -1194,6 +1208,14 @@ public class RallySessionWiringTests
         s.Start();
         s.RunUntil(_ => games.Count > 0, maxTicks: 60 * 60);                // past the kart pick: the race exists now
         return (s, games);
+    }
+
+    [Fact]
+    public void A_one_lap_setting_reaches_the_race()
+    {
+        var (_, games) = Run(rounds: 1, laps: 1);
+        Assert.NotEmpty(games);
+        Assert.All(games, g => Assert.Equal(1, g.Options.Laps));
     }
 
     [Fact]

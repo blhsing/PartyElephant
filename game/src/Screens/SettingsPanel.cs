@@ -229,7 +229,7 @@ public partial class SettingsPanel : ScrollContainer
         gL.AddChild(Kit.Spacer(0, 4));
         gL.AddChild(Section(T("settings.rally"), Pal.Tangerine, "star"));
         _laps = new Stepper("3");
-        _laps.Step += d => Change(x => x with { RallyLaps = Math.Clamp(x.RallyLaps + d, 2, 5) });
+        _laps.Step += d => Change(x => x with { RallyLaps = Math.Clamp(x.RallyLaps + d, 1, 5) });
         gL.AddChild(Row(T("settings.rallyLaps"), _laps));
         // time of day: Random (default: day, sunset run or night from the seed), Day, Sunset run, Night
         var (todRow, todSel) = Widgets.Segmented([T("settings.rallyTimeRandom"), T("settings.rallyTimeDay"), T("settings.rallyTimeSunset"), T("settings.rallyTimeNight")], 0,
@@ -663,7 +663,7 @@ public partial class SettingsPanel : ScrollContainer
             b.IconGlyph = on ? "check" : "plus";
         }
         _laps.Text = st.RallyLaps.ToString();
-        _laps.SetLimits(st.RallyLaps > 2, st.RallyLaps < 5);
+        _laps.SetLimits(st.RallyLaps > 1, st.RallyLaps < 5);
         _rallySplit.SetOn(st.RallySplitScreen);
         _todSel((int)st.RallyTimeOfDay);
         bool inRound = s.Phase is Phase.Pick or Phase.Practice or Phase.Countdown or Phase.Playing;

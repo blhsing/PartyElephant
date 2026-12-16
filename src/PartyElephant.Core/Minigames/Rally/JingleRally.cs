@@ -6,7 +6,7 @@ namespace PartyElephant.Core.Minigames;
 /// <summary>Settings of one race, set on <see cref="JingleRally.Options"/> before <c>Start</c>.</summary>
 public sealed record RallyOptions
 {
-    /// <summary>Laps 2..5 (setting <c>rallyLaps</c>).</summary>
+    /// <summary>Laps 1..5 (setting <c>rallyLaps</c>).</summary>
     public int Laps { get; init; } = 3;
     /// <summary>Seconds the others get after the first kart finishes (0 = the race ends at once).</summary>
     public float FinishCountdownSeconds { get; init; } = 30f;
