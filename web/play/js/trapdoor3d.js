@@ -625,18 +625,20 @@ export async function createTrapdoor3D(opts = {}) {
       const r = { id, slot, idx, av: null, token: null, pos: [0, 0, 0], yaw: 0, state: -1, pop: 0, lungeT: -1, stumbleT: -1, stumbleK: 0, stumbleDir: [0, 0, 1], seen: false, gone: false, lost: false, dim: false, me: id === meId };
       const sc = slotColors(slot + 1);
       r.col = sc.c;
-      // name tag: the numbered slot badge, and the name for the player (and in spectator mode for small games)
+      // name tag: on the phone only the player's own ("you"), with no seat number (no minimap there to match numbers to);
+      // the browser TV view (spectator) keeps the TV's numbered slot badges, and names for small games
       const tag = document.createElement('div');
       tag.className = 'td-tag' + (r.me ? ' me' : '');
-      const badge = document.createElement('i');
-      badge.textContent = String(slot + 1);
-      badge.style.background = '#' + slotHex(slot + 1);
-      tag.append(badge);
+      if (spectator) {
+        const badge = document.createElement('i');
+        badge.textContent = String(slot + 1);
+        badge.style.background = '#' + slotHex(slot + 1);
+        tag.append(badge);
+      }
       // the player's own tag is a gold pill with an arrow ("you"), so it is found at a glance among 36
       if (r.me || (spectator && meta.ids.length <= 12)) { const b = document.createElement('b'); b.textContent = (opts.nameOf && opts.nameOf(id)) || (r.me ? safeT('td.you', 'YOU') : ''); tag.append(b); }
       tag.style.display = 'none';
-      hud.append(tag);
-      r.tag = tag;
+      if (r.me || spectator) { hud.append(tag); r.tag = tag; }
       runners.set(id, r);
       const want = sh && (LV.avatars || r.me);
       if (want) {
@@ -1051,6 +1053,7 @@ export async function createTrapdoor3D(opts = {}) {
   function placeHud() {
     if (opts.hud === false) return;
     for (const r of runners.values()) {
+      if (!r.tag) continue;   // the phone tags only the player
       const show = !r.hidden && !r.lost && r.state >= 0 && r.state !== 3 && !(r.state === 2 && r.gone) && r.screen;
       if (!show) { if (r.tag.style.display !== 'none') r.tag.style.display = 'none'; continue; }
       const p = project(v3.add(r.screen, [0, size * 1.12, 0]));
