@@ -65,15 +65,18 @@ public sealed class OnlineHosts : IOnlineHosts
         _opt = options;
         _cat = catalogue ?? VoiceCatalogue.Load(options.VoicesPath);
         _evergreen = evergreen ?? (File.Exists(options.EvergreenPath) ? EvergreenBank.Load(options.EvergreenPath) : EvergreenBank.Empty);
-        _renderer = renderer ?? new HttpSpeechRenderer(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new Uri(options.TtsUrl), options.TtsKey);
+        _renderer = renderer ?? new HttpSpeechRenderer(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new Uri(options.TtsUrl), options.TtsKey,
+            new ReferenceClips(options.RefsDir));
         _history = history;
         if (writerFactory is null) { _writerHttp = options.WriterHttp(); writerFactory = () => options.WriterModelFor(_writerHttp); }
         _writerFactory = writerFactory;
         _rng = seed is { } s ? new Random(s) : new Random();
         Clips = new SpeechClips(new OnlineClipCache(options.CacheDir, options.CacheMaxBytes), _renderer, clock);
         PrefetchOn = prefetch;
-        PlayByPlay = _cat.Resolve(HostSeat.PlayByPlay, options.PlayByPlayVoice, options.ColourVoice);
-        Colour = _cat.Resolve(HostSeat.Colour, options.ColourVoice, PlayByPlay.Id);
+        // only voices whose reference clips were shipped can be cloned: a chosen voice without them gives way to the seat's default
+        string? Usable(string? id) => id is not null && _renderer.HasVoice(id) ? id : null;
+        PlayByPlay = _cat.Resolve(HostSeat.PlayByPlay, Usable(options.PlayByPlayVoice), Usable(options.ColourVoice));
+        Colour = _cat.Resolve(HostSeat.Colour, Usable(options.ColourVoice), PlayByPlay.Id);
         Configure(new HostsSettings());
     }
 
