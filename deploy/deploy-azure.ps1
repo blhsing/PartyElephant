@@ -118,8 +118,8 @@ if ($StaticOnly) {
     # the textured scenery of the Rally view on Standard and High (web/play/js/rallyscenery.js): ground texture arrays, the roadside prop pack and its atlas
     New-Item -ItemType Directory -Force -Path (Join-Path $dst "phone") | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $src "phone") -File | Where-Object { $_.Extension -in ".glb", ".json", ".jpg", ".webp" } | Copy-Item -Destination (Join-Path $dst "phone")
-    # online play's Bumper Bash view (web/play/js/bumper3d.js): the Pop phone kit's shore props and the Bumper props pack
-    foreach ($kit in "pop\phone", "bumper\phone") {
+    # online play's Bumper Bash view (web/play/js/bumper3d.js): the Pop phone kit's shore props and the Bumper props pack; Trapdoor Twirl's stage (trapdoor3d.js)
+    foreach ($kit in "pop\phone", "bumper\phone", "trapdoor\phone") {
         $ks = Join-Path $repo "game\assets\minigames\$kit"; $kd = Join-Path $stage "models\$kit"
         if (-not (Test-Path -LiteralPath $ks)) { continue }
         New-Item -ItemType Directory -Force -Path $kd | Out-Null

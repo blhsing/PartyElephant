@@ -45,4 +45,30 @@
     <Content Include="wwwroot-admin\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('wwwroot-admin')" />
   </ItemGroup>
 
+  <!-- play\ beside the binary: the phone page and the models it loads (play/models), the same set the Azure app publishes -->
+  <ItemGroup>
+    <Content Include="..\..\web\play\**\*" Exclude="..\..\web\play\**\*.md;..\..\web\play\**\.*;..\..\web\play\_tools\**;..\..\web\play\_review\**" LinkBase="play" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="..\..\game\assets\minigames\rally\car_*.glb;..\..\game\assets\minigames\rally\sky_santa_sleigh.glb;..\..\game\assets\minigames\rally\wk_gift_box_*.glb;..\..\game\assets\minigames\rally\rally_itembox_*.glb;..\..\game\assets\minigames\rally\prop_locomotive.glb;..\..\game\assets\minigames\rally\prop_gift_chute.glb"
+             Exclude="..\..\game\assets\minigames\rally\*_lod.glb" LinkBase="play\models\rally" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\rally\sky_santa_sleigh_lod.glb" LinkBase="play\models\rally" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- the Low graphics level (and far karts): the cars' far LODs and the library textures' mean colours -->
+    <Content Include="..\..\game\assets\minigames\rally\car_*_lod.glb" LinkBase="play\models\rally" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- the textured scenery of the Rally view on Standard and High (web/play/js/rallyscenery.js): ground texture arrays, the roadside prop pack and its atlas -->
+    <Content Include="..\..\game\assets\minigames\rally\phone\*.glb;..\..\game\assets\minigames\rally\phone\*.json;..\..\game\assets\minigames\rally\phone\*.jpg;..\..\game\assets\minigames\rally\phone\*.webp" LinkBase="play\models\rally\phone" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- online play's Bumper Bash view (web/play/js/bumper3d.js): the Pop phone kit's shore props (kit.json, its glbs and atlases) and the Bumper props pack -->
+    <Content Include="..\..\game\assets\minigames\pop\phone\*.glb;..\..\game\assets\minigames\pop\phone\*.json;..\..\game\assets\minigames\pop\phone\*.webp" LinkBase="play\models\pop\phone" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\bumper\phone\*.glb;..\..\game\assets\minigames\bumper\phone\*.json" LinkBase="play\models\bumper\phone" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\trapdoor\phone\*.glb;..\..\game\assets\minigames\trapdoor\phone\*.json;..\..\game\assets\minigames\trapdoor\phone\*.webp" LinkBase="play\models\trapdoor\phone" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\rally\textures\flat_colors.json" LinkBase="play\models\rally\textures" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- the players' avatars in the phone's karts (models3d.js AVATAR_DIR) and their decimated, pre-posed low variants (AVATAR_LOD_DIR) -->
+    <Content Include="..\..\game\assets\characters\?-*-??.glb" LinkBase="play\models\characters" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\characters\lod\?-*-??.glb" LinkBase="play\models\characters\lod" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\characters\lod_glide\?-*-??.glb" LinkBase="play\models\characters\lod_glide" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\rally\textures\lib\*.jpg;..\..\game\assets\minigames\rally\textures\lib\*.png" LinkBase="play\models\rally\textures\lib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\minigames\rally\textures\lib_512\*.jpg;..\..\game\assets\minigames\rally\textures\lib_512\*.png" LinkBase="play\models\rally\textures\lib_512" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
