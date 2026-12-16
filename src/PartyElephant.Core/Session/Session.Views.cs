@@ -18,6 +18,13 @@ public sealed partial class Session
         string? mgId = st.RoundIndex >= 0 && st.RoundIndex < st.Order.Count && st.Phase != Phase.Lobby ? st.Order[st.RoundIndex] : null;
         double? phaseEndsIn = st.Phase is Phase.Countdown or Phase.RoundResults or Phase.Pick || (st.Phase == Phase.Podium && _opt.PodiumSeconds is not null)
             ? st.PhaseTicks / (double)SessionOptions.TickRate : null;
+        if (IsPerpetual)
+        {
+            // perpetual: the podium is timed and the practice capped
+            if (st.Phase == Phase.Podium) phaseEndsIn = st.PhaseTicks / (double)SessionOptions.TickRate;
+            else if (st.Phase == Phase.Practice)
+                phaseEndsIn = Math.Max(0, SessionOptions.Ticks(_opt.Perpetual!.PracticeCapSeconds) - st.PhaseElapsed) / (double)SessionOptions.TickRate;
+        }
         double? timeLeft = st.Settings.TimeLimitMinutes is { } m
             ? Math.Max(0, m * 60.0 - st.PlayTicks / (double)SessionOptions.TickRate) : null;
         var last = st.Rounds.OrderBy(r => r.Index).LastOrDefault();
@@ -46,7 +53,8 @@ public sealed partial class Session
             TakenAvatars: TakenAvatars,
             EndedByTimeLimit: st.EndedByTimeLimit,
             Demo: st.Demo,
-            Kicked: st.KickedList.Select(r => new KickedView(r.Id, r.Name, r.AvatarId)).ToArray());
+            Kicked: st.KickedList.Select(r => new KickedView(r.Id, r.Name, r.AvatarId)).ToArray(),
+            Perpetual: IsPerpetual ? BuildPerpetualView() : null);
     }
 
     public PlayerView? GetPlayerView(int playerId)

@@ -19,6 +19,8 @@ public sealed partial class Session
         var st = State;
         var old = st.Settings;
         var s = requested.Normalized(_opt.KnownMinigames());
+        // Perpetual: the rotation owns the minigames and rounds (PerpetualOptions), and there is no White Elephant, time limit or bot total.
+        if (IsPerpetual) s = PinPerpetualSettings(s) with { Minigames = old.Minigames, Rounds = old.Rounds };
         var adjusted = new List<string>();
 
         if (Started && st.Phase != Phase.Finished)

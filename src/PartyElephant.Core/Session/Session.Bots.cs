@@ -96,7 +96,10 @@ public sealed partial class Session
     }
 
     /// <summary>Add one bot now (lobby: joins; in a game: a late joiner). Null when no slot is free.</summary>
-    public PlayerState? AddBot()
+    public PlayerState? AddBot() => AddBotCore(null);
+
+    /// <summary><see cref="AddBot"/> with <paramref name="init"/> applied before the bot registers (perpetual filler bots).</summary>
+    private PlayerState? AddBotCore(Action<PlayerState>? init)
     {
         if (LowestFreeSlot() < 0) return null;
         var p = new PlayerState
@@ -106,6 +109,7 @@ public sealed partial class Session
         };
         p.Name = PickBotName(p.Id);
         p.AvatarId = PickBotAvatar(p.Id);
+        init?.Invoke(p);
         State.Players.Add(p);
         OnRegistered(p);
         return p;
@@ -138,7 +142,7 @@ public sealed partial class Session
     /// </summary>
     public void SyncBots()
     {
-        if (_syncingBots) return;
+        if (_syncingBots || IsPerpetual) return; // perpetual: filler bots follow PerpetualOptions.MinPlayers (Session.Perpetual.cs)
         _syncingBots = true;
         try
         {

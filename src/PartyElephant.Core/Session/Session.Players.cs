@@ -53,7 +53,9 @@ public sealed partial class Session
         if (p is null)
         {
             // In the lobby a joining human replaces a bot, so only humans count there.
-            int holders = State.Phase == Phase.Lobby ? State.Players.Count(x => x.Registered && !x.IsBot) : ActiveCount;
+            // Perpetual: filler bots and departed players give their seats up, so only humans still in the game count.
+            int holders = IsPerpetual ? State.Players.Count(x => x.Registered && !x.IsBot && !x.Left)
+                : State.Phase == Phase.Lobby ? State.Players.Count(x => x.Registered && !x.IsBot) : ActiveCount;
             if (holders >= _opt.MaxPlayers) return new(null, [RejectReason.Full]);
             p = new PlayerState { Id = State.NextPlayerId++, Keys = [playerKey], JoinedAt = _opt.Clock() };
             State.Players.Add(p);
@@ -145,6 +147,7 @@ public sealed partial class Session
         if (p.Slot < 0) p.Slot = LowestFreeSlot();
         p.JoinedAt = _opt.Clock();
         if (State.Phase != Phase.Lobby) p.Late = true;
+        if (IsPerpetual && !p.IsBot) RestoreStanding(p); // back in the same rotation after being pruned: points kept
         if (State.Phase == Phase.WhiteElephant && !p.IsBot) AddToWhiteElephant(p);
         Emit("playerJoined", new { playerId = p.Id, late = p.Late, bot = p.IsBot });
         if (!p.IsBot && State.Phase == Phase.Lobby) SyncBots(); // a joining human replaces a bot
@@ -154,6 +157,7 @@ public sealed partial class Session
     private bool EnsureFreeSlot()
     {
         if (LowestFreeSlot() >= 0) return true;
+        if (IsPerpetual) return FreeSlotPerpetual();
         if (State.Phase != Phase.Lobby) return false;
         var bot = State.Players.Where(x => x.IsBot).OrderByDescending(x => x.JoinSeq).FirstOrDefault();
         if (bot is null) return false;
@@ -189,6 +193,7 @@ public sealed partial class Session
         if (!connected) p.ClearSettings();
         if (!connected && !p.Registered) { State.Players.Remove(p); _inputs.Remove(p.Id); }
         else _inputs.Remove(p.Id);
+        if (!connected && IsPerpetual && p.Registered && !p.Left && State.Phase != Phase.Lobby) DropFromRound(p); // perpetual: out of this round, no pause
         Emit(connected ? "playerConnected" : "playerDisconnected", new { playerId });
     }
 
@@ -258,7 +263,7 @@ public sealed partial class Session
     /// <summary>Kick (only while paused). Lobby: removed; in a game: marked as left, keeps points. The phone is banned.</summary>
     public bool Kick(int playerId)
     {
-        if (!Paused) return false;
+        if (!Paused && !IsPerpetual) return false; // perpetual: never paused, the admin may remove anyone any time
         var p = Player(playerId);
         if (p is null) return false;
         foreach (var k in p.Keys) if (!State.BannedKeys.Contains(k)) State.BannedKeys.Add(k);
@@ -309,6 +314,8 @@ public sealed partial class Session
             }
             else if (State.Phase is Phase.Countdown or Phase.Playing)
             {
+                // perpetual: out of the round, not scored
+                if (IsPerpetual && !Pst.Dropped.Contains(p.Id)) Pst.Dropped.Add(p.Id);
                 SafeEliminate(p.Id); // counts as eliminated now; keeps their place in this round
                 Emit("eliminated", new { playerId = p.Id, quit = true });
             }

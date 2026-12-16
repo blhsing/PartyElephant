@@ -11,7 +11,7 @@ public sealed partial class Session
     {
         var st = State;
         if (IsRoundPhase(st.Phase))
-            return st.Players.Where(p => !p.IsBot && !p.Left && st.Participants.Contains(p.Id));
+            return st.Players.Where(p => !p.IsBot && !p.Left && st.Participants.Contains(p.Id) && !IsDropped(p.Id));
         if (st.Phase is Phase.Podium or Phase.WhiteElephant)
             return st.Players.Where(p => !p.IsBot && !p.Left && p.Registered && !p.Late);
         return [];
@@ -22,14 +22,17 @@ public sealed partial class Session
         var st = State;
         var list = new List<PauseInfo>();
         if (st.Phase == Phase.Finished) return list;
-        if (st.ManualPause) list.Add(new(PauseReason.Manual));
+        // Perpetual mode never pauses for the host, a manual pause, a dropped phone or a hidden page: only the settings
+        // sheet and graphics adjustments hold the game (with their usual limits).
+        bool perpetual = IsPerpetual;
+        if (st.ManualPause && !perpetual) list.Add(new(PauseReason.Manual));
         if (st.Phase == Phase.Lobby) return list;
-        if (st.HostUnfocused) list.Add(new(PauseReason.HostUnfocused));
+        if (st.HostUnfocused && !perpetual) list.Add(new(PauseReason.HostUnfocused));
         foreach (var p in ActivePlayers())
         {
             if (p.PauseWaived) continue;
-            if (!p.Connected) list.Add(new(PauseReason.PhoneDisconnected, p.Id));
-            else if (p.Hidden) list.Add(new(PauseReason.PhoneHidden, p.Id));
+            if (!p.Connected) { if (!perpetual) list.Add(new(PauseReason.PhoneDisconnected, p.Id)); }
+            else if (p.Hidden) { if (!perpetual) list.Add(new(PauseReason.PhoneHidden, p.Id)); }
             else if (HoldsForGfx(p)) list.Add(new(PauseReason.GraphicsAdjust, p.Id, GfxSecondsLeft())); // Session.GraphicsPause.cs
             else if (HoldsForSettings(p))
                 list.Add(new(PauseReason.PhoneSettings, p.Id, SettingsTicksLeft(p) is var left && left > 0 ? (left + SessionOptions.TickRate - 1) / SessionOptions.TickRate : 0,
@@ -121,7 +124,7 @@ public sealed partial class Session
 
     public void Pause()
     {
-        if (State.ManualPause || State.Phase == Phase.Finished) return;
+        if (State.ManualPause || State.Phase == Phase.Finished || IsPerpetual) return; // perpetual: no manual pause
         State.ManualPause = true;
         Touch(); // the "paused" event is emitted by the next Tick
     }
@@ -141,7 +144,7 @@ public sealed partial class Session
 
     public void SetHostFocused(bool focused)
     {
-        if (State.HostUnfocused == !focused) return;
+        if (State.HostUnfocused == !focused || IsPerpetual) return; // perpetual: there is no host window
         State.HostUnfocused = !focused;
         Touch();
     }
@@ -151,6 +154,13 @@ public sealed partial class Session
     public bool Start()
     {
         var st = State;
+        if (IsPerpetual)
+        {
+            // perpetual: a rotation starts by itself with a human online; Start only brings that forward
+            if (st.Phase != Phase.Lobby || HumansOnline == 0) return false;
+            StartRotation();
+            return true;
+        }
         if (st.Phase != Phase.Lobby || !st.Players.Any(p => p.Registered && !p.Left)) return false;
         st.StartedAt = _opt.Clock();
         st.Demo = AllBots; // every player is a bot: the game plays itself and never goes to history
@@ -194,6 +204,7 @@ public sealed partial class Session
     public void Tick()
     {
         var st = State;
+        if (IsPerpetual && TickPerpetual()) return; // auto-start, idle (Session.Perpetual.cs)
         if (st.Phase is Phase.Lobby or Phase.Finished)
         {
             if (_pausedLastTick && !Paused) { _pausedLastTick = false; Emit("resumed"); }
@@ -252,7 +263,8 @@ public sealed partial class Session
                 if (--st.PhaseTicks <= 0) AfterRoundResults();
                 break;
             case Phase.Podium:
-                if (st.Demo ? st.PhaseElapsed >= SessionOptions.Ticks(_opt.DemoPodiumSeconds)
+                if (IsPerpetual) { if (--st.PhaseTicks <= 0) AfterPodium(); }
+                else if (st.Demo ? st.PhaseElapsed >= SessionOptions.Ticks(_opt.DemoPodiumSeconds)
                             : _opt.PodiumSeconds is not null && --st.PhaseTicks <= 0) AfterPodium();
                 break;
             case Phase.WhiteElephant: TickWhiteElephant(); break;
@@ -282,17 +294,20 @@ public sealed partial class Session
         st.RoundIndex = index;
         if (index >= st.Order.Count)
             MinigameOrder.Fill(st.Order, st.OrderAnchor, st.Settings.Minigames, Math.Max(st.Settings.Rounds, index + 1), NextRng());
+        bool perpetual = IsPerpetual;
+        if (perpetual) PerpetualRoundBoundary(); // prune the departed, swap filler bots (Session.Perpetual.cs)
         foreach (var p in st.Players)
         {
             p.Ready = false;
             p.Car = null;                                                        // chosen again by the kart pick of a kart round
             p.SettingsRoundTicks = 0; p.SettingsTicks = 0; p.SettingsWaived = false; // a fresh settings budget each round
+            if (perpetual) { if (p.Registered && !p.Left) p.Late = !(p.IsBot || p.Connected); continue; } // perpetual: everyone online plays
             // A late joiner who is not connected keeps waiting (restored rounds take everyone back).
             if (p.Registered && !p.Left && (restart || p.IsBot || p.Connected || !p.Late)) p.Late = false;
         }
         st.Participants = st.Players.Where(p => p.Registered && !p.Left && !p.Late).OrderBy(p => p.JoinSeq).Select(p => p.Id).ToList();
         _inputs.Clear();
-        if (st.Participants.Count == 0) { GoPodium(); return; }
+        if (st.Participants.Count == 0) { if (perpetual) GoIdle(); else GoPodium(); return; }
 
         st.MinigameSeed = NextRng().Next();
         _game = null;
@@ -357,7 +372,9 @@ public sealed partial class Session
         if (_game is not null) { TickGame(); }
         if (st.PhaseElapsed >= SessionOptions.Ticks(_opt.BotReadySeconds))
             foreach (var p in st.Players.Where(p => p.IsBot && st.Participants.Contains(p.Id))) SetReady(p.Id, true);
-        if (st.Phase == Phase.Practice && st.Participants.All(id => Player(id) is { } p && (p.Ready || p.Left)))
+        // perpetual: the practice cap ends it for everyone
+        bool capped = IsPerpetual && st.PhaseElapsed >= SessionOptions.Ticks(_opt.Perpetual!.PracticeCapSeconds);
+        if (st.Phase == Phase.Practice && (capped || st.Participants.All(id => Player(id) is { } p && (p.Ready || p.Left))))
             BeginCountdown();
     }
 
@@ -388,7 +405,7 @@ public sealed partial class Session
         foreach (var id in State.Participants)
         {
             var p = Player(id);
-            if (p is null || p.Left) _tickInputs[id] = PlayerInput.Idle;
+            if (p is null || p.Left || IsDropped(id)) _tickInputs[id] = PlayerInput.Idle;
             else if (p.IsBot) _tickInputs[id] = game.BotInput(id, _botRng ??= new Random(id), EffectiveSkill(p));
             else _tickInputs[id] = _inputs.TryGetValue(id, out var inp) ? inp : PlayerInput.Idle;
         }
@@ -402,19 +419,24 @@ public sealed partial class Session
         // Keep the last frame (with its end/elimination events) for the display before the minigame goes away.
         if (_game is not null)
             try { _finalFrame = (st.Order[st.RoundIndex], _gameTicks, false, _game.Snapshot()); } catch { _finalFrame = null; }
-        var points = Scoring.RoundPoints(placements, st.Participants);
+        // perpetual: whoever dropped out of the round (disconnect, quit) is not scored
+        IReadOnlyCollection<int> scored = IsPerpetual ? st.Participants.Where(id => !IsDropped(id)).ToList() : st.Participants;
+        var points = Scoring.RoundPoints(placements, scored);
         foreach (var rp in points)
             if (Player(rp.PlayerId) is { } p) p.RoundPoints[st.RoundIndex] = rp.Points;
         var record = new RoundRecord
         {
             Index = st.RoundIndex, MinigameId = st.Order[st.RoundIndex], Placements = points, FinishedAt = _opt.Clock(),
+            Participants = RoundParticipants(points), Rotation = State.Perpetual?.Rotation ?? 0, GameId = st.GameId,
         };
         st.Rounds.RemoveAll(r => r.Index == st.RoundIndex);
         st.Rounds.Add(record);
+        if (IsPerpetual) UpdateStandings(record);
         double extraFinale = _game is { } fg && _opt.RoundResultsSeconds >= SessionOptions.RoundFinaleSeconds + SessionOptions.RoundBoardSeconds ? Math.Max(0, fg.ExtraFinaleSeconds) : 0;
         _game = null;
         SetPhase(Phase.RoundResults, SessionOptions.Ticks(_opt.RoundResultsSeconds + extraFinale));
         Emit("roundResults", new RoundResultView(st.RoundIndex + 1, record.MinigameId, points));
+        Raise(RoundFinished, record, nameof(RoundFinished));
     }
 
     private void AbortRoundForTimeLimit()
@@ -428,6 +450,12 @@ public sealed partial class Session
 
     private void AfterRoundResults()
     {
+        if (IsPerpetual)
+        {
+            // perpetual: one pass of the minigames, then the podium (bots are swapped at the next round's start)
+            if (IsLastRound) GoPodium(); else BeginRound(State.RoundIndex + 1, restart: false);
+            return;
+        }
         // Round break. A phone joined a demo: stop the demo and go back to the lobby.
         if (State.Demo && HumansActive > 0) { NewGame(); return; }
         TrimBotsAtRoundBreak(); // a lowered player total removes bots now (marked left, points kept)
@@ -443,11 +471,21 @@ public sealed partial class Session
     {
         _game = null;
         foreach (var p in State.Players) p.Ready = false;
+        if (IsPerpetual)
+        {
+            // perpetual: a timed podium; the rotation's ranking is final now
+            SetPhase(Phase.Podium, Math.Max(1, SessionOptions.Ticks(_opt.Perpetual!.PodiumSeconds)));
+            var rec = BuildRotationRecord();
+            Emit("rotationFinished", new { rotation = rec.Rotation, rounds = rec.Rounds.Count });
+            if (rec.Rounds.Count > 0) Raise(RotationFinished, rec, nameof(RotationFinished));
+            return;
+        }
         SetPhase(Phase.Podium, _opt.PodiumSeconds is { } s ? SessionOptions.Ticks(s) : 0);
     }
 
     private void AfterPodium()
     {
+        if (IsPerpetual) { NextRotation(); return; } // perpetual: no White Elephant, a new rotation
         if (State.Demo) { AfterDemoPodium(); return; }
         // Bots never take part in the white elephant; it needs at least two humans.
         if (State.Settings.WhiteElephant && HumansActive >= 2) BeginWhiteElephant();
