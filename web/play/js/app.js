@@ -138,9 +138,9 @@ function onMessage(m) {
     case 'sz': // Sizzle Cube: this player's own pan, ~20–30/s, straight to the 3D view (no re-render)
       if (cur && cur.ctl && cur.ctl.view) cur.ctl.view(m);
       return;
-    case 'view': // Jingle Rally: this player's own kart and the nearest karts, 20-30/s, straight to the drive view
+    case 'view': // Jingle Rally / Pop: this player's own kart and the nearest karts; Glide (online): the whole scene; 12-30/s, straight to the view
       if (cur && cur.ctl && cur.ctl.driveView) { S.fullView = null; cur.ctl.driveView(m); }
-      else if (m.trk != null || m.arena != null) S.fullView = m;  // the full first message (Rally: trk, Pop: arena) can beat the drive screen (page reload mid-race): keep it for the screen
+      else if (m.trk != null || m.arena != null || m.ro != null) S.fullView = m;  // the full first message (Rally: trk, Pop: arena, Glide: ro) can beat the screen (page reload mid-race): keep it for the screen
       return;
     case 'fb': {
       if (env.dev && globalThis.__peFreezeFb && !m.test) break; // dev screenshots: hold an injected cue

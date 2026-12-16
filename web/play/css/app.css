@@ -1104,3 +1104,77 @@ html.ctl-land .veil { top: 0; }
 .ov-clear .att-dial { background: rgba(191, 230, 255, .35); }
 .land-ctl .ctl-top { position: absolute; z-index: 2; top: 6px; left: calc(var(--cl) + 10px); min-height: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; }
 .land-ctl.stickmode .ctl-top { left: auto; right: calc(var(--cr) + 10px); align-items: flex-end; }
+/* ---------- Glide Academy online: the TV's Glide screen on the phone (glidescreen.js, glide3d.js; layout: astra's art direction) ---------- */
+html.gl3-on #hdr { display: none; }
+html.gl3-on body { background: #191547; }
+.gl3-screen { animation: none; }
+.gl3-root { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; overflow: hidden; background: #2A2468; touch-action: none; -webkit-user-select: none; user-select: none; font-family: var(--font);
+  --gl3-l: var(--ul, var(--sal)); --gl3-r: var(--ur, var(--sar)); --gl3-t: var(--ut, var(--sat)); --gl3-b: var(--ub, var(--sab)); }
+.gl3-stage, .gl3-view { position: absolute; inset: 0; }
+.gl3-view { overflow: hidden; --gl3-l: var(--ul, var(--sal, 0px)); --gl3-r: var(--ur, var(--sar, 0px)); --gl3-t: var(--ut, var(--sat, 0px)); }
+.gl3-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.gl3-tags, .gl3-hud { position: absolute; inset: 0; pointer-events: none; }
+.gl3-msg { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: 70%; text-align: center; color: #FFF9E9; font-weight: 700; font-size: 17px; text-shadow: 0 2px 0 #3A2348; }
+.gl3-root .ctl.land-ctl { z-index: 3; }
+/* the overlay over the view: lives live in our HUD; the Tilt | Stick switch and re-centre bottom right; the tilt dial small at the bottom left */
+.gl3-root .land-ctl .ctl-top { top: auto; left: auto; right: calc(var(--cr) + 14px); bottom: calc(var(--cb) + 14px); align-items: flex-end; flex-direction: column-reverse; }
+.gl3-root .land-ctl.stickmode .ctl-top { right: calc(var(--cr) + 14px); }
+.gl3-root .land-ctl .lives { display: none; }
+.gl3-root .land-ctl .ctl-seg { opacity: .9; }
+.gl3-root .land-ctl .tiltpad { left: calc(var(--cl) + 12px); right: auto; top: auto; bottom: calc(var(--cb) + 12px); width: 172px; height: 172px; opacity: .78; }
+.gl3-root .land-ctl .att-dial { width: 172px; }
+.gl3-root .land-ctl .stickpad { opacity: .85; }
+.gl3-view.me-out ~ .ctl, .gl3-root:has(.gl3-view.me-out) .ctl { opacity: .3; transition: opacity 180ms; }
+/* HUD */
+.gl3-lives { position: absolute; left: calc(var(--gl3-l) + 14px); top: calc(var(--gl3-t) + 10px); height: 36px; padding: 0 10px; border-radius: 18px; display: flex; align-items: center; gap: 4px; background: rgba(38, 29, 70, .55); }
+.gl3-lives:empty { display: none; }
+.gl3-lives svg { width: 24px; height: 22px; }
+.gl3-lives svg path { stroke: #3A2348; stroke-width: 2px; stroke-linejoin: round; }
+.gl3-lives svg.on path { fill: #FF526F; }
+.gl3-lives svg.off path { fill: rgba(99, 87, 125, .65); stroke: #FFF9E9; }
+.gl3-lives.lost svg.off:last-of-type, .gl3-lives.lost { animation: gl3-shake 240ms ease-out; }
+@keyframes gl3-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.gl3-count { position: absolute; right: calc(var(--gl3-r) + 14px); top: calc(var(--gl3-t) + 10px); height: 36px; padding: 0 12px 0 9px; border-radius: 18px; display: flex; align-items: center; gap: 6px; background: rgba(38, 29, 70, .55); color: #FFF9E9; font-weight: 700; font-size: 23px; font-variant-numeric: tabular-nums; }
+.gl3-count svg { width: 20px; height: 20px; }
+.gl3-time { position: absolute; right: calc(var(--gl3-r) + 22px); top: calc(var(--gl3-t) + 49px); color: #FFF9E9; font-weight: 600; font-size: 16px; font-variant-numeric: tabular-nums; -webkit-text-stroke: 3px #3A2348; paint-order: stroke fill; }
+.gl3-title { display: none; }
+.gl3-banner { position: absolute; left: 50%; top: calc(var(--gl3-t) + 3px); height: 46px; max-width: min(420px, 52vw); transform: translateX(-50%); display: flex; align-items: center; white-space: nowrap; overflow: hidden; color: #FFD75A; font-weight: 700; font-size: 29px; -webkit-text-stroke: 8px #3A2348; paint-order: stroke fill; text-shadow: 0 3px 0 #3A2348; opacity: 0; }
+.gl3-banner.show { animation: gl3-banner 1.6s both; }
+@keyframes gl3-banner { 0% { opacity: 0; transform: translateX(-50%) scale(.84); } 10% { opacity: 1; transform: translateX(-50%) scale(1.06); } 16% { transform: translateX(-50%) scale(1); } 84% { opacity: 1; transform: translateX(-50%) translateY(0); } 100% { opacity: 0; transform: translateX(-50%) translateY(-7px); } }
+.gl3-big { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%); white-space: nowrap; font-weight: 700; -webkit-text-stroke: 9px #3A2348; paint-order: stroke fill; }
+.gl3-big:empty { display: none; }
+.gl3-big.out { color: #FF6B5E; font-size: 36px; animation: gl3-pop 260ms var(--pop) both; }
+.gl3-big.spec { top: calc(var(--gl3-t) + 66px); font-size: 17px; color: #FFF9E9; -webkit-text-stroke: 0; background: rgba(38, 29, 70, .7); padding: 5px 14px; border-radius: 15px; letter-spacing: 1px; }
+.gl3-big.resp { color: #FFF9E9; font-size: 25px; -webkit-text-stroke: 7px #3A2348; }
+.gl3-big.win { color: #FFD75A; font-size: 38px; -webkit-text-stroke: 10px #3A2348; animation: gl3-pop 300ms var(--pop) both; }
+@keyframes gl3-pop { from { transform: translate(-50%, -50%) scale(.6); opacity: 0; } }
+.gl3-flash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(255, 107, 94, .26) 100%); }
+.gl3-hud.hit .gl3-flash { animation: gl3-flash 310ms ease-out; }
+@keyframes gl3-flash { 0%, 29% { opacity: 1; } 100% { opacity: 0; } }
+/* tags (lives fill: the remaining third in the slot colour) and the local marker */
+.gl3-tag { position: absolute; left: 0; top: 0; height: 19px; max-width: 88px; padding: 0 7px; border-radius: 10px; border: 2px solid #3A2348; background: rgba(46, 38, 86, .85); overflow: hidden; display: flex; align-items: center; will-change: transform; }
+.gl3-tag .fill { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: var(--c, #F2364B); border-right: 1px solid #FFF9E9; transition: width 180ms; }
+.gl3-tag span { position: relative; color: #fff; font-weight: 700; font-size: 12px; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-name); -webkit-text-stroke: 2px #3A2348; paint-order: stroke fill; }
+.gl3-spec .gl3-tag { height: 30px; max-width: 156px; border-radius: 15px; padding: 0 11px; }
+.gl3-spec .gl3-tag span { font-size: 20px; }
+.gl3-you { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; --w: 48px; }
+.gl3-you svg { position: absolute; left: calc(var(--w) / -2); top: calc(var(--w) * -0.33); width: var(--w); height: calc(var(--w) * 0.66); animation: gl3-ring 600ms ease-in-out 2; }
+@keyframes gl3-ring { 50% { transform: scale(1.12); } }
+.gl3-ptr { position: absolute; left: -7px; top: calc(var(--w) * -0.33 - 13px); width: 0; height: 0; border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 10px solid #3A2348; }
+.gl3-ptr::after { content: ""; position: absolute; left: -5px; top: -9px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid #FFD75A; }
+.gl3-youtag { position: absolute; left: 0; top: calc(var(--w) * -0.33 - 40px); transform: translateX(-50%); height: 23px; padding: 0 9px 0 6px; border-radius: 12px; border: 2.5px solid #3A2348; background: #FFD75A; display: flex; align-items: center; gap: 5px; color: #3A2348; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.gl3-youtag i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid #3A2348; }
+/* gear, practice buttons and the countdown */
+.gl3-gear { position: absolute; z-index: 4; right: calc(var(--gl3-r) + 124px); top: calc(var(--gl3-t) + 10px); width: 36px; height: 36px; border-radius: 18px; border: 0; background: rgba(38, 29, 70, .55); display: grid; place-items: center; padding: 0; }
+.gl3-gear .ic { width: 22px; height: 22px; filter: brightness(0) invert(1); opacity: .9; }
+.gl3-practice { position: absolute; z-index: 4; left: 50%; bottom: calc(var(--gl3-b) + 12px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; }
+.gl3-practice .btn { min-height: 40px; font-size: 15px; }
+.gl3-practice .btn .sub { display: none; }
+.gl3-readycount { color: #FFF9E9; font-weight: 600; font-size: 13px; -webkit-text-stroke: 3px #3A2348; paint-order: stroke fill; white-space: nowrap; }
+.gl3-countdown { position: absolute; z-index: 5; left: 50%; top: 46%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; font-weight: 700; font-size: 120px; color: #FFD75A; -webkit-text-stroke: 14px #3A2348; paint-order: stroke fill; }
+.gl3-countdown.show { opacity: 1; transform: translate(-50%, -50%); transition: transform 200ms var(--pop), opacity 120ms; }
+.gl3-countdown.go { color: #72FFD7; font-size: 96px; }
+.gl3-spec .gl3-count { height: 52px; border-radius: 26px; font-size: 36px; padding: 0 18px 0 14px; } .gl3-spec .gl3-count svg { width: 30px; height: 30px; }
+.gl3-spec .gl3-time { top: 72px; font-size: 25px; }
+.gl3-spec .gl3-title { display: block; position: absolute; left: 18px; top: 14px; color: #FFF9E9; font-weight: 700; font-size: 28px; -webkit-text-stroke: 7px #3A2348; paint-order: stroke fill; }
+.gl3-spec .gl3-banner { font-size: 56px; height: 80px; max-width: 70vw; -webkit-text-stroke: 16px #3A2348; }

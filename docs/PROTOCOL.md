@@ -428,6 +428,17 @@ level, haptics) is unchanged and still drives sound, haptics and hints.
 `[{t, k, v?}]` (tick, kind, strength; each stays in every message for 20 ticks like the TV frame's, so dedupe by
 `t` + `k`); `geo?` = the `geo` array of `SizzleFrame` (full messages only).
 
+Glide Academy `view` (a `GlidePhoneView`; **online mode only**: `GlideAcademy.PhoneViewEnabled` is off by default, so the party
+laptop sends none): the whole TV scene for the phone's landscape 3D view (`web/play/js/glide3d.js`), and with `me` = -1 the
+spectator view for the browser TV view (`PhoneView(-1, full)` or any id not in the round). Integers: **centimetres** for
+positions, radii and speed (cm/s), centiradians for angles, centiseconds for swarm ages. Refreshed every 5 ticks (~12/s): in
+between the body is identical, so the unchanged-view skip sends it at that rate. Fields: `tk` (the sim tick of this sample, not `t`: that is the message type; use it,
+not `k`, for playback), `me`, `r`, `v`, `dz` (cm flown), `g` (8 ints per glider: id, x, y, z, roll, pitch, lives, state as in
+`GlideBird`), `sw` (`[{id, k, z, ag, ta, g, b, m?, g0?, b0?}]` as the TV frame's swarms; `m` and the unmoved `g0` (walls) or `b0`
+(balls) only on moving swarms), `cam` ([cx, cy, spread]: the flying flock's centre and spread as the TV frames it), `al` (gliders
+still flying), `ev?` (the whole flock's recent events, as the TV frame's), full only: `ro` (`[{id, sl, n, a, b}]`: id, slot, name,
+avatar, bot, in the order of `g`) and `r0` (starting radius). About 1–3.2 KB with 36 gliders (the TV frame: up to 5.1 KB).
+
 ### sizzle — `SizzleFrame`
 ```
 { t, tm (s elapsed), cap (s, 180; 0 in practice),

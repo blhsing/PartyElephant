@@ -10,6 +10,7 @@ import { orientUi } from './controlleroverlay.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
 import { makeDrive } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
+import { makeGlide3D, glide3dWanted } from './glidescreen.js';
 import { badgeImg } from './icons3d.js';
 import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels, RESOLUTIONS, resolutionPref, setResolutionPref } from './gpucaps.js';
 
@@ -428,6 +429,7 @@ export function playScreen() {
   const mg = S.st.minigame;
   const sc = scheme(mg);
   if (sc === 'drive') return mg.id === 'pop' ? makePop(mg, { openRules, openSettings }) : makeDrive(mg, { openRules, openSettings });   // Jingle Rally: its own landscape screen
+  if (mg.id === 'glide' && glide3dWanted()) return makeGlide3D(mg, { openRules, openSettings });   // online: the TV's Glide screen on the phone, landscape
   const ctl = createController(sc, mg.id);
   if (mg.id === 'sizzle') { preloadSound('sizzle_loop'); preloadSound('sizzle_burn'); }
   const hint = h('div.hintline');
