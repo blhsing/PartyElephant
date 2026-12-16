@@ -6,7 +6,9 @@
 <!-- Dev harness (web/test/models-serve.mjs, shots: web/test/rally-items-shots.mjs): Jingle Rally's items on the phone on fixed scenes, without a game:
      the 3D view (rally3d.js + rallyitems3d.js) or the 2D fallback (?no3d), with the drive screen's item HUD on top (the two slots through
      drivepad.js makeItemCluster + rallyitems.js slotLook, the warning pill, the autopilot banner, the pudding splat painter).
-     ?models=full|light  ?w=&h= view size (CSS px)  ?lang=en|zh-TW  ?track=toyland-circuit
+     ?models=full|light  ?w=&h= view size (CSS px)  ?lang=en|zh-TW  ?track=toyland-circuit  ?nocap no scene caption (README shots)
+     ?gfx=high|standard|low the phone's own Graphics choice (localStorage pe.gfx, Resolution Native) instead of ?models (README shots: ?gfx=high&tex=1024)
+     The karts' drivers are the TV's avatars (as in a game), not the simple stand-in driver.
      window.__items = { ready, names }, window.__show(i) -> Promise<{ name, frames }> plays scene i (a few 30 Hz views) and holds its last frame. -->
 <style>html, body { margin: 0; background: #000; overflow: hidden; } #stage { position: relative; } .ra-root { position: relative !important; } .ra3d { width: 100%; height: 100%; display: block; }
 #cap { position: fixed; left: 6px; bottom: 4px; font: 12px sans-serif; color: #fff; background: #0009; padding: 2px 6px; border-radius: 4px; z-index: 9; }</style>
@@ -16,6 +18,7 @@ globalThis.__peShots = true;
 const q = new URLSearchParams(location.search);
 const W = +q.get('w') || 860, H = +q.get('h') || 412;
 const R = (globalThis.__items = { ready: false });
+if (q.get('gfx')) { localStorage.setItem('pe.gfx', q.get('gfx')); localStorage.setItem('pe.res', 'native'); }
 const { h, t, loadI18n, setLang } = await import('/js/base.js');
 await loadI18n(); setLang(q.get('lang') || 'en');
 const { icon } = await import('/js/widgets.js');
@@ -27,10 +30,17 @@ const json = await (await fetch('/data/rally/' + (q.get('track') || 'toyland-cir
 const model = new TrackModel(json);
 let view;
 if (q.has('no3d')) { const { createRally2D } = await import('/js/rally2d.js'); view = createRally2D({ model }); }
-else { const { createRally3D } = await import('/js/rally3d.js'); view = createRally3D({ model, ...(q.get('models') ? { models: q.get('models') } : { models: 'light' }) }); }
+else {
+  // the drivers' avatars, as a game's avatarOf (rallyscreen.js): this phone's player (-1) and the rivals by id
+  const AVATARS = ['f-cute-03', 'm-cool-05', 'f-evil-02', 'm-cute-08', 'f-cool-11', 'm-evil-04'];
+  const avatarOf = (id) => AVATARS[((id < 0 ? 0 : id) % AVATARS.length + AVATARS.length) % AVATARS.length];
+  const { createRally3D } = await import('/js/rally3d.js');
+  view = createRally3D({ model, avatarOf, ...(q.get('gfx') ? {} : q.get('models') ? { models: q.get('models') } : { models: 'light' }) });
+}
 
 // the drive screen's DOM (the same classes as rallyscreen.js)
 const stage = document.getElementById('stage'), cap = document.getElementById('cap');
+if (q.has('nocap')) cap.style.display = 'none';
 const over = h('canvas.ra-over'), octx = over.getContext('2d');
 const items = makeItemCluster({ labels: { item: 'item', talent: 'talent' } });
 const banner = h('div.ra-banner'), warnEl = h('div.ri-warn'); warnEl.hidden = true;
@@ -72,6 +82,8 @@ const SCENES = {
     others: [kart(3, 26, 0.1)] }) },
   shields: { n: 6, f: (f) => ({ me: { fx: FX.shield, it: [7, 3, 0, -1, 0, 0], wn: WN.star },
     others: [kart(2, 7, -0.55, FX.bell), kart(3, 9, 0.55, (3 << 8) | FX.boost), kart(4, 15, -0.05, FX.star)] }) },
+  // the README picture: my Bauble Shield up, the rivals well ahead (none in front of the shield)
+  shieldSolo: { n: 20, f: (f) => ({ me: { fx: FX.shield, it: [17, 1, 0, 2, 3, 0] }, others: [kart(2, 24, -0.35), kart(3, 30, 0.35)] }) },
   star: { n: 6, f: (f) => ({ me: { fx: FX.star, it: [-1, 0, 0, -1, 0, 0] },
     others: [kart(2, 7, 0.55, FX.dizzy), kart(3, 8, -0.55, FX.frost), kart(4, 14, 0.1, FX.splat)] }) },
   tow: { n: 6, f: (f) => ({ me: { fx: FX.tow, it: [16, 1, 0, 12, 1, 0], wn: WN.robin },
@@ -104,7 +116,7 @@ if (q.has('boost')) {
 }
 R.names = Object.keys(SCENES);
 globalThis.__view = view;
-globalThis.__viewStats = () => { const m = (view.stats && view.stats().models) || {}; return { mode: m.mode, loaded: m.loaded, queued: m.queued }; };
+globalThis.__viewStats = () => { const m = (view.stats && view.stats().models) || {}; return { mode: m.mode, level: m.level, tex: m.tex, loaded: m.loaded, queued: m.queued }; };
 R.ready = true;
 
 let warm = false;
