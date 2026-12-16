@@ -267,7 +267,9 @@ export function iconBtn(name, onclick, aria, cls = '') {
 }
 
 // ---------------------------------------------------------------- sheets (bottom modal), confirm, toast
-const root = () => document.getElementById('sheets');
+// #sheets never catches taps itself, only its open sheets do (on the turned drive screens it is a fixed full-screen box): set inline as well
+// as in app.css, so a stale or partly applied stylesheet cannot leave an invisible layer over the page
+const root = () => { const r = document.getElementById('sheets'); if (r && r.style.pointerEvents !== 'none') r.style.pointerEvents = 'none'; return r; };
 /** Opens a bottom sheet. Returns {el, body, close()}. opts: {title, tab: ribbon colour, onClose, locked, cls} */
 export function sheet(content, opts = {}) {
   let closed = false;
@@ -283,7 +285,7 @@ export function sheet(content, opts = {}) {
     opts.title && h('div.tab.' + (opts.tab || 'red'), opts.title),
     !opts.locked && h('div.sheet-x', iconBtn('close', close, t('common.close'))),
     body);
-  const wrap = h('div.sheet-wrap', { onclick: (e) => { if (e.target === wrap && !opts.locked) close(); } }, card);
+  const wrap = h('div.sheet-wrap', { style: { pointerEvents: 'auto' }, onclick: (e) => { if (e.target === wrap && !opts.locked) close(); } }, card);
   root().append(wrap);
   return { el: wrap, body, close, get closed() { return closed; } };
 }

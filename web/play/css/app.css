@@ -11,6 +11,7 @@
   --bw: 3.5px; --r: 20px;
   --pop: cubic-bezier(.34, 1.56, .64, 1);
   --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
   --font: "Fredoka", "PE Huninn", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
   --font-name: "Fredoka", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
 }
@@ -425,7 +426,13 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .overlay-state > .puffic { width: 130px; height: 122px; animation: bob 2s ease-in-out infinite; }
 
 /* ---------- rules sheet ---------- */
-.rules-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.rules-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  /* stays in view while the rules scroll (the main button is in it) */
+  position: sticky; top: -30px; z-index: 2; margin: -30px -6px 0; padding: 30px 6px 8px; background: var(--cream); }
+.rules-cta { flex: none; display: flex; }
+.rules-cta > .btn { width: auto; min-width: 0; }
+/* portrait: the main button gets its own row under the title (the title and the pictogram keep the first) */
+@media (orientation: portrait) { .rules-cta { order: 5; flex-basis: 100%; } .rules-cta > .btn { width: 100%; } }
 .rules-head .toy { font-size: 29px; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; }
 .rules-text { font-size: 17px; line-height: 1.45; }
 .howto { background: var(--frost); border: 2.5px solid var(--ink); border-radius: 14px; padding: 10px 12px; font-size: 16px; line-height: 1.4; }
@@ -591,6 +598,11 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .sheet .tab { top: -19px; left: 20px; height: 38px; line-height: 31px; font-size: 18px; }
 .sheet-x { position: absolute; right: 12px; top: -22px; z-index: 2; }
 .sheet { min-width: 0; max-width: 100%; }
+/* the sheet scrolls inside the visible screen: the body shrinks to the card (min-height 0: a flex item would otherwise keep its content's
+   height and push the card's end off the screen, unscrollable), and stays clear of the notch, the home bar and Android's side
+   navigation bar (safe-area insets); the close button stays inside them */
+.sheet-body { flex: 1 1 auto; min-height: 0; padding-left: max(16px, var(--sal)); padding-right: max(16px, var(--sar)); }
+.sheet-x { right: max(12px, var(--sar)); z-index: 3; }    /* above the rules' sticky head row */
 .sheet-body { overflow-y: auto; overflow-x: hidden; min-width: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 30px 16px calc(var(--sab) + 18px); display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
 .sheet-text { font-size: 17.5px; font-weight: 600; text-align: center; line-height: 1.4; }
 .sheet-icon { display: grid; place-items: center; }

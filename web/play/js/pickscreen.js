@@ -8,7 +8,7 @@ import { h, t, getLang } from './base.js';
 import { btn, icon, slotInfo, avatarTile, garland } from './widgets.js';
 import { S, send, players, isMe } from './store.js';
 import { play, vibrate } from './fx.js';
-import { TALENT_IDS, TALENT_COLOR, icon3d, talentDisc } from './icons3d.js';
+import { TALENT_IDS, TALENT_COLOR, icon3d, talentDisc, badgeImg } from './icons3d.js';
 import { mgName } from './screens-game.js';
 import { pickKart, miniKart } from './pickkart.js';
 import { carPicker } from './pickcars.js';
@@ -23,7 +23,7 @@ export function kartPickScreen() {
   const game = mg && mg.id === 'pop' ? 'pop' : 'rally';
   const clock = h('b.pk-clock-n');
   const top = h('div.pk-top',
-    icon3d('badge', game, 'pk-badge'),
+    badgeImg(game, 44, 'pk-badge'),
     h('div.pk-title', h('b', t('pick.title')), h('span', mgName(mg))),
     h('div.pk-clock', icon('hourglass'), clock));
 

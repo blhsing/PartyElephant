@@ -14,14 +14,14 @@
 <link rel="icon" type="image/png" href="img/icon-192.png">
 <link rel="apple-touch-icon" href="img/icon-192.png">
 <link rel="preload" href="fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/app.css?v=dc925470de">
 </head>
 <body>
 <header id="hdr" class="hdr plain"></header>
 <main id="screen"></main>
 <div id="pause" class="veil pause" hidden></div>
 <div id="link" class="veil link" hidden></div>
-<div id="sheets"></div>
+<div id="sheets" style="pointer-events: none"></div>
 <div id="flash" aria-hidden="true"></div>
 <div id="confetti" aria-hidden="true"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -125,6 +125,6 @@
 #bootst[data-state="slow"], #bootst[data-state="error"] { color: #B3261E; font-size: 13px; }
 #bootst.bar { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 120; max-width: none; min-height: 0; margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 246, 229, .96); box-shadow: 0 2px 10px rgba(0, 0, 0, .18); }
 </style>
-<script type="module" src="js/app.js" onerror="window.__peBoot && __peBoot.fail('Could not load js/app.js', '')"></script>
+<script type="module" src="js/app.js?v=dc925470de" onerror="window.__peBoot && __peBoot.fail('Could not load js/app.js', '')"></script>
 </body>
 </html>
