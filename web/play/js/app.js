@@ -2,13 +2,16 @@
 import { connect } from './net/connection.js';
 import { h, t, env, prefs, savePrefs, loadI18n, getLang, setLang, setNameRules } from './base.js';
 import { loadAvatars, toast, watchNames } from './widgets.js';
-import { S, send, changed, onChange, inMinigame, isMe } from './store.js';
+import { S, send, changed, onChange, inMinigame, isMe, hooks } from './store.js';
 import { play, haptic, flash, keepAwake, stopVibration, unlockAudio } from './fx.js';
 import { initPhotos, onPhotoChunk, onPhotoAck, resetPhotoTransfers } from './photos.js';
 import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen, openBrowserSheet, tmcScreen, setHelloBuilder } from './screens-join.js';
 import { makeHeader, makeOverlays, lobbyScreen, waitScreen, playScreen, resultsScreen, podiumScreen, openUplink, rankList, settingsIsOpen, tellSettings } from './screens-game.js';
 import { weScreen, giftGrid } from './screens-we.js';
 import { kartPickScreen } from './pickscreen.js';
+// Party Elephant Online (no room code and the online service answers): js/online/. Laptop mode never calls into it.
+import { initOnline, onlineGate, onlineScreenKey, onlineConnectOptions, onlineHello, onlineMessage, onlineLinkState } from './online/online.js';
+import { signinScreen, olobbyScreen, opodiumScreen, tvScreen } from './online/screens.js';
 
 const $ = (id) => document.getElementById(id);
 /** The boot status line (index.html's classic script; absent in tests): stage(key, detail), fail(msg, where), done(). */
@@ -32,9 +35,17 @@ function finishedScreen() {
 const SCREENS = {
   room: roomScreen, connect: connectScreen, tmc: tmcScreen, handoff: handoffScreen, bye: byeScreen, join: joinScreen, lobby: lobbyScreen,
   wait: waitScreen, play: playScreen, results: resultsScreen, pick: kartPickScreen, podium: () => podiumScreen(false), we: weScreen, finished: finishedScreen,
+  signin: signinScreen, olobby: olobbyScreen, opodium: opodiumScreen, tv: tvScreen,
 };
 function pickScreen() {
-  if (!S.room && !env.dev) return 'room';
+  if (S.online) {
+    if (S.bye || S.handoff) return gameScreen();
+    return onlineGate() || onlineScreenKey(gameScreen());
+  }
+  return gameScreen();
+}
+function gameScreen() {
+  if (!S.room && !env.dev && !S.online) return 'room';
   if (S.handoff) return 'handoff';
   if (S.bye) return 'bye';
   if (S.tmcNeeded && !S.welcomed) return 'tmc'; // TMC mode: sign in before joining (tmcsignin.js)
@@ -68,6 +79,7 @@ function render() {
     host.dataset.screen = name;
     document.body.dataset.screen = name;
     if (name !== 'play') stopVibration();
+    if (S.online && hooks.screenMounted) hooks.screenMounted(cur); // the hosts' caption slot of this screen (online/screens.js)
   }
   try { cur.update(); } catch (e) { console.error(e); }
   header.update();
@@ -111,6 +123,7 @@ function onWe(view) {
   if (view.turn === 'done' && prev.turn !== 'done') play('ready');
 }
 function onMessage(m) {
+  if (S.online && onlineMessage(m)) return; // say (host voice + caption); welcome is also seen there, then handled below
   switch (m.t) {
     case 'welcome':
       bootStatus('done');
@@ -197,22 +210,23 @@ function hello() {
   const m = { t: 'hello', playerKey: prefs.playerKey, lang: getLang(), client: env.client, ua: env.ua.slice(0, 300), vibration: !!prefs.vibration };
   const cp = env.qs.get('cp');
   if (cp) m.cp = cp;
-  if (prefs.tmcAuth) m.auth = prefs.tmcAuth; // TMC mode: the laptop's sign-in token (ignored by a laptop with TMC sign-in off)
-  return m;
+  if (prefs.tmcAuth && !S.online) m.auth = prefs.tmcAuth; // TMC mode: the laptop's sign-in token (ignored by a laptop with TMC sign-in off)
+  return S.online ? onlineHello(m) : m;
 }
 function start() {
   setHelloBuilder(hello);
-  S.conn = connect(S.room || 'DEV', {
+  S.conn = connect(S.online ? 'ONLINE' : S.room || 'DEV', {
     hello,
     onMessage,
     onState: (state, detail) => {
       const was = S.link;
       S.link = state; S.linkDetail = detail || {};
+      if (S.online) onlineLinkState(state, S.linkDetail);
       if ((state === 'direct' || state === 'relay') && was !== state) { visSent = null; reportVisibility(); }
       if (state === 'offline' || state === 'connecting') resetPhotoTransfers();
       changed();
     },
-  }, env.dev ? { dev: true } : {});
+  }, S.online ? onlineConnectOptions() : env.dev ? { dev: true } : {});
   initPhotos(send);
 }
 
@@ -298,14 +312,16 @@ async function boot() {
   }
   header = makeHeader($('hdr'));
   overlays = makeOverlays($('pause'), $('link'));
-  await Promise.all([loadI18n(), loadAvatars()]);
-  if (!S.room && !env.dev) bootStatus('stage', 'room'); // waits for the player: no timeout
+  // without a room code, ask whether this is the online game (api/online/config, ≤ 4 s); with one, laptop mode as always
+  const [, , online] = await Promise.all([loadI18n(), loadAvatars(), S.room ? false : initOnline({ start }).catch((e) => { console.warn('online', e); return false; })]);
+  if (!S.room && !env.dev && !online) bootStatus('stage', 'room'); // waits for the player: no timeout
+  if (online) bootStatus('done');
   watchNames();
   if (!prefs.lang) setLang(getLang());
   document.title = t('app.title');
   onChange(render);
   render();
-  if (S.room || env.dev) start();
+  if (!online && (S.room || env.dev)) start();
   requestAnimationFrame(inputLoop);
   // iOS: stop double-tap zoom and rubber-band scrolling while a controller is on screen
   document.addEventListener('touchmove', (e) => { if (document.body.dataset.screen === 'play' && !e.target.closest('.sheet')) e.preventDefault(); }, { passive: false });

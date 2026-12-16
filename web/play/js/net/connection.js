@@ -12,6 +12,11 @@
 // Paths: the page's own origin (Azure) relays messages over a WebSocket at once; meanwhile a WebRTC data channel
 // is negotiated through the same socket and, once it opens, traffic moves to it ("direct"). If it fails, traffic
 // moves back to the relay and a new direct attempt is scheduled. All of it reconnects by itself.
+//
+// Online mode (docs/ONLINE_CONTRACT.md, js/online/): connect('ONLINE', handlers, { online: { url: 'online/ws', auth: () => token } })
+// speaks the phone protocol bare over one WebSocket to the online service (no relay envelopes, no WebRTC), with the auth token as the
+// `auth=` query fallback and a keep-alive ping. Close codes: 4401 (not signed in) ends it with reason 'auth'; 4502 (the online game or its
+// tunnel is down) and other 4xxx refusals retry slowly with reason 'serviceDown' / 'refused'. Without `online` nothing changes.
 
 const STATES = Object.freeze(['connecting', 'direct', 'relay', 'offline']);
 const DEFAULT_ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
@@ -53,7 +58,9 @@ class Connection {
     this.base = base.href.endsWith('/') ? base.href : base.href + '/';
     // Raw mode for the server's bare dev socket (ws://localhost:47801/ws): opt-in only. The dev server also maps
     // /api/play with the same envelopes as Azure, which the default mode uses (WebRTC included).
-    this.dev = options.dev ?? new URLSearchParams(location.search).has('devws');
+    this.online = options.online && options.online.url ? options.online : null;
+    // online: the same bare protocol as the dev socket
+    this.dev = this.online ? true : options.dev ?? new URLSearchParams(location.search).has('devws');
     this.directEnabled = options.direct !== false && !this.dev && typeof RTCPeerConnection === 'function';
     this.state = 'connecting';
     this.detail = { reason: null };
@@ -194,7 +201,7 @@ class Connection {
     let s;
     if (this.active === 'direct') s = 'direct';
     else if (this.active === 'relay') s = 'relay';
-    else if (this._stopped || ['noHost', 'badRoom', 'full'].includes(this.detail.reason)) s = 'offline';
+    else if (this._stopped || ['noHost', 'badRoom', 'full', 'auth', 'serviceDown'].includes(this.detail.reason)) s = 'offline';
     else s = Date.now() - this._lostAt >= OFFLINE_AFTER_MS ? 'offline' : 'connecting';
     if (s === 'connecting') {
       clearTimeout(this._offlineTimer);
@@ -253,8 +260,14 @@ class Connection {
   // ------------------------------------------------------------------ signaling / relay socket
 
   _wsUrl() {
-    const u = new URL(this.dev ? '/ws' : 'api/play', this.base);
+    const u = new URL(this.online ? this.online.url : this.dev ? '/ws' : 'api/play', this.base);
     u.protocol = u.protocol === 'https:' ? 'wss:' : 'ws:';
+    if (this.online) {
+      let tok = null;
+      try { tok = typeof this.online.auth === 'function' ? this.online.auth() : this.online.auth; } catch { }
+      if (tok) u.searchParams.set('auth', tok);
+      return u.href;
+    }
     if (!this.dev) u.searchParams.set('room', this.room);
     return u.href;
   }
@@ -271,7 +284,7 @@ class Connection {
       if (ws !== this._ws) return;
       if (this.dev) { this._wsReady = true; this._wsAttempt = 0; this._relayAttached = true; this._pathUp('relay'); }
       clearInterval(this._wsPing);
-      if (!this.dev) this._wsPing = setInterval(() => this._wsSend({ t: 'ping', at: performance.now() }), WS_PING_MS);
+      if (!this.dev || this.online) this._wsPing = setInterval(() => this._wsSend({ t: 'ping', at: performance.now() }), WS_PING_MS);
     };
     ws.onmessage = (ev) => {
       if (ws !== this._ws) return;
@@ -289,6 +302,16 @@ class Connection {
       clearInterval(this._wsPing);
       // A direct attempt still negotiating needs this socket; an open channel does not.
       if (this._rtc && !this._rtc.open) this._closeRtc(true);
+      if (this.online && ev.code >= 4400 && ev.code < 4600) {
+        // online (the Azure front door / the service): 4401 not signed in → stop (the page shows the sign-in form); 4502 the online
+        // game or its tunnel is down, and any other 4000 + HTTP status the service refused: retry with the slow backoff
+        if (ev.code === 4401) { this._pathDown('relay'); this._stop('auth', true); return; }
+        this.detail = { reason: ev.code >= 4500 ? 'serviceDown' : 'refused' };
+        this._pathDown('relay');
+        this._setState();
+        this._scheduleWs(true);
+        return;
+      }
       switch (ev.code) {
         case 4000: this._pathDown('relay'); this._stop('closed', true); return;             // closed by the game
         case 4400: this._pathDown('relay'); this._stop('badRoom', true); return;

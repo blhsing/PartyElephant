@@ -1062,6 +1062,1936 @@ html.drive-on .veil { top: 0; }
   .pick .btn.pk-ready .ic { width: 28px; height: 28px; }
 }
 
+/* =====================================================
+   Party Elephant Online
+   TMC sign-in, identity, rotation, spectating, host captions
+   ============================================================ */
+
+/* ---------- Shared layout and keyboard focus ---------- */
+
+.ol-signin .scroll > *,
+.ol-lobby .scroll > *,
+.ol-join .scroll > *,
+.ol-ranking > *,
+.ol-signin-content > * {
+  flex-shrink: 0;
+}
+
+.ol-signin button:focus-visible,
+.ol-name button:focus-visible,
+.ol-tv-back:focus-visible,
+.ol-tv-missing .btn:focus-visible,
+.ol-account .btn:focus-visible,
+.ol-voice .range:focus-visible,
+.ol-watch input:focus-visible + i,
+.ol-voice .tgl input:focus-visible + i {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.ol-account .btn:focus-within,
+.ol-tv-missing .btn:focus-within {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+body[data-screen="signin"] .hdr .badge {
+  display: none;
+}
+
+body[data-screen="signin"] .hdr .hdr-name .brand {
+  font-size: clamp(16px, 4.65vw, 19px);
+  letter-spacing: .5px;
+}
+
+/* ---------- Online hero ---------- */
+
+.ol-hero {
+  gap: 8px;
+  min-width: 0;
+}
+
+.ol-hero .pao {
+  width: clamp(66px, 23vw, 100px);
+  height: clamp(66px, 23vw, 100px);
+}
+
+.ol-hero .hero-title {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.ol-hero .hero-title .toy {
+  font-size: clamp(29px, 9.5vw, 39px);
+  white-space: nowrap;
+}
+
+.ol-hero .hero-title .toy.latin {
+  font-size: clamp(22px, 7.45vw, 31px);
+  letter-spacing: .65px;
+}
+
+.ol-hero .toy > span {
+  -webkit-text-stroke-width: 6px;
+  text-shadow: 0 3px 0 var(--ink);
+}
+
+/* ---------- TMC sign-in ---------- */
+
+.ol-signin-scroll {
+  gap: 24px;
+  padding-bottom: calc(var(--sab) + 18px);
+  scroll-padding-block: 24px 32px;
+}
+
+.ol-signin-scroll > .ol-hero {
+  margin-bottom: 0;
+  padding-top: 52px;
+}
+
+.ol-signin-content {
+  width: 100%;
+  max-width: 420px;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ol-signin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 28px 16px 16px;
+}
+
+.ol-signin-card > .tab,
+.ol-name > .tab,
+.ol-status > .tab {
+  max-width: calc(100% - 32px);
+}
+
+.ol-signin-lead {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.ol-signin-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ol-signin-form .field {
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.ol-signin-form .ol-in {
+  display: block;
+  height: 56px;
+  min-width: 0;
+  padding-inline: 14px;
+  font-family: var(--font-name);
+  font-size: 18px;
+  font-weight: 600;
+  border-radius: 16px;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+  scroll-margin-block: 20px;
+}
+
+.ol-signin-form .ol-in::placeholder {
+  color: rgba(58, 35, 72, .54);
+  font-weight: 500;
+  opacity: 1;
+}
+
+.ol-signin-form .ol-in:focus {
+  background: #fff;
+  border-color: var(--ice-d);
+  box-shadow:
+    inset 0 3px 0 rgba(58, 35, 72, .06),
+    0 0 0 3px rgba(56, 182, 255, .18);
+}
+
+.ol-signin-form .ol-in[aria-invalid="true"] {
+  background: #FFECEE;
+  border-color: var(--berry);
+}
+
+.ol-signin-form .ol-in[readonly] {
+  color: var(--ink);
+  opacity: .78;
+}
+
+.ol-signin-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 2px solid var(--berry);
+  border-radius: 14px;
+  background: #FFECEE;
+  color: var(--berry);
+  font-size: 14.5px;
+  line-height: 1.32;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.ol-signin-msg:empty {
+  display: none;
+}
+
+.ol-signin-msg > .ic {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.ol-signin-msg > span:not(.ic) {
+  flex: 1;
+  min-width: 0;
+}
+
+.ol-signin-msg.ol-success {
+  background: #E9FBF1;
+  border-color: var(--pine-d);
+  color: var(--pine-d);
+}
+
+.ol-success > .ic {
+  background: var(--pine);
+  border-radius: 50%;
+  padding: 3px;
+}
+
+.ol-signin-go {
+  min-height: 64px;
+  margin-top: 2px;
+}
+
+.ol-signin-go .ol-go-icon {
+  display: inline-flex;
+  position: relative;
+  flex: none;
+}
+
+.ol-signin-go .ol-go-icon .ic {
+  width: 30px;
+  height: 30px;
+}
+
+.ol-signin-go.ol-busy .ol-go-icon {
+  animation: wobble .85s ease-in-out infinite;
+}
+
+.ol-signin-go:disabled {
+  cursor: default;
+}
+
+.ol-signin-go.ol-busy {
+  --c: var(--pine-d);
+  --d: #105D38;
+}
+
+.ol-signin-form:has(.ol-error:not(:empty))
+  .ol-signin-go:disabled:not(.ol-busy) {
+  --c: #E4DCEB;
+  --d: #B9AEC4;
+  --t: var(--ink);
+}
+
+.ol-signin-go:disabled:active {
+  transform: none;
+}
+
+.ol-signin-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 2px dashed rgba(58, 35, 72, .18);
+  color: rgba(58, 35, 72, .8);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.ol-signin-privacy .ic {
+  width: 19px;
+  height: 19px;
+  flex: none;
+}
+
+.ol-signin-privacy > span:not(.ic) {
+  min-width: 0;
+}
+
+.ol-signin-watch {
+  align-self: center;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 56px;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 16px;
+  line-height: 1.3;
+  text-align: center;
+  text-underline-offset: 3px;
+  border-radius: 16px;
+}
+
+.ol-signin-watch .ic {
+  width: 25px;
+  height: 25px;
+}
+
+.ol-signin-watch:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.ol-signin-watch:active,
+.ol-notyou:active {
+  transform: translateY(2px);
+}
+
+/* ---------- Read-only TMC identity ---------- */
+
+.ol-name {
+  padding-top: 28px;
+  padding-bottom: 6px;
+}
+
+.ol-name-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ol-name-lock {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  background: #FFF4CF;
+  border: 2.5px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: inset 0 -3px 0 rgba(224, 138, 30, .25);
+}
+
+.ol-name-lock .ic {
+  width: 27px;
+  height: 27px;
+}
+
+.ol-realname {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-name);
+  font-size: 23px;
+  line-height: 1.25;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ol-notyou {
+  display: inline-flex;
+  align-items: center;
+  min-height: 56px;
+  max-width: calc(100% - 54px);
+  margin: -4px 0 0 54px;
+  padding: 6px 0;
+  font-size: 14.5px;
+  line-height: 1.3;
+  text-align: left;
+  text-underline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* ---------- Lobby structure ---------- */
+
+.ol-with-rail > .scroll {
+  padding-top: 20px;
+}
+
+.ol-lobby .ol-lobby-scroll {
+  gap: 16px;
+  padding-bottom: 22px;
+}
+
+.ol-lobby.ol-no-bar .ol-lobby-scroll {
+  padding-bottom: calc(var(--sab) + 22px);
+}
+
+.ol-lobby .ol-lobby-scroll > .card,
+.ol-lobby .ol-ranking {
+  width: 100%;
+  max-width: 560px;
+  margin-inline: auto;
+}
+
+.ol-lobby .bottombar {
+  justify-content: center;
+}
+
+.ol-lobby .bottombar .btn {
+  max-width: 560px;
+  font-size: 19px;
+}
+
+/* ---------- Status card ---------- */
+
+.ol-status {
+  gap: 12px;
+  padding: 26px 14px 14px;
+  min-height: 114px;
+}
+
+.ol-status .pao {
+  flex: none;
+  width: 72px;
+  height: 72px;
+}
+
+.ol-status-copy {
+  flex: 1;
+  min-width: 0;
+}
+
+.ol-status .lead {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.ol-status .tab.ice {
+  color: var(--ink);
+  text-shadow: none;
+}
+
+.ol-status .ol-status-sub {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin-top: 7px;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 500;
+  opacity: 1;
+  color: rgba(58, 35, 72, .82);
+}
+
+.ol-status-sub > .ic {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.ol-status-detail {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ol-status-time {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Rotation ornaments ---------- */
+
+.ol-rot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 10px 13px;
+}
+
+.ol-rot-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 4px;
+}
+
+.ol-rot-head h3 {
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ol-rot-count {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 27px;
+  padding: 2px 9px 3px;
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  background: #FFF4CF;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ol-rot-list {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0;
+  list-style: none;
+  margin: 0;
+  padding: 5px 0 0;
+  min-width: 0;
+}
+
+.ol-rot-item {
+  --ol-disc: clamp(32px, 9.3vw, 40px);
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 88px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.ol-rot-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 100%;
+  top: calc(var(--ol-disc) / 2 - 1.5px);
+  height: 3px;
+  border-radius: 3px;
+  background: rgba(58, 35, 72, .22);
+  pointer-events: none;
+}
+
+.ol-rot-ic {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--ol-disc);
+  height: var(--ol-disc);
+  border-radius: 50%;
+  background: #fff;
+}
+
+.ol-rot-ic > .ol-rot-badge,
+.ol-rot-ic > .ic3d {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+  border-radius: 50%;
+}
+
+.ol-rot-glyph {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 2.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: inset 0 -3px 0 rgba(58, 35, 72, .16);
+}
+
+.ol-rot-glyph.sizzle { background: #FF9A5A; }
+.ol-rot-glyph.glide { background: #8FD0FF; }
+.ol-rot-glyph.trapdoor { background: #B79CFA; }
+.ol-rot-glyph.bumper { background: var(--gold); }
+
+.ol-rot-glyph .ic {
+  width: 72%;
+  height: 72%;
+}
+
+.ol-rot-name {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  color: rgba(58, 35, 72, .82);
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ol-rot-item.ol-done .ol-rot-ic > :not(.ol-rot-tick) {
+  opacity: .72;
+}
+
+.ol-rot-tick {
+  position: absolute;
+  z-index: 2;
+  top: -5px;
+  right: -4px;
+  width: 17px;
+  height: 17px;
+  display: grid;
+  place-items: center;
+  background: var(--pine);
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
+.ol-rot-tick .ic {
+  width: 11px;
+  height: 11px;
+}
+
+.ol-rot-item.ol-now .ol-rot-ic {
+  z-index: 2;
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 3px var(--gold),
+    0 0 0 5px var(--ink);
+  animation: ol-current-in 260ms var(--pop) both;
+}
+
+.ol-rot-item.ol-now .ol-rot-name {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+@keyframes ol-current-in {
+  from { transform: translateY(1px) scale(.86); }
+  to { transform: translateY(-2px) scale(1); }
+}
+
+/* ---------- Spectate switch ---------- */
+
+.ol-watch {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 6px 12px 12px;
+  background: var(--frost);
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ol-watch-top {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 56px;
+}
+
+.ol-watch-top > .ic {
+  width: 31px;
+  height: 31px;
+  flex: none;
+}
+
+.ol-watch-top > b {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ol-watch-desc {
+  display: block;
+  color: rgba(58, 35, 72, .82);
+  font-size: 13.5px;
+  line-height: 1.35;
+  font-weight: 500;
+}
+
+.ol-watch .ol-switch,
+.ol-voice .tgl {
+  height: 56px;
+  flex: 0 0 66px;
+}
+
+.ol-watch .ol-switch i,
+.ol-voice .tgl i {
+  top: 9px;
+  bottom: 9px;
+}
+
+.ol-watch .ol-switch i::after,
+.ol-voice .tgl i::after {
+  box-sizing: border-box;
+}
+
+/* ---------- Rotation ranking ---------- */
+
+.ol-ranking {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+}
+
+.ol-ranking .sec-head {
+  margin: 2px 4px 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.ol-ranking .sec-head h3 {
+  min-width: 0;
+  font-size: 18.5px;
+  line-height: 1.2;
+}
+
+.ol-online-count {
+  flex: none;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--ink);
+  opacity: .8;
+  font-variant-numeric: tabular-nums;
+}
+
+.ol-rank-list {
+  min-width: 0;
+}
+
+.ol-rank-list .rank {
+  width: 100%;
+}
+
+.ol-rank-list .rk {
+  min-width: 0;
+}
+
+.ol-rank-list .rk-name {
+  min-width: 0;
+}
+
+.ol-rank-list .rk-name b {
+  font-family: var(--font-name);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ol-rank-list .rk-pts {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.ol-rank-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 66px;
+  padding: 12px 14px;
+  border: 2.5px dashed rgba(58, 35, 72, .38);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .7);
+  font-size: 14.5px;
+  line-height: 1.35;
+  font-weight: 500;
+  text-align: center;
+  color: rgba(58, 35, 72, .82);
+}
+
+.ol-rank-empty .ic {
+  width: 26px;
+  height: 26px;
+  flex: none;
+}
+
+/* ---------- Broadcast and return pill ---------- */
+
+.ol-tv {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--night);
+  animation: none;
+}
+
+.ol-tv-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.ol-tv-host > canvas {
+  display: block;
+}
+
+.ol-tv-back {
+  position: absolute;
+  z-index: 12;
+  top: calc(var(--sat) + 6px);
+  right: calc(var(--sar) + 10px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 0;
+  border-radius: 28px;
+  touch-action: manipulation;
+}
+
+.ol-tv-back-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  gap: 5px;
+  padding: 4px 12px 6px 8px;
+  border: 2.5px solid var(--ink);
+  border-radius: 21px;
+  background: #fff;
+  color: var(--ink);
+  box-shadow:
+    inset 0 -3px 0 #E9DCC6,
+    0 2px 0 rgba(58, 35, 72, .2);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition: transform 90ms ease-out;
+}
+
+.ol-tv-back-face .ic {
+  width: 21px;
+  height: 21px;
+}
+
+.ol-tv-back:active .ol-tv-back-face {
+  transform: translateY(2px);
+  box-shadow: inset 0 -1px 0 #E9DCC6;
+}
+
+/* ---------- Caption slots ---------- */
+
+.ol-cap-slot {
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ol-cap-slot *,
+.ol-cap {
+  pointer-events: none;
+}
+
+.ol-page-slot {
+  position: relative;
+  flex: 0 0 54px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 12px 0;
+}
+
+.ol-page-slot .garland {
+  transition: opacity 140ms ease-out;
+}
+
+.ol-page-slot.ol-talking .garland {
+  opacity: .12;
+}
+
+.ol-play-slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 46px;
+  height: 46px;
+  min-width: 0;
+}
+
+.ol-play > .overlay-state {
+  top: 158px;
+}
+
+.ol-drive-slot {
+  --ol-safe-top: var(--sat);
+  position: absolute;
+  z-index: 1;
+  top: var(--ol-safe-top);
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+html.rot90 .ol-drive-slot {
+  --ol-safe-top: var(--sar);
+}
+
+html.rot270 .ol-drive-slot {
+  --ol-safe-top: var(--sal);
+}
+
+html.rot180 .ol-drive-slot {
+  --ol-safe-top: var(--sab);
+}
+
+.ol-drive-slot.ol-blocked {
+  visibility: hidden;
+}
+
+.ol-tv-slot {
+  position: absolute;
+  z-index: 8;
+  left: calc(var(--sal) + 12px);
+  right: calc(var(--sar) + 12px);
+  bottom: calc(var(--sab) + 14px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- Host caption sticker ---------- */
+
+.ol-cap {
+  --ol-speaker: var(--gold);
+  position: relative;
+  z-index: 6;
+  display: block;
+  width: fit-content;
+  max-width: min(100%, 480px);
+  min-width: 0;
+  padding: 4px 10px 5px;
+  border: 2.5px solid var(--ink);
+  border-radius: 15px;
+  background: var(--cream);
+  color: var(--ink);
+  box-shadow:
+    0 2px 0 rgba(58, 35, 72, .25),
+    inset 0 1px 0 #fff;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition:
+    opacity 160ms ease-in,
+    transform 160ms ease-in;
+}
+
+.ol-cap.ol-pbp {
+  --ol-speaker: var(--gold);
+}
+
+.ol-cap.ol-col {
+  --ol-speaker: var(--ice);
+}
+
+.ol-cap.ol-on {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 180ms ease-out,
+    transform 180ms var(--pop);
+}
+
+.ol-cap-line {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  max-height: 2.6em;
+  font-family: var(--font);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.ol-cap-who {
+  display: inline;
+  padding: 0 6px 1px;
+  margin-right: 3px;
+  border-radius: 8px;
+  background: var(--ol-speaker);
+  color: var(--ink);
+  font-size: .93em;
+  font-weight: 700;
+  line-height: inherit;
+  white-space: nowrap;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.ol-cap-text {
+  font-family: var(--font);
+  font-weight: 500;
+}
+
+.ol-play-slot .ol-cap {
+  padding: 3px 9px 4px;
+  border-width: 2px;
+  border-radius: 13px;
+}
+
+.ol-play-slot .ol-cap-line {
+  font-size: 13.5px;
+  line-height: 1.25;
+  max-height: 2.5em;
+}
+
+.ol-drive-slot .ol-cap {
+  padding: 3px 8px 4px;
+  border-width: 2px;
+  border-radius: 13px;
+  box-shadow: 0 2px 0 rgba(58, 35, 72, .25);
+}
+
+.ol-drive-slot .ol-cap-line {
+  font-size: 13.5px;
+  line-height: 1.25;
+  max-height: 2.5em;
+}
+
+.ol-drive-slot .ol-cap-who {
+  padding-inline: 5px;
+  margin-right: 2px;
+}
+
+/* ---------- Online settings ---------- */
+
+.ol-voice .set-top {
+  min-height: 56px;
+}
+
+.ol-voice .range {
+  height: 44px;
+  margin: -4px 0;
+}
+
+.ol-voice .range:disabled,
+.ol-voice.ol-muted .range {
+  opacity: .48;
+  cursor: default;
+}
+
+.ol-voice-desc {
+  line-height: 1.4;
+  opacity: .8;
+}
+
+.ol-account .set-main {
+  gap: 10px;
+}
+
+.ol-acct {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.ol-acct-as {
+  font-size: 14px;
+  font-weight: 500;
+  color: rgba(58, 35, 72, .78);
+}
+
+.ol-acct-person {
+  min-width: 0;
+  font-family: var(--font-name);
+  font-size: 17px;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.ol-acct-name {
+  font-family: var(--font-name);
+  font-size: 17px;
+  font-weight: 600;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.ol-acct-id {
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 500;
+  color: rgba(58, 35, 72, .8);
+  font-variant-numeric: tabular-nums;
+}
+
+.ol-account .btn.small {
+  min-height: 56px;
+  margin-top: 2px;
+}
+
+/* ---------- Rotation podium ---------- */
+
+.ol-podium-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  margin: 0;
+  padding: 4px 0;
+  line-height: 1.15;
+}
+
+.ol-podium-word {
+  display: block;
+  white-space: nowrap;
+}
+
+.ol-podium .ol-podium-title .toy {
+  font-size: clamp(28px, 8.65vw, 36px);
+  letter-spacing: 1px;
+}
+
+.ol-podium .ol-podium-title .toy > span {
+  -webkit-text-stroke-width: 6px;
+}
+
+.ol-podium-next {
+  margin: -8px 0 0;
+  min-height: 30px;
+  padding: 0 6px;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
+  opacity: 1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ol-podium-next .ic {
+  width: 24px;
+  height: 24px;
+}
+
+/* ---------- Broadcast unavailable ---------- */
+
+.ol-tv-fallback {
+  background: transparent;
+}
+
+.ol-tv-missing .status-in {
+  justify-content: flex-start;
+  align-items: center;
+  padding-top: 60px;
+  padding-bottom: calc(var(--sab) + 24px);
+}
+
+.ol-missing-content {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  max-width: 420px;
+  margin-block: auto;
+  text-align: center;
+}
+
+.ol-missing-content .pao {
+  width: 130px;
+  height: 130px;
+}
+
+.ol-missing-content .title {
+  font-size: 25px;
+  line-height: 1.2;
+}
+
+.ol-missing-content .status-msg {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+  opacity: .8;
+}
+
+.ol-missing-content .btn {
+  width: 100%;
+  margin-top: 6px;
+  min-height: 64px;
+  font-size: 19px;
+}
+
+/* ---------- Compact phones ---------- */
+
+@media (max-width: 350px) {
+  .ol-signin-scroll {
+    gap: 21px;
+  }
+
+  .ol-signin-card {
+    padding-inline: 12px;
+    gap: 12px;
+  }
+
+  .ol-signin-form {
+    gap: 12px;
+  }
+
+  .ol-signin-form .ol-in {
+    padding-inline: 12px;
+    font-size: 17px;
+  }
+
+  .ol-signin-lead {
+    font-size: 16px;
+  }
+
+  .ol-signin-privacy {
+    font-size: 13px;
+  }
+
+  .ol-signin-watch {
+    font-size: 15px;
+  }
+
+  .ol-hero {
+    gap: 6px;
+  }
+
+  .ol-hero .hero-title .toy.latin {
+    font-size: 22px;
+    letter-spacing: .4px;
+  }
+
+  .ol-hero .toy > span {
+    -webkit-text-stroke-width: 5px;
+  }
+
+  .ol-realname {
+    font-size: 21px;
+  }
+
+  .ol-name-row {
+    gap: 10px;
+  }
+
+  .ol-notyou {
+    margin-left: 52px;
+    max-width: calc(100% - 52px);
+  }
+
+  .ol-lobby .ol-lobby-scroll {
+    gap: 14px;
+  }
+
+  .ol-status {
+    gap: 9px;
+    padding-inline: 11px;
+    min-height: 108px;
+  }
+
+  .ol-status .pao {
+    width: 58px;
+    height: 58px;
+  }
+
+  .ol-status .lead {
+    font-size: 16.5px;
+  }
+
+  .ol-status .ol-status-sub {
+    font-size: 13.5px;
+  }
+
+  .ol-status > .tab {
+    font-size: 15.5px;
+    padding-right: 12px;
+  }
+
+  .ol-rot {
+    padding-inline: 8px;
+  }
+
+  .ol-rot-head {
+    padding-inline: 2px;
+  }
+
+  .ol-rot-head h3 {
+    font-size: 16px;
+  }
+
+  .ol-rot-count {
+    font-size: 12.5px;
+    padding-inline: 7px;
+  }
+
+  .ol-rot-item {
+    --ol-disc: 32px;
+  }
+
+  .ol-rot-name {
+    font-size: 12px;
+  }
+
+  .ol-rot-tick {
+    right: -3px;
+  }
+
+  .ol-watch {
+    padding-inline: 10px;
+  }
+
+  .ol-watch-top {
+    gap: 7px;
+  }
+
+  .ol-watch-top > .ic {
+    width: 26px;
+    height: 26px;
+  }
+
+  .ol-watch-top > b {
+    font-size: 16px;
+  }
+
+  .ol-watch-desc {
+    font-size: 13px;
+  }
+
+  .ol-ranking .sec-head h3 {
+    font-size: 17px;
+  }
+
+  .ol-online-count {
+    font-size: 13px;
+  }
+
+  .ol-rank-list .rk {
+    gap: 7px;
+    padding-right: 9px;
+  }
+
+  .ol-rank-list .rk-name b {
+    font-size: 15px;
+  }
+
+  .ol-rank-list .rk-pts {
+    font-size: 19px;
+  }
+
+  .ol-lobby .bottombar .btn {
+    font-size: 17px;
+    padding-inline: 10px;
+  }
+
+  .ol-page-slot {
+    padding-inline: 8px;
+  }
+
+  .ol-cap-line {
+    font-size: 13.5px;
+  }
+
+  .ol-podium-next {
+    font-size: 14.5px;
+  }
+
+  .ol-missing-content .btn {
+    font-size: 17px;
+  }
+}
+
+/* ---------- Short portrait screens and embedded browsers ---------- */
+
+@media (max-height: 640px) and (orientation: portrait) {
+  .ol-signin-scroll > .ol-hero {
+    padding-top: 44px;
+  }
+
+  .ol-signin .ol-hero .pao {
+    width: 66px;
+    height: 66px;
+  }
+
+  .ol-signin-scroll {
+    gap: 20px;
+  }
+
+  .ol-signin-card {
+    gap: 12px;
+  }
+
+  .ol-signin-form {
+    gap: 12px;
+  }
+
+  .ol-play {
+    gap: 6px;
+  }
+
+  .ol-play-slot {
+    flex-basis: 44px;
+    height: 44px;
+  }
+
+  .ol-play > .overlay-state {
+    top: 148px;
+  }
+}
+
+/* ---------- Short landscape screens ---------- */
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .ol-signin-scroll {
+    padding-top: 14px;
+    gap: 20px;
+  }
+
+  .ol-signin-scroll > .ol-hero {
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  .ol-signin .ol-hero .garland {
+    display: none;
+  }
+
+  .ol-signin .ol-hero .pao {
+    width: 62px;
+    height: 62px;
+  }
+
+  .ol-tv-back {
+    top: calc(var(--sat) + 2px);
+    right: calc(var(--sar) + 8px);
+  }
+
+  .ol-tv-slot {
+    bottom: calc(var(--sab) + 8px);
+  }
+
+  .ol-missing-content .pao {
+    width: 82px;
+    height: 82px;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-cap,
+  .ol-cap.ol-on,
+  .ol-page-slot .garland,
+  .ol-tv-back-face,
+  .ol-signin-go .ol-go-icon,
+  .ol-rot-item.ol-now .ol-rot-ic {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .ol-cap,
+  .ol-cap.ol-on {
+    transform: none;
+  }
+
+  .ol-rot-item.ol-now .ol-rot-ic {
+    transform: translateY(-2px);
+  }
+}
+
+/* online integration: the TV view fills the page (no phone header); a caption slot blocked by the drive HUD or a sheet hides its caption */
+body[data-screen="tv"] #hdr { display: none; }
+.ol-cap-slot.ol-blocked .ol-cap { visibility: hidden; }
+
+/* ============================================================
+   Party Elephant Online — shared administrator navigation
+   Lobby header, Settings and broadcast
+   ============================================================ */
+
+/* ---------- Shared native Admin link ---------- */
+
+.ol-admin-link {
+  color: var(--ink);
+  font-family: var(--font);
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.ol-admin-link:visited {
+  color: var(--ink);
+}
+
+.ol-admin-link .ol-admin-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  line-height: 0;
+}
+
+.ol-admin-link .ol-admin-icon > .ic {
+  display: inline-flex;
+  width: 100%;
+  height: 100%;
+  flex: none;
+}
+
+/* Native links use the same shallow candy face as the TV
+   return pill. The outer anchor supplies the touch target. */
+
+.ol-admin-header,
+.ol-admin-tv {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 28px;
+  outline: none;
+}
+
+.ol-admin-face {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 5px;
+  background: #fff;
+  color: var(--ink);
+  border: 2.5px solid var(--ink);
+  border-radius: 22px;
+  box-shadow:
+    inset 0 -3px 0 #E9DCC6,
+    0 2px 0 rgba(58, 35, 72, .16);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out,
+    background-color 90ms ease-out;
+}
+
+.ol-admin-header:active .ol-admin-face,
+.ol-admin-tv:active .ol-admin-face {
+  transform: translateY(2px);
+  box-shadow: inset 0 -1px 0 #E9DCC6;
+}
+
+.ol-admin-header:focus-visible .ol-admin-face,
+.ol-admin-tv:focus-visible .ol-admin-face {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.ol-admin-open:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+
+/* ---------- Lobby / wait header ---------- */
+
+.ol-admin-head {
+  gap: 8px;
+}
+
+.ol-admin-head .hdr-who {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ol-admin-head .hdr-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ol-admin-head .hdr-name b,
+.ol-admin-head .hdr-name .hdr-sub {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The negative block margin keeps the existing 62px header.
+   The touch target extends into its existing vertical padding. */
+
+.ol-admin-header {
+  width: 56px;
+  height: 56px;
+  margin: -5px -4px;
+  flex: 0 0 56px;
+}
+
+.ol-admin-header .ol-admin-face {
+  width: 40px;
+  height: 40px;
+  padding: 0 0 3px;
+  border-radius: 50%;
+  box-shadow: inset 0 -3px 0 #E9DCC6;
+}
+
+.ol-admin-header .ol-admin-icon {
+  width: 24px;
+  height: 24px;
+}
+
+/* Recover the width of the Admin control from the connection
+   label only while the Admin crown is present. */
+
+@media (max-width: 479px) {
+  .ol-admin-head {
+    gap: 6px;
+  }
+
+  .ol-admin-head .badge {
+    width: 36px;
+    min-width: 36px;
+    max-width: 36px;
+    height: 34px;
+    flex: 0 0 36px;
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0;
+    padding: 0;
+    font-size: 0;
+    overflow: hidden;
+  }
+
+  .ol-admin-head .badge > span:not(.ic) {
+    display: none;
+  }
+
+  .ol-admin-head .badge > .ic,
+  .ol-admin-head .badge .ic {
+    display: inline-flex;
+    width: 22px;
+    height: 22px;
+    flex: none;
+  }
+}
+
+@media (max-width: 350px) {
+  .ol-admin-head {
+    gap: 4px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .ol-admin-head .hdr-who {
+    gap: 5px;
+  }
+
+  .ol-admin-head .hdr-who .slot {
+    width: 36px !important;
+    height: 36px !important;
+    padding: 3px;
+  }
+
+  .ol-admin-head .hdr-who > .av {
+    width: 38px !important;
+    height: 38px !important;
+  }
+
+  .ol-admin-head .hdr-name b {
+    font-size: 17px;
+  }
+
+  .ol-admin-head .hdr-name .hdr-sub {
+    font-size: 12px;
+    letter-spacing: 0;
+  }
+
+  .ol-admin-head .badge {
+    width: 34px;
+    min-width: 34px;
+    max-width: 34px;
+    flex-basis: 34px;
+  }
+
+  .ol-admin-head .badge .ic {
+    display: inline-flex;
+    width: 20px;
+    height: 20px;
+  }
+
+  .ol-admin-header .ol-admin-face {
+    width: 38px;
+    height: 38px;
+  }
+
+  .ol-admin-header .ol-admin-icon {
+    width: 23px;
+    height: 23px;
+  }
+}
+
+/* ---------- Settings card ---------- */
+
+.ol-admin-row {
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.ol-admin-row > .ic {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+
+.ol-admin-row .set-main {
+  min-width: 0;
+  gap: 10px;
+}
+
+.ol-admin-row .set-top {
+  min-height: 36px;
+}
+
+.ol-admin-desc {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--ink);
+  opacity: .8;
+  overflow-wrap: anywhere;
+}
+
+.ol-admin-row .ol-admin-open.btn.small {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 56px;
+  margin-top: 2px;
+  gap: 8px;
+  padding: 7px 12px 11px;
+  border-radius: 18px;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: center;
+  font-size: 17px;
+}
+
+.ol-admin-open .ol-admin-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.ol-admin-open .lbl-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.ol-admin-open .lbl {
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+}
+
+@media (max-width: 350px) {
+  .ol-admin-row {
+    gap: 10px;
+  }
+
+  .ol-admin-row > .ic {
+    width: 32px;
+    height: 32px;
+  }
+
+  .ol-admin-row .ol-admin-open.btn.small {
+    padding-inline: 8px;
+    gap: 6px;
+    font-size: 16px;
+  }
+
+  .ol-admin-open .ol-admin-icon {
+    width: 23px;
+    height: 23px;
+  }
+
+  .ol-admin-desc {
+    font-size: 13.5px;
+  }
+}
+
+/* ---------- TV broadcast action group ---------- */
+
+.ol-admin-tv-tools {
+  position: absolute;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  width: max-content;
+  max-width: calc(
+    100% - var(--sal) - var(--sar) - 20px
+  );
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  pointer-events: none;
+}
+
+.ol-admin-tv-tools:empty {
+  display: none;
+}
+
+.ol-admin-tv-tools > * {
+  pointer-events: auto;
+}
+
+/* Desktop broadcast */
+
+.ol-admin-tools-desktop {
+  top: calc(var(--sat) + 10px);
+  right: calc(var(--sar) + 16px);
+  gap: 0;
+}
+
+.ol-admin-tv-desktop {
+  min-width: 96px;
+  min-height: 48px;
+}
+
+.ol-admin-tv-desktop .ol-admin-face {
+  min-width: 96px;
+  height: 38px;
+  padding: 4px 13px 6px 9px;
+  border-radius: 21px;
+}
+
+.ol-admin-tv-desktop .ol-admin-icon {
+  width: 22px;
+  height: 22px;
+}
+
+.ol-admin-tv-desktop .ol-admin-label {
+  font-size: 14px;
+  line-height: 1.2;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Phone broadcast */
+
+.ol-admin-tools-phone {
+  top: calc(var(--sat) + 6px);
+  right: calc(var(--sar) + 10px);
+  gap: 0;
+}
+
+/* The wrapper owns the position. The original Back to playing
+   button retains its existing face and touch-target sizing. */
+
+.ol-admin-tv-tools .ol-tv-back {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  z-index: auto;
+  flex: none;
+  min-height: 56px;
+  margin: 0;
+}
+
+.ol-admin-tv-phone {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+}
+
+.ol-admin-tv-phone .ol-admin-face {
+  width: 38px;
+  height: 38px;
+  padding: 0 0 3px;
+  border-radius: 50%;
+}
+
+.ol-admin-tv-phone .ol-admin-icon {
+  width: 22px;
+  height: 22px;
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .ol-admin-tools-phone {
+    top: calc(var(--sat) + 2px);
+    right: calc(var(--sar) + 8px);
+  }
+}
+
+/* ---------- Desktop pointer feedback ---------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .ol-admin-header:hover .ol-admin-face,
+  .ol-admin-tv:hover .ol-admin-face {
+    background: #FFF4CF;
+  }
+
+  .ol-admin-open:hover {
+    --c: #FFF4CF;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-admin-face,
+  .ol-admin-open {
+    transition: none !important;
+    animation: none !important;
+  }
+
+  .ol-admin-header:active .ol-admin-face,
+  .ol-admin-tv:active .ol-admin-face {
+    transform: none;
+  }
+}
+=======
 /* ---------- controller screens (screens-game.js playScreen): the turnable root, landscape (controlleroverlay.js orientUi / controllerOverlay) ---------- */
 .screen.play.ctl-screen { padding: 0; }
 .play-root { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px calc(var(--sab) + 10px); }
@@ -1236,3 +3166,7 @@ html.bb-on .veil { top: 0; }
 .bb-over b { font-size: 22px; white-space: nowrap; }
 .bb-why { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); font: 10px/1.2 sans-serif; color: #5A4D66; background: rgba(255, 255, 255, .7); padding: 1px 6px; border-radius: 6px; }
 .bb-root.no3d { background: linear-gradient(#DCEBFA, #9EDBFF); }
+/* online: the phone's way back sits in the TV view's top-right tool cluster (js/tv/tv.js .tv-shell) */
+.tv .ol-tv-back.ol-tv-back-inline { position: relative; top: auto; right: auto; z-index: auto; min-height: 48px; }
+/* the landscape controller layout (header hidden, overlay controls) has no room for the caption band */
+@media (orientation: landscape) and (max-height: 520px) { .ol-play-slot { display: none; } }

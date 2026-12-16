@@ -2,7 +2,7 @@
 // round results, podium, finished, internet-provider flow.
 import { h, t, has, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
 import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
-import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe, setBusy, demoRunning } from './store.js';
+import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe, setBusy, demoRunning, hooks } from './store.js';
 import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, stopLoops, preloadSound } from './fx.js';
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
 import { createController, needsMotion } from './controllers.js';
@@ -25,36 +25,40 @@ export const mgName = (mg) => (mg ? (getLang() === 'zh-TW' ? mg.nameZh : mg.name
 const scheme = (mg) => String((mg && mg.controls) || 'stick').toLowerCase();
 
 // ---------------------------------------------------------------- header
+/** The link's i18n key: online mode's one socket to the service reads "Online" instead of "Relay". */
+const linkKey = () => 'conn.' + (S.online && S.link === 'relay' ? 'online' : S.link);
 export function makeHeader(el) {
   let sig = '';
   const badge = () => {
     const k = S.link === 'direct' ? 'wifi' : S.link === 'relay' ? 'cloud' : S.link === 'offline' ? 'offline' : 'hourglass';
     return h('button.badge.' + S.link, {
-      type: 'button', 'aria-label': t('conn.' + S.link),
-      onclick: () => toast(t('conn.' + S.link + '.tip') + (S.conn && S.conn.rtt != null && S.link !== 'offline' ? ` (${S.conn.rtt} ms)` : '')),
-    }, icon(k), h('span', t('conn.' + S.link)));
+      type: 'button', 'aria-label': t(linkKey()),
+      onclick: () => toast(t(linkKey() + '.tip') + (S.conn && S.conn.rtt != null && S.link !== 'offline' ? ` (${S.conn.rtt} ms)` : '')),
+    }, icon(k), h('span', t(linkKey())));
   };
   return {
     update() {
       const me = S.registered && S.you && !S.bye;
       const n = me ? slotOf(S.playerId) : 0;
-      const quiet = !!S.bye || !!S.handoff || (!S.room && !env.dev); // not trying to connect: no connection badge
-      const s = [me, n, me && tagOfSlot(n), me && S.you.name, me && S.you.avatarId, me && S.you.points, me && S.you.rank, S.link, S.phase, getLang(), me && S.you.isProvider, quiet].join('|');
+      const quiet = !!S.bye || !!S.handoff || (!S.room && !env.dev && !S.online); // not trying to connect: no connection badge
+      // online: an extra header control for this screen (the admin's Admin button on the online lobby; online/adminlink.js)
+      const extraKey = S.online && hooks.headerExtraKey ? hooks.headerExtraKey() : '';
+      const s = [me, n, me && tagOfSlot(n), me && S.you.name, me && S.you.avatarId, me && S.you.points, me && S.you.rank, S.link, S.phase, getLang(), me && S.you.isProvider, quiet, extraKey].join('|');
       if (s === sig) return;
       sig = s;
       const gear = iconBtn('gear', openSettings, t('settings.title'), 'gear');
       if (me) {
         const si = slotInfo(n);
-        el.className = 'hdr me';
+        el.className = 'hdr me' + (extraKey ? ' ' + extraKey : '');
         el.style.setProperty('--slot', si.color);
         el.style.setProperty('--slot-text', si.textOn);
         document.documentElement.style.setProperty('--slot', si.color);
         document.documentElement.style.setProperty('--slot-deep', si.deep);
         document.documentElement.style.setProperty('--slot-light', si.light);
-        el.replaceChildren(
+        el.replaceChildren(...[
           h('div.hdr-who', slotMarker(n, 34), avatarTile(S.you.avatarId, 46), h('div.hdr-name', h('b.name', S.you.name),
             h('span.hdr-sub', S.phase === 'lobby' ? t('hdr.lobby') : t('hdr.score', { pts: S.you.points || 0, rank: S.you.rank || '–' })))),
-          badge(), gear);
+          badge(), extraKey && hooks.headerExtra ? hooks.headerExtra() : null, gear].filter(Boolean));
       } else {
         const b = quiet ? null : badge();
         el.className = 'hdr plain';
@@ -194,6 +198,7 @@ export function openSettings(opts = {}) {
     graphicsRow(row),
     resolutionRow(row),
     row('lang', t('settings.language'), h('div.segs', seg('zh-TW', '繁體中文'), seg('en', 'English'))),
+    ...(S.online && hooks.settingsRows ? hooks.settingsRows(row, toggle, slider) : []), // online: Host voice, the signed-in account
     row('volume', t('settings.sfx'), toggle(prefs.sfxOn, (v) => { savePrefs({ sfxOn: v }); applyVolumes(); if (v) play('ready'); }, t('settings.sfx')),
       slider(prefs.sfxVol, (v) => { savePrefs({ sfxVol: v }); applyVolumes(); }, t('settings.sfxVol'))),
     audioInfo.hasMusic && row('music', t('settings.music'), toggle(prefs.musicOn, (v) => { savePrefs({ musicOn: v }); applyVolumes(); }, t('settings.music')),
@@ -206,7 +211,7 @@ export function openSettings(opts = {}) {
   ];
   const info = h('div.set-info',
     S.room && h('span.ticket.mini', t('common.room'), ' ', h('b', S.room)),
-    h('span.conn-line.' + S.link, icon(S.link === 'direct' ? 'wifi' : S.link === 'relay' ? 'cloud' : 'offline'), t('conn.' + S.link + '.tip')));
+    h('span.conn-line.' + S.link, icon(S.link === 'direct' ? 'wifi' : S.link === 'relay' ? 'cloud' : 'offline'), t(linkKey() + '.tip')));
   const canQuit = S.registered && S.you && !S.you.left && !S.bye;
   const wasOpen = settingsSent;
   settingsOpen = sheet([
@@ -722,7 +727,7 @@ export function makeOverlays(pauseEl, linkEl) {
           const r = S.linkDetail.reason;
           linkEl.replaceChildren(h('div.link-card', h('div.dots', h('i'), h('i'), h('i')),
             h('b', t(S.link === 'offline' ? 'conn.lost' : 'conn.reconnecting')),
-            h('span', S.link === 'offline' ? t('conn.offline.' + (['noHost', 'hostLeft', 'busy', 'full', 'badRoom'].includes(r) ? r : 'network')) : t('conn.reconnectingText')),
+            h('span', S.link === 'offline' ? t('conn.offline.' + (['noHost', 'hostLeft', 'busy', 'full', 'badRoom', 'serviceDown', 'refused'].includes(r) ? r : 'network')) : t('conn.reconnectingText')),
             btn({ label: t('conn.retry'), kind: 'cream', small: true, block: false, onclick: () => S.conn && S.conn.reconnect() })));
         }
       }
