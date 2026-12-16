@@ -97,11 +97,11 @@ try {
   // ---------------------------------------------------------------- 2. desktop: the TV view at once, no sign-in
   {
     const p = await open(`${base}/PartyElephant/`, { phone: false });
-    check(await p.wait(`${screen} === 'tv'`), 'desktop: TV view screen', await p.eval(screen).catch(() => null));
+    check(await p.wait("document.documentElement.classList.contains('tv-on') && !!document.querySelector('.tv')", 10000), 'desktop: the TV view (js/tv/tv.js)');
     const log = await ctl('log');
     check(!log.requests.some((r) => r.includes('auth/signin')) && !log.requests.some((r) => r.includes('me/prefs')), 'desktop: no sign-in (only the cookie check for the Admin control)', log.requests.filter((r) => r.includes('auth')));
-    check(log.wsUrls.length === 0, 'desktop: no phone socket', log.wsUrls);
-    await p.wait("document.querySelector('.ol-tv.missing, .ol-tv canvas')", 4000);
+    check(log.wsUrls.every((u) => u.includes('role=tv')), 'desktop: only the TV feed socket, no phone socket', log.wsUrls);
+    await sleep(1500);
     await p.shot('desktop-tv');
     await p.close();
     await ctl('reset');
@@ -225,6 +225,7 @@ try {
     await p.shot('lobby-idle');
     await p.eval("(() => { const i = document.querySelector('.ol-watch input'); i.click(); return true; })()", true);
     check(await p.wait(`${screen} === 'tv'`), 'watch: the TV view');
+    check(await p.wait("document.documentElement.classList.contains('tv-on') && !!document.querySelector('.tv .tv-shell .ol-tv-back')", 10000), 'watch: the TV view is up with Back to playing in its tool cluster');
     await sleep(400);
     log = await ctl('log');
     check(log.msgs.some((m) => m.t === 'watch' && m.on === true), 'watch: {t:watch, on:true} sent', log.msgs.filter((m) => m.t === 'watch'));
@@ -250,9 +251,10 @@ try {
     await p.shot('signin-zh');
     await p.eval("document.querySelector('.ol-signin-watch').click(), true", true);
     check(await p.wait(`${screen} === 'tv'`), 'guest: the TV view without signing in');
-    await sleep(500);
+    await p.wait("document.querySelector('.ol-tv-missing .btn, .ol-tv-back')", 10000);
+    await sleep(1200);
     check((await p.eval("(document.querySelector('.ol-tv-missing .btn, .ol-tv-back') || {}).textContent")) === '回到登入畫面', 'guest: the way back says Back to sign-in', await p.eval("(document.querySelector('.ol-tv-missing .btn, .ol-tv-back') || {}).textContent"));
-    await p.shot('tv-fallback-zh');
+    await p.shot('tv-guest-zh');
     await p.eval("document.querySelector('.ol-tv-missing .btn, .ol-tv-back').click(), true", true);
     check(await p.wait(`${screen} === 'signin'`), 'guest: back to sign-in');
     const log = await ctl('log');

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>tv view harness</title>
+<link rel="stylesheet" href="/css/app.css">
+<!-- Dev harness (web/test/models-serve.mjs, web/test/tv-shots.mjs): the browser TV view (web/play/js/tv/) fed with synthetic `tv` frames
+     (web/test/tv-synth.mjs) instead of the online service. ?scene=lobby|pick|practice|countdown|rally|pop|sizzle|glide|trapdoor|bumper|results|ranking|podium
+     ?n=36 players  ?tvgfx=basic|low|standard|high|ultra  ?lang=en|zh-TW  ?say=1 a host caption  ?t0=30 seconds into the race
+     ?admin=1 signed in as an admin (the Admin button)  ?panel=1 the graphics panel open  ?burn=30 ms of busy work per frame (a weak GPU: the fps monitor steps the level down)
+     window.__result: { ready, stats } once the scene has been up for ?settle seconds (default 6) -->
+<body>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const scene = q.get('scene') || 'lobby', n = +(q.get('n') || 36), settle = +(q.get('settle') || 6), t0 = +(q.get('t0') || 25);
+if (q.get('lang')) localStorage.setItem('pe.v1', JSON.stringify({ ...(JSON.parse(localStorage.getItem('pe.v1') || '{}')), lang: q.get('lang') }));
+const R = (globalThis.__result = { ready: false, scene });
+const S = await import('/test/tv-synth.mjs');
+const { enterTvView } = await import('/js/tv/tv.js');
+const tv = await enterTvView({ feed: false, noWipe: true, adminFetch: q.has('admin') ? async () => ({ ok: true, json: async () => ({ ok: true, signedIn: true, admin: true }) }) : async () => ({ ok: false }) });
+const game = { rally: 'rally', pop: 'pop', sizzle: 'sizzle', glide: 'glide', trapdoor: 'trapdoor', bumper: 'bumper', practice: 'rally', countdown: 'rally', pick: 'rally' }[scene] || 'rally';
+const phase = { lobby: 'lobby', pick: 'pick', practice: 'practice', countdown: 'countdown', results: 'roundResults', ranking: 'roundResults', podium: 'podium' }[scene] || 'playing';
+const round = { rally: 1, sizzle: 2, pop: 3, glide: 4, trapdoor: 5, bumper: 6 }[game] || 2;
+const session = S.synthSession({ phase, game, round: scene === 'results' || scene === 'ranking' ? 3 : scene === 'podium' ? 6 : round, rounds: 6, n, ready: phase === 'practice', picked: true, left: scene === 'ranking' ? 1 : undefined,
+  humans: n - Math.min(3, Math.floor(n / 6)) });
+tv.ingest({ t: 'tv', s: session, tvws: 0 });
+// the game's spectator frames at 30 Hz
+let model = null, dyn = null;
+if (game === 'rally' && ['rally', 'practice', 'countdown'].includes(scene)) {
+  const { TrackModel } = await import('/js/rallytrack.js');
+  model = new TrackModel(await (await fetch('/data/rally/toyland-circuit.json')).json());
+} else if (game === 'pop' && scene === 'pop') {
+  const { makePopWorld } = await import('/js/popdrive.js');
+  const w = makePopWorld(await (await fetch('/data/pop/snow-globe.json')).json(), Math.min(n, 36)); model = w.model; dyn = w.dyn;
+}
+const fieldN = Math.min(n, 36);
+const start = performance.now();
+const tick = () => {
+  const t = t0 + (performance.now() - start) / 1000;
+  let d = null;
+  if (model && game === 'rally') d = S.synthRally(model, phase === 'playing' ? t : 0.5 + (performance.now() - start) / 4000, fieldN);
+  else if (model && game === 'pop') d = S.synthPop(model, t, fieldN, { dyn });
+  else if (scene === 'sizzle') d = S.synthSizzle(t, fieldN);
+  else if (scene === 'glide') d = S.synthGlide(t, fieldN);
+  else if (scene === 'trapdoor') d = S.synthTrapdoor(t, fieldN);
+  else if (scene === 'bumper') d = S.synthBumper(t, fieldN);
+  if (d) tv.ingest({ t: 'tv', g: game, k: d.k ?? d.t, pr: phase === 'practice', d });
+};
+const timer = setInterval(tick, 33);
+tick();
+if (q.has('say')) setTimeout(() => tv.ingest({ t: 'say', seat: 'pbp', clip: '', text: q.get('lang') === 'zh-TW' ? '王小明 在最後一個彎道超越了 WilliamWWW，取得領先！' : 'Wang Xiaoming slips past WilliamWWW at the last bend and takes the lead!', ms: 60000 }), 800);
+if (scene === 'countdown') setTimeout(() => tv.ingest({ t: 'tv', s: { ...session, phaseEndsIn: 2 } }), 1200);
+if (q.has('panel')) setTimeout(() => document.querySelector('.tv-tool[data-action=graphics]').click(), Math.max(0, settle * 1000 - 1500));
+if (q.get('burn')) { const ms = +q.get('burn'); const levels = []; const burn = () => { const e = performance.now() + ms; while (performance.now() < e) { /* a slow frame */ } requestAnimationFrame(burn); }; requestAnimationFrame(burn); setInterval(() => { const l = tv.gfx.level; if (levels.at(-1) !== l) levels.push(l); R.levels = levels; }, 200); }
+setTimeout(() => { R.stats = tv.stats(); R.toast = (document.querySelector('.tv-toast') || {}).textContent || ''; R.ready = true; document.title = 'ready'; }, settle * 1000);
+globalThis.__tvHarness = { tv, S, stop: () => clearInterval(timer) };
+</script>
+</body>
+</html>

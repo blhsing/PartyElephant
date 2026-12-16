@@ -12,6 +12,11 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
   </PropertyGroup>
 
+  <!-- The internet front of Party Elephant Online (Tunnel/TunnelFront.cs): YARP forwards over the tunnel's HTTP/2 connections. -->
+  <ItemGroup>
+    <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
+  </ItemGroup>
+
   <!-- The phone page (web/play) is copied to "play" in the build/publish output and served from there. Not "wwwroot":
        that would run the static-web-assets pipeline (fingerprinting, .gz copies) over every image and sound. -->
   <ItemGroup>
@@ -31,6 +36,7 @@
     <!-- the players' avatars in the phone's karts (models3d.js AVATAR_DIR) and their decimated, pre-posed low variants (AVATAR_LOD_DIR) -->
     <Content Include="..\..\game\assets\characters\?-*-??.glb" LinkBase="play\models\characters" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\game\assets\characters\lod\?-*-??.glb" LinkBase="play\models\characters\lod" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\game\assets\characters\lod_glide\?-*-??.glb" LinkBase="play\models\characters\lod_glide" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\game\assets\minigames\rally\textures\lib\*.jpg;..\..\game\assets\minigames\rally\textures\lib\*.png" LinkBase="play\models\rally\textures\lib" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="..\..\game\assets\minigames\rally\textures\lib_512\*.jpg;..\..\game\assets\minigames\rally\textures\lib_512\*.png" LinkBase="play\models\rally\textures\lib_512" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

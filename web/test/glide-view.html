@@ -1,0 +1,78 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>glide harness</title>
+<!-- Dev harness (web/test/models-serve.mjs): the phone's Glide Academy 3D view (glide3d.js) fed by synthetic views (glide-synth.mjs) at the
+     server's ~12 Hz, with the landscape controller overlay over it as on the phone. Screenshots: web/test/glide-shots.mjs.
+     ?models=full|low|light  ?tex=1024 (High)  ?n=12 gliders  ?me=1 (the player's glider)  ?at=1500 (start tick)  ?spectator=1 (broadcast view, no controls)
+     ?ctl=stick|tilt  ?practice=1  ?w=&h= (CSS px; default the window)  ?freeze=1 (the clock stops at ?at after 2 s: identical shots)
+     window.__result: { ready, level, stats } once the view has drawn with its avatars loaded (or 8 s passed). -->
+<link rel="stylesheet" href="/css/app.css">
+<style>html, body { margin: 0; background: #000; height: 100%; overflow: hidden; } #stage { position: relative; } #dbg { position: fixed; right: 4px; bottom: 4px; font: 11px monospace; color: #fff; background: #0008; padding: 2px 4px; white-space: pre; z-index: 50; display: none; }</style>
+<div id="stage" class="screen play gl3-screen"><div class="gl3-root" id="root"></div></div><div id="dbg"></div>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || innerWidth, H = +q.get('h') || innerHeight;
+const stage = document.getElementById('stage'), root = document.getElementById('root'), dbg = document.getElementById('dbg');
+stage.style.width = W + 'px'; stage.style.height = H + 'px';
+if (q.has('dbg')) dbg.style.display = 'block';
+const R = (globalThis.__result = { ready: false });
+const base = await import('/js/base.js');
+await base.loadI18n();
+if (q.get('ctl')) base.savePrefs({ glideCtl: q.get('ctl') });
+const { glideSynth } = await import('/test/glide-synth.mjs');
+const { createGlide3D } = await import('/js/glide3d.js');
+const spectator = q.has('spectator');
+const at = +q.get('at') || 1500;
+const sy = glideSynth({ n: +q.get('n') || 12, me: +(q.get('me') ?? 1) });
+const T = (k, f) => (base.has(k) ? base.t(k) : f);
+let view;
+if (q.has('screen')) {
+  // the real play screen (glidescreen.js: orientUi, the overlay, gear, practice buttons) with a stub game state
+  const { S } = await import('/js/store.js');
+  const { makeGlide3D } = await import('/js/glidescreen.js');
+  S.phase = q.has('practice') ? 'practice' : 'playing';
+  S.st = { round: 1, phaseEndsIn: null, minigame: { id: 'glide' }, players: [] };
+  S.rulesShownFor = 'glide:1';
+  const scr = makeGlide3D({ id: 'glide' }, {});
+  stage.replaceChildren(scr.el);
+  scr.update();
+  scr.ctl.driveView(sy.view(at, true, false));
+  for (let i = 0; i < 100 && !globalThis.__peGlide; i++) await new Promise((r) => setTimeout(r, 50));
+  view = globalThis.__peGlide;
+  const tick = () => { scr.ctl.sample(); requestAnimationFrame(tick); };
+  tick();
+} else view = await createGlide3D({ spectator, practice: q.has('practice'), i18n: T });
+if (!q.has('screen')) root.append(view.el);
+if (!spectator && !q.has('screen')) {
+  const { controllerOverlay } = await import('/js/controlleroverlay.js');
+  const ov = controllerOverlay('glide', { transparent: true, landscape: true });
+  root.append(ov.el);
+  const raf = () => { ov.sample(); requestAnimationFrame(raf); };
+  raf();
+  ov.relayout();
+}
+const t0 = performance.now(), freeze = q.has('freeze');
+let last = -1, full = true;
+function pump() {
+  const el = (performance.now() - t0) / 1000;
+  const tick = Math.round(at + (freeze ? Math.min(el, 2) : el) * 60);
+  const k = tick - (tick % 5);
+  if (k !== last) { last = k; view.feed(sy.view(k, full, spectator)); full = false; }
+  dbg.textContent = JSON.stringify(view.stats());
+  requestAnimationFrame(pump);
+}
+pump();
+R.level = view.level;
+// ready: the avatars of the level are in (or the time is up)
+const want = view.level === 'light' ? 0 : Math.min(sy.n, 4);
+for (let i = 0; i < 80; i++) {
+  await new Promise((r) => setTimeout(r, 100));
+  const s = view.stats();
+  if (i > 25 && s.avatars >= want) break;
+}
+await new Promise((r) => setTimeout(r, 700));
+R.stats = view.stats();
+R.ready = true;
+</script>

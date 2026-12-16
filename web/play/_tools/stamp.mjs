@@ -14,9 +14,13 @@ const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =
 export function modules() {
   return walk(path.join(play, 'js')).filter((f) => f.endsWith('.js')).map((f) => path.relative(play, f).split(path.sep).join('/')).sort();
 }
+/** Every stylesheet under css/ (app.css, and tv.css that the browser TV view loads with the same version). */
+export function styles() {
+  return fs.readdirSync(path.join(play, 'css')).filter((f) => f.endsWith('.css')).map((f) => 'css/' + f).sort();
+}
 export function codeHash() {
   const h = crypto.createHash('sha1');
-  for (const rel of [...modules(), 'css/app.css']) { h.update(rel); h.update(fs.readFileSync(path.join(play, rel)).toString('utf8').replace(/\r\n/g, '\n')); }
+  for (const rel of [...modules(), ...styles()]) { h.update(rel); h.update(fs.readFileSync(path.join(play, rel)).toString('utf8').replace(/\r\n/g, '\n')); }
   return h.digest('hex').slice(0, 10);
 }
 export function stamped(html, v = codeHash()) {

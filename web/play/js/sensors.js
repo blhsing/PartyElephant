@@ -19,6 +19,7 @@ export const motion = {
   onFlick: null,               // (g) => void
   onChange: null,              // status changed
   onCalibrate: null,           // calibrate() was called (a drive screen re-zeroes its steering)
+  uiTurn: 0,                   // the controller UI turned in a portrait browser held sideways (orientation lock): 90 | -90 (controlleroverlay.js orientUi)
 };
 
 let listening = false, gotOrientation = false, gotMotion = false;
@@ -38,7 +39,8 @@ function onOrientation(e) {
   if (!motion.calibrated) { zero = { beta: e.beta, gamma: e.gamma }; motion.calibrated = true; }
   let dx = wrap(e.gamma - zero.gamma), dy = wrap(e.beta - zero.beta);
   // gamma flips sign when the phone passes vertical; near-flat poses (pan, steering) stay well inside ±90°.
-  const a = screenAngle();
+  // The axes the player sees: the browser's own turn plus the UI's (a phone held sideways in a locked portrait browser, controlleroverlay.js).
+  const a = (screenAngle() + (motion.uiTurn || 0) + 720) % 360;
   if (a === 90) [dx, dy] = [dy, -dx];
   else if (a === 270) [dx, dy] = [-dy, dx];
   else if (a === 180) [dx, dy] = [-dx, -dy];

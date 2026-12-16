@@ -244,10 +244,21 @@ closed (4503) rather than silently losing frames. Any socket that sends nothing 
 **Close codes** (both endpoints): 4000 closed by the game (kick: the phone must not reconnect by itself), 4400 bad
 room / request, 4401 host key, 4404 no host for this room, 4408 idle, 4409 host replaced / room taken, 4410 the
 host left (phones retry), 4413 frame too big, 4429 rate limit, 4503 overloaded / room full (64 phone sockets) /
-too many phone sockets from one IP (120; every phone on the hotspot shares the laptop's public IP).
+too many phone sockets from one IP (120; every phone on the hotspot shares the laptop's public IP). 4502 (online
+paths only, below): the online service is not reachable through the tunnel; retry later.
 
 **HTTP**: `GET …/PartyElephant/api/health` → `{ok, app, version, rooms, phones}`; `GET …/api/room/{code}` →
 `{live}` (whether a laptop hosts it now; lets a page say "game not running" before connecting).
+
+**Party Elephant Online** (`src/PartyElephant.Cloud/Tunnel/TunnelFront.cs`; docs/ONLINE_CONTRACT.md "Cloud routing"): the
+same app is the internet front of the online service on aiservices, which keeps InternetTunnel connections open to
+`…/PartyElephant/_tunnel/connect` (`X-Tunnel-Key` = `Tunnel:Key`). `…/online/*` (WebSocket `/online/ws`), `…/api/online/*`
+and `…/admin/*` are forwarded to it whole (path base included, query unchanged); every other path stays here.
+`GET …/_tunnel/status` → `{connected, connections}`. While no tunnel is open (after a wait of `Tunnel:WaitSeconds`,
+default 3 s) a forwarded request answers **503** `{"error":"offline"}` (`Retry-After: 10`), and a forwarded WebSocket is
+accepted and closed with **4502 `offline`**; an open one is closed with 4502 too when the tunnel or the service goes
+away. A WebSocket the service itself refuses with a 4xx is closed with 4000 + that status (e.g. 4401, 4404), reason
+`refused`. Close codes the service sends pass through unchanged. Tested by `deploy/tunnel-harness`.
 
 **Laptop behaviour** (`CloudHostLink`): connects when a room is set (`SetRoom`), reconnects with exponential
 backoff 1 s → 30 s (±25 % jitter; 30 s after a 401/409), pings every 20 s and reconnects after 65 s without any
@@ -417,6 +428,17 @@ level, haptics) is unchanged and still drives sound, haptics and hints.
 `[{t, k, v?}]` (tick, kind, strength; each stays in every message for 20 ticks like the TV frame's, so dedupe by
 `t` + `k`); `geo?` = the `geo` array of `SizzleFrame` (full messages only).
 
+Glide Academy `view` (a `GlidePhoneView`; **online mode only**: `GlideAcademy.PhoneViewEnabled` is off by default, so the party
+laptop sends none): the whole TV scene for the phone's landscape 3D view (`web/play/js/glide3d.js`), and with `me` = -1 the
+spectator view for the browser TV view (`PhoneView(-1, full)` or any id not in the round). Integers: **centimetres** for
+positions, radii and speed (cm/s), centiradians for angles, centiseconds for swarm ages. Refreshed every 5 ticks (~12/s): in
+between the body is identical, so the unchanged-view skip sends it at that rate. Fields: `tk` (the sim tick of this sample, not `t`: that is the message type; use it,
+not `k`, for playback), `me`, `r`, `v`, `dz` (cm flown), `g` (8 ints per glider: id, x, y, z, roll, pitch, lives, state as in
+`GlideBird`), `sw` (`[{id, k, z, ag, ta, g, b, m?, g0?, b0?}]` as the TV frame's swarms; `m` and the unmoved `g0` (walls) or `b0`
+(balls) only on moving swarms), `cam` ([cx, cy, spread]: the flying flock's centre and spread as the TV frames it), `al` (gliders
+still flying), `ev?` (the whole flock's recent events, as the TV frame's), full only: `ro` (`[{id, sl, n, a, b}]`: id, slot, name,
+avatar, bot, in the order of `g`) and `r0` (starting radius). About 1–3.2 KB with 36 gliders (the TV frame: up to 5.1 KB).
+
 ### sizzle — `SizzleFrame`
 ```
 { t, tm (s elapsed), cap (s, 180; 0 in practice),
@@ -566,6 +588,15 @@ frame small (≈ 6.6 KB).
   `flung` (thrown up by a closing flap), `land`, `spawn`.
 - Haptics: `tap` at countdown start; `tick` in each of the last 3 s for players standing where the sector will stop
   (or under it now, before the slow-down has started); `out` on the drop.
+- **Phone view** (`view`, a `TrapdoorView`; for the online landscape view `web/play/js/trapdoor3d.js` and the browser TV view): the
+  whole stage, the same for every phone and for a spectator id. Off unless `TrapdoorTwirl.DefaultPhoneViews` (or the instance's
+  `PhoneViews`) is on: the online service turns it on; the party laptop's phones keep the portrait controller and get no stream. A new sample at most every 4 ticks (`ViewEveryTicks`: ≈ 15/s at
+  the direct channel's 33 ms polls, 10/s on the relay), at once on a phase change or the end; between samples the same body
+  comes back, so the host skips it. `n` = the sample's tick (interpolate on `n`, not on the message's `k`), `w` wave, `ph` (0 sweep,
+  1 count, 2 drop, 3 rest), `cd` countdown (cs), `a` / `av` / `aa` angle (mrad), angular velocity (mrad/s), acceleration (mrad/s²)
+  as `a`, `av`, `aa` of the frame, `sk` sectors, `sw` width (mrad), `fa` flap angle (mrad), `p` five integers per player (x, z, y in
+  cm, sim axes; facing yaw mrad; state as `s` above), `ev?` (the frame's events), `win?` (winners' ids once over). Full messages
+  add `ids` and `sl` (the order of `p`: player ids and slots), `ri`, `ro` (m), `wn`, `pr` (1 in practice). 36 players ≈ 1.2 KB.
 
 ### bumper — `BumperFrame`
 ```

@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The online hosts (docs/ONLINE_SERVICE_PLAN.md item 7): line choice, speech clips and the optional writer.
+       A library of its own so it builds and tests before the PartyElephant.Online project exists; that project
+       references it (and excludes Hosts/** from its own compile items). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>PartyElephant.Online.Hosts</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Concentus" Version="2.2.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\PartyElephant.Core\PartyElephant.Core.csproj" />
+  </ItemGroup>
+
+  <!-- shipped with the app: the voice catalogue, the trivia and the two default hosts' reference clips
+       ({app}\data\..., HostsOptions defaults); the clone route of the speech service needs a clip with every request -->
+  <ItemGroup>
+    <None Include="..\..\..\game\data\voices.json" Link="data\voices.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\game\data\evergreen.json" Link="data\evergreen.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tools\broadcast-service\refs\manifest.json" Link="data\refs\manifest.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\..\tools\broadcast-service\refs\pbp_hotblood__*.wav;..\..\..\tools\broadcast-service\refs\col_cheery__*.wav"
+          LinkBase="data\refs" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="PartyElephant.Online.Hosts.Tests" />
+  </ItemGroup>
+
+</Project>

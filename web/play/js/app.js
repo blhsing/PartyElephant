@@ -151,9 +151,9 @@ function onMessage(m) {
     case 'sz': // Sizzle Cube: this player's own pan, ~20–30/s, straight to the 3D view (no re-render)
       if (cur && cur.ctl && cur.ctl.view) cur.ctl.view(m);
       return;
-    case 'view': // Jingle Rally: this player's own kart and the nearest karts, 20-30/s, straight to the drive view
+    case 'view': // Jingle Rally / Pop: this player's own kart and the nearest karts; Glide (online): the whole scene; 12-30/s, straight to the view
       if (cur && cur.ctl && cur.ctl.driveView) { S.fullView = null; cur.ctl.driveView(m); }
-      else if (m.trk != null || m.arena != null) S.fullView = m;  // the full first message (Rally: trk, Pop: arena) can beat the drive screen (page reload mid-race): keep it for the screen
+      else if (m.trk != null || m.arena != null || m.ro != null || m.ids != null) S.fullView = m;  // the full first message (Rally: trk, Pop: arena, Glide: ro, Trapdoor: ids) can beat the screen (page reload mid-race): keep it for the screen
       return;
     case 'fb': {
       if (env.dev && globalThis.__peFreezeFb && !m.test) break; // dev screenshots: hold an injected cue
@@ -292,6 +292,12 @@ function pinRootScroll() {
 // ---------------------------------------------------------------- boot
 async function boot() {
   bootStatus('stage', 'boot');
+  // Party Elephant Online: ?tv=1, or a desktop browser in online mode (no room, the online service answers), opens the browser TV view
+  // instead of the phone controller (tv/entry.js). A laptop room (?room=) and the dev server never do.
+  if (!S.room && !env.dev || env.qs.get('tv') === '1') {
+    const { tvWanted, openTv } = await import('./tv/entry.js');
+    if (await tvWanted(location, { dev: env.dev })) { bootStatus('done'); await openTv(); return; }
+  }
   header = makeHeader($('hdr'));
   overlays = makeOverlays($('pause'), $('link'));
   // without a room code, ask whether this is the online game (api/online/config, ≤ 4 s); with one, laptop mode as always

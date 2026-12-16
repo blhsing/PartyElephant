@@ -30,7 +30,9 @@ export const O = {
   started: false,        // the phone socket was opened
   autoJoined: false,
   start: null,           // app.js start()
-  feed: new Set(),       // TV view listeners for the socket's {t:'tv'} frames while watching
+  feed: new Set(),       // extra listeners for the socket's {t:'tv'} frames while watching
+  tvHandle: null,        // the open TV view (js/tv/tv.js enterTvView handle), set by screens.js tvScreen
+  pending: [],           // TV frames that came before the view was up
 };
 const TOKEN_KEY = 'onlineAuth';  // in the page's prefs (localStorage): { employeeId, name, token } for the WebSocket fallback
 export const SIGNIN_DWELL_MS = 850;  // the sign-in screen shows "Signed in as …" this long before it moves on
@@ -144,8 +146,14 @@ export function onlineHello(m) {
 /** app.js onMessage: online-only messages. Returns true when handled (app.js then stops). */
 export function onlineMessage(m) {
   switch (m.t) {
-    case 'say': onSay(m); return true;
-    case 'tv': O.feed.forEach((f) => { try { f(m); } catch (e) { console.error(e); } }); return true;
+    case 'say':   // watching: the TV view speaks and captions it (one voice, one caption)
+      if (O.watching && O.tvHandle) O.tvHandle.ingest(m); else onSay(m);
+      return true;
+    case 'tv':    // watching: this socket is the TV view's feed
+      if (O.tvHandle) O.tvHandle.ingest(m);
+      else if (O.watching) { O.pending.push(m); if (O.pending.length > 40) O.pending.shift(); }
+      O.feed.forEach((f) => { try { f(m); } catch (e) { console.error(e); } });
+      return true;
     case 'reject':
       if (m.detail === 'auth') { signedOut(); return true; }
       if (m.reason === 'locked' && m.detail === 'name' && S.tmcName) return true; // TMC: the name is the directory's (never a toast)
@@ -200,7 +208,7 @@ export function enterTvView() {
   changed();
 }
 export function leaveTvView() {
-  if (O.watching) { O.watching = false; send({ t: 'watch', on: false }); }
+  if (O.watching) { O.watching = false; O.pending = []; send({ t: 'watch', on: false }); }
   if (O.tv) { O.tv = false; O.tvByChoice = false; if (!O.started) resumeSession(); }
   changed();
 }
@@ -208,4 +216,4 @@ export function leaveTvView() {
 export const tvOnPhone = () => O.watching || O.tvByChoice;
 /** The TV view's feed while a joined phone watches: the socket's {t:'tv'} frames. Returns an unsubscribe function. */
 export function subscribeTvFeed(f) { O.feed.add(f); return () => O.feed.delete(f); }
-if (env.dev) globalThis.__peOnline = O;
+if (env.dev) globalThis.__peOnlineState = O; // tests (dev server only); not __peOnline, which glidescreen.js reads as "online"

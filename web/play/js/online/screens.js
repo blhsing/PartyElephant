@@ -10,9 +10,9 @@ import { btn, icon, garland, pao, toyTitle, toast, avatarTile, slotMarker, slotI
 import { S, changed, players, hooks, slotOf, isMe } from '../store.js';
 import { badgeImg } from '../icons3d.js';
 import { rankList, podiumScreen, mgName, botMark } from '../screens-game.js';
-import { pageBase, wantsTvView } from './api.js';
-import { onSay, setCaptionSlot, captionSlot, onCaption } from './voice.js';
-import { adminSettingsRow, tvTools } from './adminlink.js';
+import { wantsTvView } from './api.js';
+import { setCaptionSlot, captionSlot, onCaption } from './voice.js';
+import { adminSettingsRow } from './adminlink.js';
 // online.js imports this file and this file uses online.js: an import cycle, fine since both only use each other inside functions
 import * as ol from './online.js';
 
@@ -294,16 +294,13 @@ export function opodiumScreen() {
 
 // ---------------------------------------------------------------- 4 + 8. TV view
 /**
- * The TV broadcast view is built in js/tv/ by the TV-view helper. Its entry is `js/tv/tvview.js`:
- *   export function mountTvView(host, { base, config, phone, say, feed, exit, getControlExclusion }) → { destroy() }
- *   host: the element to fill; base: the page root URL; config: api/online/config; phone: true on a phone (the way back is ours, top
- *   right); say(m): hand the view's own `say` frames here (voice + caption, deduplicated with the phone socket's); feed: on a phone that
- *   joined and switched to watching, the socket already carries the TV frames — feed.subscribe(f) → unsubscribe gives them ({t:'tv'});
- *   null on a desktop / before joining (the view opens its own ?role=tv socket); exit(): leave the view (phone);
- *   getControlExclusion() → {left, top, right, bottom, width, height} | null: the top-right controls (Admin, Back to playing) in the
- *   host's CSS pixels with clearance: a top-right broadcast graphic that would meet it moves below it (adminlink.js tvTools).
- *   The page's own controls are drawn over the view by this screen; a TV view used elsewhere can build the same with tvTools().
- * If it cannot load, a fallback screen offers to play on this device instead.
+ * The TV broadcast view is js/tv/tv.js (the TV-view helper): enterTvView(opts) lays the broadcast over the page and returns a handle
+ * { root, ingest(m), exit() }. Here it is opened for a phone that chose to watch:
+ *   - a joined phone (`watch {on}`): the service turns this phone's socket into a TV feed, so the view gets no socket of its own
+ *     (feed: false) and the socket's {t:'tv'} frames and host lines are handed to it (online.js routes them to O.tvHandle.ingest);
+ *   - before joining (the sign-in screen's "Just watch"), or a desktop: the view opens its own ?role=tv socket.
+ * On a phone, astra's "Back to playing" / "Back to sign-in" pill goes into the view's top-right tool cluster (the view hides the page
+ * underneath), so it never covers broadcast graphics. If the view cannot load, a fallback screen offers the way back.
  */
 function tvUnavailable(phone, guest) {
   return h('div.screen.status.ol-tv-missing', garland(),
@@ -313,28 +310,33 @@ function tvUnavailable(phone, guest) {
 export function tvScreen() {
   const phone = ol.tvOnPhone();
   const guest = phone && !O().auth && !S.registered;
-  const host = h('div.ol-tv-host');
-  const back = phone && h('button.ol-tv-back', { type: 'button', onclick: () => ol.leaveTvView() },
-    h('span.ol-tv-back-face', icon('back'), h('span', t(guest ? 'online.tv.backSignIn' : 'online.tv.back'))));
-  const tools = tvTools({ phone, back, host });   // top right: the admin's Admin control, then the phone's way back
-  const el = h('div.screen.ol-tv', host, h('div.ol-cap-slot.ol-tv-slot'), tools.el);
-  let view = null, dead = false;
-  const feed = O().watching ? { subscribe: (f) => ol.subscribeTvFeed(f) } : null;
-  import('../tv/tvview.js').then((m) => {
-    if (dead) return;
-    if (typeof m.mountTvView !== 'function') throw new Error('tvview.js: no mountTvView');
-    view = m.mountTvView(host, { base: pageBase().href, config: O().config, phone, say: (x) => onSay(x), feed, exit: () => ol.leaveTvView(), getControlExclusion: tools.exclusion });
-  }).catch((e) => {
+  const el = h('div.screen.ol-tv');
+  let dead = false, handle = null;
+  (async () => {
+    const m = await import('../tv/tv.js');
+    if (typeof m.enterTvView !== 'function') throw new Error('tv.js: no enterTvView');
+    const hd = await m.enterTvView(O().watching ? { feed: false } : {});
+    if (dead) { hd.exit(); return; }
+    handle = hd;
+    ol.O.tvHandle = hd;
+    for (const p of ol.O.pending.splice(0)) hd.ingest(p);   // frames that came while the view loaded
+    if (phone) {
+      const back = h('button.ol-tv-back.ol-tv-back-inline', { type: 'button', onclick: () => ol.leaveTvView() },
+        h('span.ol-tv-back-face', icon('back'), h('span', t(guest ? 'online.tv.backSignIn' : 'online.tv.back'))));
+      const shell = hd.root && hd.root.querySelector('.tv-shell');
+      if (shell) shell.append(back); else if (hd.root) hd.root.append(back);
+    }
+  })().catch((e) => {
     console.warn('TV view', e);
     if (dead) return;
-    try { if (view && view.destroy) view.destroy(); } catch { }
-    view = null;
-    setCaptionSlot(null);
     el.classList.remove('ol-tv');
     el.classList.add('ol-tv-fallback');
     el.replaceChildren(tvUnavailable(phone, guest));
   });
-  return { el, update() { tools.sync(); }, destroy() { dead = true; tools.destroy(); if (view && view.destroy) try { view.destroy(); } catch (e) { console.error(e); } } };
+  return {
+    el, update() { },
+    destroy() { dead = true; if (ol.O.tvHandle === handle) ol.O.tvHandle = null; if (handle) try { handle.exit(); } catch (e) { console.error(e); } },
+  };
 }
 
 // ---------------------------------------------------------------- 6. settings rows (openSettings, online mode only)
@@ -390,10 +392,10 @@ export function syncCaptionSlot(scr) {
     el.prepend(slot);
     el.classList.add('ol-with-rail');
   } else if (!slot && el.classList.contains('play')) {
-    const top = [...el.children].find((c) => c.classList.contains('play-top'));
-    slot = h('div.ol-cap-slot.ol-play-slot');
-    if (top) top.before(slot); else el.prepend(slot);
-    el.classList.add('ol-play');
+    // the portrait controller only (the landscape Glide / Trapdoor views have no .play-top: no caption there)
+    const top = el.querySelector('.play-top');
+    const at = top && top.parentElement && top.parentElement.classList.contains('play-head') ? top.parentElement : top;   // .play-root > .play-head > .play-top
+    if (at) { slot = h('div.ol-cap-slot.ol-play-slot'); at.before(slot); at.parentElement.classList.add('ol-play'); }
   }
   setCaptionSlot(slot || null);
   driveWatch(slot && slot.classList.contains('ol-drive-slot') ? el : null);

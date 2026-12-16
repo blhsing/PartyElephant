@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- Dev harness: the phone's Trapdoor Twirl landscape view (web/play/js/trapdoor3d.js) with the overlay controls, fed by the fake stream
+     (trapdoor-fake.mjs). Serve with `node web/test/models-serve.mjs`, then open
+     http://127.0.0.1:47820/test/trapdoor-view.html?n=16&level=high&seek=count&after=120
+     Params: n (players), traps (1 | 2 | 3: one quarter, two opposite, three quarters), practice, level (high | standard | low | light),
+     seek (sweep | count | drop | rest) + after (ticks into it), hold (ms after start: the stream stops, the view holds the last state),
+     spectator (no "you", every name), controls=0 (no overlay), lang (en | zh-TW). window.__td: { view, ready() }. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="/css/app.css">
+<style>html,body{margin:0;height:100%;background:#222;overflow:hidden}#host{position:fixed;inset:0}</style>
+</head>
+<body>
+<div id="host"></div>
+<script type="module">
+import { loadI18n, setLang } from '/js/base.js';
+import { createTrapdoor3D } from '/js/trapdoor3d.js';
+import { controllerOverlay } from '/js/controlleroverlay.js';
+import { makeFakeTrapdoor, AVATARS } from '/test/trapdoor-fake.mjs';
+const q = new URLSearchParams(location.search);
+globalThis.__peShots = true;
+if (q.get('lang')) setLang(q.get('lang'));
+await loadI18n();
+const n = +(q.get('n') || 16), spectator = q.has('spectator');
+const fake = makeFakeTrapdoor({ n, traps: +(q.get('traps') || 1), practice: q.has('practice'), endAfter: +(q.get('end') || 0) });
+const names = ['Amy', 'Ben', 'Chen', 'Dora', 'Eli', 'Fay', '小明', 'Gus', 'Hana', 'Ivo', 'Jun', 'Kai', 'Lia', 'Max', 'Nia', 'Oto'];
+const view = await createTrapdoor3D({
+  meId: spectator ? null : fake.ids[0], spectator, level: q.get('level') || undefined,
+  avatarOf: (id) => AVATARS[(id - 101) % AVATARS.length], nameOf: (id) => names[(id - 101) % names.length],
+  log: (s) => console.log(s),
+});
+document.getElementById('host').append(view.el);
+if (q.get('controls') !== '0' && !spectator) { const ov = controllerOverlay('shove', { transparent: true, landscape: true }); document.getElementById('host').append(ov.el); ov.feedback({ state: 'move', progress: 1 }); }
+view.setLink('direct');
+const first = q.get('seek') ? fake.seek(q.get('seek'), +(q.get('after') || 0)) : fake.full();
+view.feed(first);
+const t0 = performance.now(), hold = +(q.get('hold') || 0);
+setInterval(() => { if (hold && performance.now() - t0 > hold) return; view.feed(fake.advance(4)); }, 1000 / 15);
+globalThis.__td = { view, fake, ready: () => { const p = view.probe(); return (p.level === 'light' || p.glbReady) && p.avatars >= Math.min(n, p.level === 'light' ? 1 : n) && p.frames > 10; } };
+</script>
+</body>
+</html>

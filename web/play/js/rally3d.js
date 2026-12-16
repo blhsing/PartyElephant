@@ -498,7 +498,7 @@ export function createRally3D(opts) {
   const meshes = { track: null, kart: [], box: null, quad: null, flame: null, spark: null, ground: null, shadow: null, el: {} };
   let detail = opts.detail ?? 1;
   // the TV's textured glb models on capable phones (models3d.js / gpucaps.js); null: the light meshes below only
-  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, onDemote: () => { lowerDpr(); if (scen) scen.lite = true; if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
+  const full = opts.models === 'light' ? null : createFullModels(gl, { game: 'rally', mode: opts.models, decision: opts.decision, onDemote: () => { lowerDpr(); if (scen) scen.lite = true; if (opts.onDemote) opts.onDemote(); }, onSlow: opts.onSlow });
   // the textured scenery (rallyscenery.js) on Standard and High: ground textures, the TV's terrain, a sky dome and the roadside prop pack.
   // ?scenery=0 (opts.scenery: false) keeps the flat world for comparisons. A live demotion to Low keeps its meshes but drops the texturing and sky.
   const scenOff = opts.scenery === false || (typeof location !== 'undefined' && /[?&]scenery=0\b/.test(location.search));
@@ -554,14 +554,14 @@ export function createRally3D(opts) {
   const items = createRallyItems3D(gl, { drawAt, geoMesh, fit: full ? (key, t, yaw, pitch, s, o) => full.fit(key, t, yaw, pitch, s, o) : null });     // the race items and the kart effects (rallyitems3d.js)
 
   const glow = new LampGlow(gl, model.obstacles);           // lamp posts, lanterns and headlights as glow sprites (night, and a sunset run's last quarter)
-  const fogFar = [150, 190, 240][detail] ?? 190;
+  const fogFar = opts.fogFar || ([150, 190, 240][detail] ?? 190);         // opts.fogFar: the TV view's far levels (tv/gfx.js)
   const noCull = opts.noCull ?? (typeof location !== 'undefined' && /[?&]nocull\b/.test(location.search));
   const planes = new Float32Array(24), seen = { chunks: 0, tris: 0, verts: 0, els: 0, boxes: 0 };
   const ident = mIdent(), VP = new Float32Array(16), view = new Float32Array(16), proj = new Float32Array(16), model4 = new Float32Array(16);
   const camPos = [0, 5, 10];
   const cam = { yaw: 0, y: 0, init: false, fov: 62 * DEG, dist: 6.3 };
   const tags = [];
-  let W = 0, H = 0, dprCap = opts.weak || (full && full.lite) ? LOW_DPR : 2, res = 1, destroyed = false, lost = false;
+  let W = 0, H = 0, dprCap = opts.dprCap || (opts.weak || (full && full.lite) ? LOW_DPR : 2), res = 1, destroyed = false, lost = false;
   const perf = { frames: 0, slow: 0, fast: 0, ms: 0, last: 0, avgInterval: 16.7, drawMs: 0 };
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
 
@@ -569,7 +569,7 @@ export function createRally3D(opts) {
     // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
     const r = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (!r.width || !r.height) return;
-    const dpr = renderDpr(dprCap, res);
+    const dpr = opts.pixelRatio ? opts.pixelRatio(dprCap, res) : renderDpr(dprCap, res);     // opts.pixelRatio: the TV view's own resolution choice
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
     if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
   }
@@ -655,7 +655,8 @@ export function createRally3D(opts) {
     const me = state.me;
     const eclock = state.eclock ?? state.t;
     const speed = Math.hypot(me.vx, me.vz);
-    // ---- camera
+    // ---- camera: the own-kart chase, or a camera the caller places (state.cam {eye, at, fov}: the browser TV view's broadcast director)
+    const fixed = state.cam || null;
     if (!cam.init) { cam.yaw = me.psi; cam.y = me.y; cam.init = true; }
     const velA = speed > 4 ? Math.atan2(me.vx, -me.vz) : me.psi;
     const target = me.psi + (speed > 4 ? wrapAngle(velA - me.psi) * 0.4 : 0);
@@ -673,7 +674,8 @@ export function createRally3D(opts) {
       if (gu != null && camPos[1] < gu + 1.1) camPos[1] = gu + 1.1;
     }
     const at = [me.x + fx * 5, cam.y + 1.3 + (me.pitch || 0) * 3, me.z + fz * 5];
-    const shk = items.shake(state, Math.min(dt, 0.1));                          // a small shake when an item hits my kart
+    if (fixed) { for (let i = 0; i < 3; i++) { camPos[i] = fixed.eye[i]; at[i] = fixed.at[i]; } cam.fov = fixed.fov; }
+    const shk = fixed ? null : items.shake(state, Math.min(dt, 0.1));            // a small shake when an item hits my kart
     if (shk) for (let i = 0; i < 3; i++) { camPos[i] += shk[i]; at[i] += shk[i] * 0.4; }
     // stable horizon: roll the camera by the phone's wheel angle (clockwise positive), so the picture turns back by exactly that
     // angle about the screen centre and its horizon stays level with the real one (the HUD is not part of this canvas)
@@ -846,7 +848,7 @@ export function createRally3D(opts) {
     };
     shadows.begin();
     // others first (nearest 12 or fewer by detail), own last
-    const maxOthers = [5, 8, 12][detail] ?? 12;
+    const maxOthers = opts.maxOthers || ([5, 8, 12][detail] ?? 12);
     let n = 0;
     for (const o of state.others) {
       if (n >= maxOthers) break;
@@ -944,6 +946,7 @@ export function createRally3D(opts) {
   function framePacing(now, dt) {
     perf.frames++;
     perf.avgInterval += (dt * 1000 - perf.avgInterval) * 0.05;
+    if (opts.adaptive === false) return;           // a fixed resolution (the TV view's own resolution and fps monitor, tv/gfx.js)
     const target = opts.targetMs || 33.3;
     if (perf.avgInterval > target * 1.4 && perf.frames > 45) { perf.slow++; perf.fast = 0; } else if (perf.avgInterval < target * 1.1) { perf.fast++; perf.slow = 0; } else { perf.slow = perf.fast = 0; }
     if (perf.slow > 30 && res > 0.55) { res = Math.max(0.55, res - 0.1); perf.slow = 0; perf.frames = 0; resize(); }
@@ -955,6 +958,8 @@ export function createRally3D(opts) {
     el: canvas, tags, kind: 'webgl',
     render,
     resetCamera() { cam.init = false; },
+    /** The highest road surface under (x, z) at or below y + 0.6 (null: none): the TV view's lens floor. */
+    groundAt: (x, z, y, t = 0) => groundUnder(x, z, y, t),
     stats: () => ({ w: W, h: H, res: +res.toFixed(2), dprCap, detail, drawMs: +perf.drawMs.toFixed(2), frames: perf.frames, avgIntervalMs: +perf.avgInterval.toFixed(1),
       chunks: seen.chunks, chunksTotal: meshes.track.total + meshes.props.total, propChunks: seen.propChunks, tris: seen.tris, trisTotal: meshes.track.tris + meshes.props.tris, verts: seen.verts, vertsTotal: meshes.track.verts + meshes.props.verts, spray: spray.drawn, glow: glow.drawn, dusk: +look.d.toFixed(3), els: seen.els, boxes: seen.boxes, cull: !noCull,
       models: full ? full.stats() : { mode: 'light' }, items: items.stats(), boost: boostFx.stats(), shadows: shadows.drawn, scenery: seen.scenery || null }),

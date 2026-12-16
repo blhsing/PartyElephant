@@ -1,0 +1,360 @@
+{
+  "props": {
+    "pillar": {
+      "file": "td_pillar.glb",
+      "triangles": 8682,
+      "vertices": 19748,
+      "bounds": {
+        "min": [
+          -2.29046,
+          0.0,
+          -2.277
+        ],
+        "max": [
+          2.29046,
+          4.94,
+          2.277
+        ]
+      },
+      "textureSets": [
+        "goldleaf",
+        "lacquer",
+        "spruce_card",
+        "wood"
+      ],
+      "materials": 6
+    },
+    "star": {
+      "file": "td_star.glb",
+      "triangles": 220,
+      "vertices": 560,
+      "bounds": {
+        "min": [
+          -0.62389,
+          -0.53072,
+          -0.208
+        ],
+        "max": [
+          0.62389,
+          0.656,
+          0.208
+        ]
+      },
+      "textureSets": [
+        "goldleaf"
+      ],
+      "materials": 2
+    },
+    "box": {
+      "file": "td_box.glb",
+      "triangles": 4328,
+      "vertices": 8888,
+      "bounds": {
+        "min": [
+          -8.42,
+          -12.6,
+          -8.42
+        ],
+        "max": [
+          8.42,
+          0.08,
+          8.42
+        ]
+      },
+      "textureSets": [
+        "goldleaf",
+        "lacquer",
+        "wood"
+      ],
+      "materials": 6
+    },
+    "post": {
+      "file": "td_post.glb",
+      "triangles": 244,
+      "vertices": 528,
+      "bounds": {
+        "min": [
+          -0.15,
+          0.0,
+          -0.14266
+        ],
+        "max": [
+          0.15,
+          0.945,
+          0.14266
+        ]
+      },
+      "textureSets": [
+        "goldleaf",
+        "house_candy"
+      ],
+      "materials": 3
+    },
+    "island_a": {
+      "file": "td_island_a.glb",
+      "triangles": 1030,
+      "vertices": 2478,
+      "bounds": {
+        "min": [
+          -1.87267,
+          -2.31,
+          -1.79534
+        ],
+        "max": [
+          1.91008,
+          2.43545,
+          1.83866
+        ]
+      },
+      "textureSets": [
+        "goldleaf",
+        "house_candy",
+        "ice",
+        "snowpack",
+        "wrap_foil_silver"
+      ],
+      "materials": 5
+    },
+    "island_b": {
+      "file": "td_island_b.glb",
+      "triangles": 1860,
+      "vertices": 4550,
+      "bounds": {
+        "min": [
+          -1.79941,
+          -2.31,
+          -1.82769
+        ],
+        "max": [
+          1.81422,
+          3.139,
+          1.88114
+        ]
+      },
+      "textureSets": [
+        "goldleaf",
+        "ice",
+        "snowpack",
+        "wrap_foil_silver"
+      ],
+      "materials": 5
+    },
+    "island_c": {
+      "file": "td_island_c.glb",
+      "triangles": 1358,
+      "vertices": 3142,
+      "bounds": {
+        "min": [
+          -1.82988,
+          -2.31,
+          -1.89355
+        ],
+        "max": [
+          1.87081,
+          3.289,
+          1.85949
+        ]
+      },
+      "textureSets": [
+        "goldleaf",
+        "ice",
+        "lacquer",
+        "snowpack",
+        "wrap_foil_silver"
+      ],
+      "materials": 6
+    }
+  },
+  "anchors": {
+    "StarAnchor": {
+      "file": "td_pillar.glb",
+      "position": [
+        0,
+        5.02,
+        0
+      ]
+    },
+    "BulbAnchor": {
+      "file": "td_post.glb",
+      "position": [
+        0,
+        0.63,
+        0
+      ]
+    }
+  },
+  "look": {
+    "units": "metres, seconds, Y up. Decode sRGB hex before shading or mixing.",
+    "floor": {
+      "set": "wood",
+      "repeat": 2.4,
+      "tiles": 24,
+      "uv": "Rotate world XZ into tile tangent and radius. Use the same UV on both halves of a tile.",
+      "tints": [
+        "#FFE1AF",
+        "#CE885C"
+      ],
+      "seam": "#512337",
+      "seamWidth": 0.032,
+      "ringPositions": [
+        0.465,
+        0.535
+      ],
+      "ringWidth": 0.045,
+      "ring": "#B57836",
+      "starPosition": 0.75,
+      "starRadius": 0.19,
+      "starInnerRatio": 0.46,
+      "star": "#FFDF83",
+      "starOutline": "#743B2C",
+      "outlineWidth": 0.022,
+      "inner": "#A51D32",
+      "innerWidth": 0.15,
+      "gold": "#F8BD50",
+      "outerGoldWidth": 0.16,
+      "ink": "#301C37",
+      "outerInkWidth": 0.065,
+      "layout": "Positions are fractions across RO-RI. Widths are metres. Gold touches the outer ink line. Point stars outwards. Antialias with fwidth."
+    },
+    "danger": {
+      "sweep": {
+        "colors": [
+          "#FF580C",
+          "#FFAC25"
+        ],
+        "pulseHz": 1.5,
+        "safeGain": 0.8
+      },
+      "countdown": {
+        "colors": [
+          "#C6072C",
+          "#FF3822"
+        ],
+        "pulseHz": 3.6,
+        "safeGain": 0.55
+      },
+      "stripeAngleDeg": 45,
+      "period": 0.64,
+      "mix": 0.78,
+      "pulseAdd": [
+        0.12,
+        0.42
+      ],
+      "borderWidth": 0.15,
+      "border": [
+        "#35172B",
+        "#FFF1AC"
+      ],
+      "marchMps": 1.2,
+      "majority": {
+        "aboveFraction": 0.5,
+        "safe": "#098659",
+        "edge": "#74FFC6",
+        "safeMix": 0.66,
+        "safeAdd": 0.36,
+        "dangerGain": 0.7
+      },
+      "shader": "Stripe in wedge-local metres. Mix lit floor with stripe, add stripe times sinusoidal pulse. March border along radial cuts. Apply safeGain to unmarked floor. Above half, attenuate danger and replace safe dim with pine mix plus green emission and mint border."
+    },
+    "flaps": {
+      "thickness": 0.2,
+      "underside": "wood",
+      "repeat": 2.4,
+      "tint": "#552039",
+      "edge": "goldleaf",
+      "edgeRepeat": 1.0,
+      "edgeTint": "#E2A34D",
+      "top": "Lock closed-floor UV and polar coordinates to each door."
+    },
+    "skyDome": {
+      "stopsY": [
+        [
+          -1,
+          "#493965"
+        ],
+        [
+          0,
+          "#FF9978"
+        ],
+        [
+          0.18,
+          "#AE608F"
+        ],
+        [
+          0.52,
+          "#513782"
+        ],
+        [
+          1,
+          "#122351"
+        ]
+      ],
+      "aurora": "#54E9CA",
+      "mix": 0.24,
+      "shader": "Smoothstep between stops by ray.y. Gaussian ribbon exp(-((y-.36-.075*sin(3*azimuth+.12*t))/.065)^2)."
+    },
+    "clouds": {
+      "height": -9,
+      "base": "#8477B0",
+      "puff": "#FFE0D7",
+      "far": "#DE9BC1",
+      "scales": [
+        7,
+        2.8,
+        1.12
+      ],
+      "weights": [
+        0.6,
+        0.28,
+        0.12
+      ],
+      "farRange": [
+        28,
+        65
+      ],
+      "shader": "Mix base to puff by smoothstep(.28,.78,weighted value noise in world XZ), then fade to far by distance."
+    },
+    "lighting": {
+      "sun": [
+        -0.6,
+        0.48,
+        0.64
+      ],
+      "sunCol": "#FFDAAA",
+      "sky": "#BCCFFF",
+      "ground": "#B16B89",
+      "amb": 0.64,
+      "fog": "#C491BB",
+      "fogR": [
+        36,
+        75
+      ],
+      "shader": "Sun points toward source. Hemispheric ambient with normal.y. Smoothstep distance fog."
+    },
+    "string": {
+      "colors": [
+        "#FFE099",
+        "#FF4152",
+        "#56FFCD",
+        "#85B9FF",
+        "#FFCA52"
+      ],
+      "strength": 5,
+      "sag": 0.16,
+      "perSpan": 6,
+      "radius": 0.058
+    },
+    "snowfall": "#E7F6FF"
+  },
+  "textureSets": [
+    "goldleaf",
+    "house_candy",
+    "ice",
+    "lacquer",
+    "snowpack",
+    "spruce_card",
+    "wood",
+    "wrap_foil_silver"
+  ],
+  "coordinates": "glTF metres, Y up, Z = -Blender Y"
+}

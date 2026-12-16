@@ -364,4 +364,5 @@ def main():
           f'{total / 1024 / max(1, len(ids)):.0f} KB each on average')
 
 
-main()
+if __name__ == '__main__':
+    main()
