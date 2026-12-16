@@ -203,6 +203,9 @@ public sealed partial class Session
         if (p is null || p.Hidden == !visible) return;
         p.Hidden = !visible;
         p.PauseWaived = false;
+        // a hidden page sends no input (screen off, another app): its last packet (gas held, the wheel turned) must not drive the kart on
+        // where the game does not pause for it (perpetual online play, a pause the host waived); the phone's next packet takes over again
+        if (!visible) _inputs.Remove(p.Id);
         Touch();
     }
 
@@ -239,6 +242,9 @@ public sealed partial class Session
     }
 
     public void SetInput(int playerId, PlayerInput input) => _inputs[playerId] = input;
+
+    /// <summary>The phone input the game applies to this human on its next tick (<see cref="PlayerInput.Idle"/> when there is none).</summary>
+    public PlayerInput InputOf(int playerId) => _inputs.TryGetValue(playerId, out var inp) ? inp : PlayerInput.Idle;
 
     /// <summary>Quit from the phone. Lobby: the player is removed (name and avatar freed).</summary>
     public bool Quit(int playerId)

@@ -60,19 +60,24 @@ public sealed class OnlineHosts : IOnlineHosts
 
     public OnlineHosts(HostsOptions options, ISpeechRenderer? renderer = null, IHostsHistory? history = null,
         VoiceCatalogue? catalogue = null, EvergreenBank? evergreen = null, Func<ITextModel?>? writerFactory = null,
-        int? seed = null, Func<double>? clock = null, bool prefetch = true)
+        int? seed = null, Func<double>? clock = null, bool prefetch = true, Action<string>? log = null)
     {
         _opt = options;
         _cat = catalogue ?? VoiceCatalogue.Load(options.VoicesPath);
         _evergreen = evergreen ?? (File.Exists(options.EvergreenPath) ? EvergreenBank.Load(options.EvergreenPath) : EvergreenBank.Empty);
-        _renderer = renderer ?? new HttpSpeechRenderer(new HttpClient { Timeout = Timeout.InfiniteTimeSpan }, new Uri(options.TtsUrl), options.TtsKey,
-            new ReferenceClips(options.RefsDir));
+        // the speech service is on the internal network: always direct, never through the machine's proxy settings (a service
+        // account may inherit WinINet auto-detection, which would send these calls to the outbound proxy)
+        _renderer = renderer ?? new HttpSpeechRenderer(
+            new HttpClient(new SocketsHttpHandler { UseProxy = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan },
+            new Uri(options.TtsUrl), options.TtsKey, new ReferenceClips(options.RefsDir));
         _history = history;
         if (writerFactory is null) { _writerHttp = options.WriterHttp(); writerFactory = () => options.WriterModelFor(_writerHttp); }
         _writerFactory = writerFactory;
         _rng = seed is { } s ? new Random(s) : new Random();
         Clips = new SpeechClips(new OnlineClipCache(options.CacheDir, options.CacheMaxBytes), _renderer, clock);
         PrefetchOn = prefetch;
+        if (log is not null)
+            Clips.OnFailure = n => { if (n == 1 || n % 50 == 0) log($"speech render failed ({n} so far, {Clips.Rendered} ok): {_renderer.LastError ?? "unknown"}"); };
         // only voices whose reference clips were shipped can be cloned: a chosen voice without them gives way to the seat's default
         string? Usable(string? id) => id is not null && _renderer.HasVoice(id) ? id : null;
         PlayByPlay = _cat.Resolve(HostSeat.PlayByPlay, Usable(options.PlayByPlayVoice), Usable(options.ColourVoice));
@@ -356,7 +361,8 @@ public sealed class OnlineHosts : IOnlineHosts
         string writer = !Settings.WriterEnabled ? "off" : !_opt.WriterConfigured && !_writerMade ? "not configured"
             : _channels.Values.Any(c => c.WriterFailures > 0) ? "failing" : "on";
         return new HostsHealth(Settings.VoiceEnabled, Settings.WriterEnabled, Settings.Langs, tts, !string.IsNullOrEmpty(_opt.TtsKey),
-            Clips.Cache.Count, Clips.Cache.TotalBytes, Clips.Rendered, Clips.Failed, Clips.PrefetchWaiting, writer, _said, _skipped);
+            Clips.Cache.Count, Clips.Cache.TotalBytes, Clips.Rendered, Clips.Failed, Clips.PrefetchWaiting, writer, _said, _skipped,
+            Clips.LastOk == false ? _renderer.LastError : null);
     }
 
     /// <summary>Lines said, skipped (no clip in time) and said as their nameless variant, for the tests and the stats.</summary>

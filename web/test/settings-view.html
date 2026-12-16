@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>settings sheet over a landscape phone screen</title>
+<!-- Dev harness (web/test/models-serve.mjs; checked by web/test/settings-sheet-test.mjs): the settings sheet (screens-game.js openSettings)
+     over the real phone screen of a minigame in practice (Jingle Pop / Jingle Rally: the drive screens and their gear; Glide, Trapdoor and
+     Bumper: the online landscape views; ?game=stick: the landscape overlay controller) or the online lobby (?game=lobby), with the online
+     rows (host voice, the account, the Admin card). No game and no server.
+     ?game=pop|rally|glide|trapdoor|bumper|stick|lobby  ?lang=en|zh-TW  ?offline=1 (laptop mode: no online rows)
+     window.__set = { ready, sheet() (the open sheet's element or null), gear() (the screen's settings button or null), open() }. -->
+<link rel="stylesheet" href="/css/app.css">
+<body>
+<header id="hdr" class="hdr plain"></header>
+<main id="screen"></main>
+<div id="pause" class="veil pause" hidden></div>
+<div id="link" class="veil link" hidden></div>
+<div id="sheets"></div>
+<div id="flash" aria-hidden="true"></div>
+<div id="confetti" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const GEARS = '.ra-mini.gear, .gl3-gear, .bb-gear, .play-gear, .td-gear, #hdr .gear';
+const R = (globalThis.__set = { ready: false, sheet: () => document.querySelector('#sheets .sheet-wrap'),
+  gear: () => [...document.querySelectorAll(GEARS)].find((b) => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden') || null });
+const base = await import('/js/base.js');
+await base.loadI18n(); base.setLang(q.get('lang') || 'en');
+const id = q.get('game') || 'rally';
+// the rules were seen: only the settings sheet opens
+base.savePrefs({ seenRules: { pop: true, rally: true, sizzle: true, glide: true, trapdoor: true, bumper: true, hex: true } });
+const { loadAvatars } = await import('/js/widgets.js');
+await loadAvatars().catch(() => {});
+const { S, hooks, changed } = await import('/js/store.js');
+const online = !q.has('offline');
+if (online) {
+  globalThis.__peOnline = true;
+  S.online = true;
+  document.body.classList.add('online');
+  const ol = await import('/js/online/online.js');
+  const scr = await import('/js/online/screens.js');
+  const adm = await import('/js/online/adminlink.js');
+  ol.O.config = { voice: true };
+  ol.O.auth = { employeeId: 902216, name: 'Ben Hsing', token: 'x' };
+  hooks.settingsRows = scr.settingsRows;
+  hooks.setVoiceMuted = () => {}; hooks.setVoiceVolume = () => {}; hooks.voiceVolume = () => 0.8; hooks.signOut = () => {};
+  adm.setAdminAccess({ online: true, me: { admin: true } });
+}
+const CONTROLS = { pop: 'Drive', rally: 'Drive', glide: 'Tilt', trapdoor: 'PanFlick', bumper: 'StickDash', stick: 'Stick' };
+const NAMES = { pop: ['Jingle Pop', '叮噹泡泡'], rally: ['Jingle Rally', '叮噹拉力賽'], glide: ['Glide Academy', '滑翔學院'], trapdoor: ['Trapdoor Twirl', '活板門'], bumper: ['Bumper Bash', '碰碰球'], stick: ['Hex Hop', 'Hex Hop'] };
+const me = { id: 1, name: 'Ada', avatarId: 'f-cute-03', slot: 0, joinSeq: 0, playing: true, left: false, paint: 4, talent: 'sugarRush', car: 'dasher', ready: false, connected: true };
+S.playerId = 1; S.registered = true; S.welcomed = true; S.you = me; S.link = 'direct'; S.canEdit = true;
+const game = await import('/js/screens-game.js');
+let scr;
+if (id === 'lobby') {
+  S.phase = 'lobby';
+  S.st = { phase: 'lobby', round: 0, rounds: 0, players: [me], phaseEndsIn: null };
+  const { olobbyScreen } = await import('/js/online/screens.js');
+  scr = olobbyScreen();
+  document.body.dataset.screen = 'olobby';
+  // the header with its gear (screens-game.js makeHeader), as on the real page
+  game.makeHeader(document.getElementById('hdr')).update();
+} else {
+  const mid = id === 'stick' ? 'hex' : id;
+  const mg = { id: mid, nameEn: NAMES[id][0], nameZh: NAMES[id][1], controls: CONTROLS[id] || 'Stick', rulesKey: `mg.${mid}.rules` };
+  S.phase = 'practice';
+  S.st = { phase: 'practice', round: 1, rounds: 4, playing: true, minigame: mg, players: [me], phaseEndsIn: null };
+  scr = game.playScreen();
+  document.body.dataset.screen = 'play';
+}
+document.getElementById('screen').replaceChildren(scr.el);
+scr.update();
+R.screen = scr;
+R.open = (opts) => game.openSettings(opts);
+setInterval(() => { try { scr.update(); } catch (e) { console.error(e); } }, 100);
+R.ready = true;
+</script>
+</body>
+</html>

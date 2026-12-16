@@ -70,7 +70,9 @@ public class BumperPhoneViewTests
     {
         var r = new Rig(4);
         r.Tick(BumperBash.ViewEveryTicks * 3);
-        string a = CoreJson.Serialize(r.G.PhoneView(r.Id(0), false)!), b = CoreJson.Serialize(r.G.PhoneView(r.Id(3), false)!);
+        // the same rink; only a player's own sample tick, input acknowledgement and ball state (own-avatar prediction) differ
+        static string Rink(object v) => CoreJson.Serialize((BumperView)v with { Tk = null, Ak = null, An = null, Mx = null });
+        string a = Rink(r.G.PhoneView(r.Id(0), false)!), b = Rink(r.G.PhoneView(r.Id(3), false)!);
         Assert.Equal(a, b);
         Assert.Equal(a, CoreJson.Serialize(r.G.SpectatorView(false)));
         Assert.Equal(4, ((BumperView)r.G.PhoneView(r.Id(0), false)!).B.Length);

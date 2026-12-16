@@ -91,6 +91,11 @@ try {
     check(!log.wsUrls.some((u) => u.includes('online/ws')), 'laptop mode: never the online socket', log.wsUrls);
     check(!(await p.eval("document.body.classList.contains('online')")), 'laptop mode: body is not .online');
     check(!(await p.eval("!!document.querySelector('.ol-admin-link')")), 'laptop mode: no Admin control');
+    await p.eval("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+    await sleep(400);
+    const log2 = await ctl('log');
+    check(!log2.requests.some((r) => r.includes('/audio/online/')), 'laptop mode: no online game audio request (music, crowd, effects)', log2.requests.filter((r) => r.includes('/audio/')));
+    check(!(await p.eval("!!globalThis.__peGameAudio")), 'laptop mode: the game audio is never switched on');
     await p.close();
     await ctl('reset');
   }
@@ -226,7 +231,8 @@ try {
     await sleep(1000);
     const r2 = await p.eval(secondsIn('.screen.results p.next'));
     check(r0 === 14 && r1 >= 11 && r1 <= 12 && r2 === r1 - 1, 'round results: "next round in" counts down every second without a new state (14 → 12 → 11)', [r0, r1, r2]);
-    check((await ctl('log')).msgs.length === statesBefore, 'round results: the countdown needs nothing from the phone either');
+    // (the RTT ping every 2 s, net/connection.js, is not the countdown's)
+    check((await ctl('log')).msgs.slice(statesBefore).filter((m) => m.t !== 'ping').length === 0, 'round results: the countdown needs nothing from the phone either');
     // the rotation podium: an older server without phaseEndsMs (whole seconds only) still counts down
     await ctl('state', { phase: 'podium', phaseEndsIn: 18, phaseEndsMs: null, lastResults: null, players: PLAYERS({ ...me, playing: false, rank: 4, points: 9 }) });
     check(await p.wait(`${screen} === 'opodium'`), 'the rotation podium', await p.eval(screen));

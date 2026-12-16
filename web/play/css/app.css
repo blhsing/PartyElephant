@@ -601,23 +601,34 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .viewer-foot .dots-steal i.on { background: var(--grape); }
 
 /* ---------- sheets ---------- */
+/* the screen edges a sheet keeps clear of, in the sheet's own axes: the safe-area insets (notch, home bar, Android's navigation bar), or
+   at least --navl / --navr / --navb (widgets.js navGuard: Android's 3-button bar drawn over a page that spans the whole screen while
+   Chrome / Brave report a 0 inset for it). On the turned drive and controller screens (html.rot90 / rot270 below) the sheets turn with
+   the UI, so the phone's edges map to other sides of the sheet: the bar at the phone's bottom is the sheet's right (90) or left (270). */
 #sheets { position: relative; z-index: 60; pointer-events: none; }
+#sheets, #pause, #link {
+  --nl: max(var(--sal), var(--navl, 0px)); --nr: max(var(--sar), var(--navr, 0px)); --nt: var(--sat); --nb: max(var(--sab), var(--navb, 0px)); }
+html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { --nl: var(--sat); --nr: max(var(--sab), var(--navb, 0px)); --nt: max(var(--sar), var(--navr, 0px)); --nb: max(var(--sal), var(--navl, 0px)); }
+html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { --nl: max(var(--sab), var(--navb, 0px)); --nr: var(--sat); --nt: max(var(--sal), var(--navl, 0px)); --nb: max(var(--sar), var(--navr, 0px)); }
+html.rot180 #sheets, html.rot180 #pause, html.rot180 #link { --nl: max(var(--sar), var(--navr, 0px)); --nr: max(var(--sal), var(--navl, 0px)); --nt: max(var(--sab), var(--navb, 0px)); --nb: var(--sat); }
 /* an empty #sheets must never catch taps: on the turned drive screens (html.rot90 / rot270 below) it is a fixed full-screen box */
 #sheets > * { pointer-events: auto; }
 .sheet-wrap { position: fixed; inset: 0; display: flex; align-items: flex-end; background: rgba(46, 38, 86, .55); animation: fade 160ms ease-out; }
 .sheet-wrap.out { opacity: 0; transition: opacity 160ms ease-in; }
-.sheet { position: relative; width: 100%; max-height: calc(100dvh - var(--sat) - 34px); margin: 0; display: flex; flex-direction: column; background: var(--cream); border: var(--bw) solid var(--ink); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 0; animation: sheet-in 300ms var(--pop); box-shadow: none; }
+.sheet { position: relative; width: 100%; max-height: calc(100dvh - var(--nt) - 34px); margin: 0; display: flex; flex-direction: column; background: var(--cream); border: var(--bw) solid var(--ink); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 0; animation: sheet-in 300ms var(--pop); box-shadow: none; }
 @keyframes sheet-in { from { transform: translateY(60%); } }
 .sheet-wrap.out .sheet { transform: translateY(40%); transition: transform 160ms ease-in; }
-.sheet .tab { top: -19px; left: 20px; height: 38px; line-height: 31px; font-size: 18px; }
-.sheet-x { position: absolute; right: 12px; top: -22px; z-index: 2; }
+.sheet .tab { top: -19px; left: calc(max(16px, var(--nl)) + 4px); height: 38px; line-height: 31px; font-size: 18px; }
 .sheet { min-width: 0; max-width: 100%; }
 /* the sheet scrolls inside the visible screen: the body shrinks to the card (min-height 0: a flex item would otherwise keep its content's
-   height and push the card's end off the screen, unscrollable), and stays clear of the notch, the home bar and Android's side
-   navigation bar (safe-area insets); the close button stays inside them */
-.sheet-body { flex: 1 1 auto; min-height: 0; padding-left: max(16px, var(--sal)); padding-right: max(16px, var(--sar)); }
-.sheet-x { right: max(12px, var(--sar)); z-index: 3; }    /* above the rules' sticky head row */
-.sheet-body { overflow-y: auto; overflow-x: hidden; min-width: 0; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 30px 16px calc(var(--sab) + 18px); display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
+   height and push the card's end off the screen, unscrollable), and its content and the close button stay clear of the edges above
+   (one padding shorthand: a later shorthand used to reset the side paddings to 16 px, so the rows ran under a side navigation bar;
+   8 px more beside a bar, for a selected card's pop) */
+.sheet-x { position: absolute; top: -22px; right: max(12px, calc(var(--nr) + 6px)); z-index: 3; }    /* above the rules' sticky head row */
+.sheet-body { flex: 1 1 auto; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 30px max(16px, calc(var(--nr) + 8px)) calc(var(--nb) + 18px) max(16px, calc(var(--nl) + 8px)); display: flex; flex-direction: column; gap: 14px; touch-action: pan-y; }
+/* turned with the UI: the browser cannot pan a turned scroller by touch, the body scrolls itself (widgets.js turnedScroll) */
+html.rot90 .sheet-body, html.rot270 .sheet-body, html.rot180 .sheet-body { touch-action: none; }
 .sheet-text { font-size: 17.5px; font-weight: 600; text-align: center; line-height: 1.4; }
 .sheet-icon { display: grid; place-items: center; }
 .sheet-icon .ic { width: 76px; height: 76px; }
@@ -651,6 +662,11 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 /* ---------- veils: pause, reconnect ---------- */
 .veil { position: fixed; left: 0; right: 0; bottom: 0; top: calc(var(--sat) + 62px); z-index: 40; display: grid; place-items: center; padding: 22px; background: rgba(46, 38, 86, .9); color: #fff; text-align: center; animation: fade 200ms ease-out;
   background-image: radial-gradient(circle, rgba(255, 255, 255, .1) 2.4px, transparent 3px); background-size: 30px 30px; }
+/* a card taller than a landscape screen scrolls inside the veil (safe centring keeps its top reachable), clear of a side navigation bar
+   (--nl / --nr: see #sheets); turned with the UI it scrolls itself (widgets.js turnedScroll) */
+.veil { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; align-items: safe center;
+  padding-left: max(22px, calc(var(--nl) + 8px)); padding-right: max(22px, calc(var(--nr) + 8px)); padding-bottom: max(22px, calc(var(--nb) + 12px)); }
+html.rot90 .veil, html.rot270 .veil, html.rot180 .veil { touch-action: none; }
 .veil.link { z-index: 45; }
 .pause-card, .link-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 24em; }
 .pause-card .pao { width: 130px; height: 130px; }
@@ -781,17 +797,20 @@ html.drive-on body { background: #CFE6FF; }
 .ra-zone { position: absolute; top: 0; bottom: 0; width: 50%; z-index: 3; touch-action: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 6px; color: rgba(255, 255, 255, .55); font: 700 15px/1 var(--font); letter-spacing: 2px; text-shadow: 0 2px 0 rgba(58, 35, 72, .55); }
 .ra-zone.left { left: 0; } .ra-zone.right { right: 0; }
 .ra-zone.on { background: linear-gradient(to top, rgba(255, 255, 255, .22), transparent 55%); color: #fff; }
-.ra-hud { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
-.ra-pos { position: absolute; left: 12px; top: 4px; color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; text-shadow: 0 4px 0 var(--ink); }
+/* The right thumb holds the gas: the tap targets it would have to let go for (the item slots and the talent) sit top LEFT, for the left
+   thumb; the place, the lap, the settings gear (and Pop's balloons and status chips) sit top right. Both sides clear the safe area (the
+   Android 3-button navigation bar, a notch) in the UI's own axes: --ul / --ur / --ut (drivepad.js makeLandscape) */
+.ra-hud { position: absolute; inset: 0; z-index: 4; pointer-events: none; --hl: calc(var(--ul, 0px) + 12px); --hr: calc(var(--ur, 0px) + 12px); --ht: var(--ut, 0px); }
+.ra-pos { position: absolute; right: var(--hr); top: calc(var(--ht) + 4px); text-align: right; color: #fff; -webkit-text-stroke: 7px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; text-shadow: 0 4px 0 var(--ink); }
 .ra-pos b { font-size: 52px; } .ra-pos span { font-size: 24px; margin-left: 2px; }
-.ra-lap { position: absolute; left: 12px; top: 64px; padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; }
+.ra-lap { position: absolute; right: var(--hr); top: calc(var(--ht) + 64px); padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; }
 .ra-lap.last { background: var(--red); }
-.ra-topbtns { position: absolute; left: 10px; top: 98px; display: flex; gap: 8px; pointer-events: auto; }
+.ra-topbtns { position: absolute; right: calc(var(--hr) - 2px); top: calc(var(--ht) + 98px); display: flex; flex-direction: row-reverse; gap: 8px; pointer-events: auto; }
 .ra-mini { display: inline-flex; align-items: center; gap: 6px; height: 38px; min-width: 38px; padding: 0 8px; border-radius: 19px; border: 3px solid var(--ink); background: var(--cream); color: var(--ink); font-weight: 600; font-size: 13px; box-shadow: inset 0 -4px 0 rgba(58, 35, 72, .16); }
 .ra-mini .ic { width: 22px; height: 22px; }
-/* top middle: the banner with the practice buttons under it, in the gap between the left HUD and the top-right item cluster (never over the slots or the talent dial) */
-.ra-topmid { position: absolute; top: 8px; left: var(--mid-l, 128px); right: var(--mid-r, 178px); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
-.ra-topmid.po-mid { --mid-l: 162px; --mid-r: 244px; }
+/* top middle: the banner with the practice buttons under it, in the gap between the top-left item cluster and the right HUD (never over the slots or the talent dial) */
+.ra-topmid { position: absolute; top: calc(var(--ht) + 8px); left: calc(var(--ul, 0px) + var(--mid-l, 178px)); right: calc(var(--ur, 0px) + var(--mid-r, 128px)); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.ra-hud:has(.dr-talent:not([hidden])) .ra-topmid, .ra-topmid.po-mid { --mid-l: 244px; } .ra-topmid.po-mid { --mid-r: 162px; }   /* with the talent beside the slots */
 .ra-banner { max-width: 100%; padding: 4px 14px; border-radius: 20px; border: 3px solid var(--ink); background: var(--ink); color: #fff; font-weight: 700; font-size: 17px; text-align: center; line-height: 1.2; display: none; }
 .ra-banner .ban-ic { display: inline-block; vertical-align: middle; width: 30px; height: 30px; margin: -7px 4px -6px -6px; }
 .ra-banner.show { display: block; }
@@ -812,8 +831,9 @@ html.drive-on body { background: #CFE6FF; }
 .ra-spark.s1.on { background: #38B6FF; } .ra-spark.s2.on { background: #FFC93C; } .ra-spark.s3.on { background: #F2364B; }
 .ra-speed { color: #fff; font-weight: 700; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; line-height: 1; }
 .ra-speed b { font-size: 26px; } .ra-speed span { font-size: 12px; margin-left: 4px; }
-/* top right (drivepad.js makeItemCluster): Jingle Pop's talent (small, only while ready) and the two item slots; a touch there is never gas or brake */
-.dr-items { position: absolute; right: 12px; top: 8px; display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+/* top left, for the left thumb (drivepad.js makeItemCluster): the mirror of the old top-right cluster, slot 2 at the edge, slot 1, then
+   the talent (smaller; hidden without one) toward the middle; a touch there is never gas or brake */
+.dr-items { position: absolute; left: var(--hl, 12px); top: calc(var(--ht, 0px) + 8px); display: flex; flex-direction: row-reverse; align-items: flex-start; gap: 10px; pointer-events: none; }
 .dr-slot { position: relative; width: 70px; height: 70px; border-radius: 50%; border: 4px solid var(--ink); background: var(--gold); display: grid; place-items: center; color: var(--ink); pointer-events: auto; touch-action: none; box-shadow: inset 0 -6px 0 rgba(58, 35, 72, .2); }
 .dr-slot.empty { background: rgba(255, 255, 255, .55); box-shadow: inset 0 -6px 0 rgba(58, 35, 72, .12); }
 /* a held item (and the roulette): the 3D render on a dark plum field with a gold inner ring (icons3d.js) */
@@ -846,10 +866,11 @@ html.drive-on body { background: #CFE6FF; }
 .ra-card .ra-phone .ic { width: 52px; height: 52px; transform: rotate(-90deg); animation: ra-wheel 1.8s ease-in-out infinite; }
 @keyframes ra-wheel { 0%, 100% { transform: rotate(-90deg) rotate(-14deg); } 50% { transform: rotate(-90deg) rotate(14deg); } }
 .ra-card .btn { min-height: 54px; }
-html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
-html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; height: 100vw; transform-origin: 0 0; transform: translateY(100vh) rotate(-90deg); }
+/* the visible screen (dvh: 100vh is the tallest viewport, with the address bar hidden; it pushed the turned sheets' right side off the screen) */
+html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; width: 100dvh; height: 100vw; height: 100dvw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
+html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; width: 100dvh; height: 100vw; height: 100dvw; transform-origin: 0 0; transform: translateY(100vh) rotate(-90deg); transform: translateY(100dvh) rotate(-90deg); }
 html.rot180 #sheets, html.rot180 #pause, html.rot180 #link { transform: rotate(180deg); }
-html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--sat) - 34px); }
+html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--nt) - 34px); }
 /* ---------- "Turn your phone sideways" (turnprompt.js): one full-screen prompt for every landscape screen held upright (Rally, Pop, the
    online Glide / Trapdoor / Bumper screens, the TV broadcast on a phone). Above the screen and the header, under the pause / link veils
    and the sheets; the phone icon turns the other way round from Sizzle's "hold it upright" card (@keyframes upright). ---------- */
@@ -875,20 +896,23 @@ html.tv-on body > div.turn-prompt.turn-prompt { z-index: 120; visibility: visibl
    sheet and its "Turn on motion" read normally over the prompt */
 html.turn-up:is(.rot90, .rot270, .rot180) #sheets { position: relative; left: auto; top: auto; width: auto; height: auto; transform: none; }
 html.turn-up:is(.rot90, .rot270, .rot180) #pause, html.turn-up:is(.rot90, .rot270, .rot180) #link { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; transform: none; }
-html.turn-up:is(.rot90, .rot270) .sheet { max-height: calc(100dvh - var(--sat) - 34px); }
+html.turn-up:is(.rot90, .rot270) .sheet { max-height: calc(100dvh - var(--nt) - 34px); }
+html.turn-up:is(.rot90, .rot270, .rot180) #sheets, html.turn-up:is(.rot90, .rot270, .rot180) #pause, html.turn-up:is(.rot90, .rot270, .rot180) #link {
+  --nl: max(var(--sal), var(--navl, 0px)); --nr: max(var(--sar), var(--navr, 0px)); --nt: var(--sat); --nb: max(var(--sab), var(--navb, 0px)); }
+html.turn-up:is(.rot90, .rot270, .rot180) .sheet-body, html.turn-up:is(.rot90, .rot270, .rot180) .veil { touch-action: pan-y; }
 /* Jingle Pop (popscreen.js): balloons, item and talent buttons, radar ring overlay, zone arrow, Shake, knock-out */
-.po-balbox { position: absolute; left: 12px; top: 6px; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: 26px; border: 3px solid var(--ink); background: rgba(255, 255, 255, .78); }
+.po-balbox { position: absolute; right: var(--hr); top: calc(var(--ht) + 6px); display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-radius: 26px; border: 3px solid var(--ink); background: rgba(255, 255, 255, .78); }
 .po-balbox.hide { display: none; } .po-bals { display: flex; gap: 4px; } .po-balcount { font-size: 22px; color: var(--ink); }
 .po-balloon { display: block; width: 24px; height: 30px; border-radius: 50% 50% 48% 48% / 56% 56% 44% 44%; border: 3px solid var(--ink); position: relative; }
 .po-balloon::after { content: ""; position: absolute; left: 4px; top: 4px; width: 6px; height: 8px; border-radius: 50%; background: rgba(255, 255, 255, .6); }
 .po-balbox.last { animation: ra-blink .4s steps(2) infinite; border-color: var(--red); }
-.po-place { position: absolute; left: 12px; top: 62px; color: #fff; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; } .po-place b { font-size: 34px; } .po-place span { font-size: 14px; margin-left: 6px; }
-.po-time { position: absolute; right: 12px; top: 104px; padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; } .po-time:empty { display: none; }
-.po-zonechip { position: absolute; right: 12px; top: 136px; padding: 3px 12px; border-radius: 14px; background: var(--orange); color: var(--ink); font-weight: 700; font-size: 14px; } .po-zonechip.soon { background: var(--red); color: #fff; }
+.po-place { position: absolute; right: var(--hr); top: calc(var(--ht) + 62px); text-align: right; color: #fff; -webkit-text-stroke: 6px var(--ink); paint-order: stroke fill; font-weight: 700; line-height: 1; } .po-place b { font-size: 34px; } .po-place span { font-size: 14px; margin-left: 6px; }
+.po-time { position: absolute; left: var(--hl); top: calc(var(--ht) + 104px); padding: 3px 12px; border-radius: 14px; background: var(--ink); color: #fff; font-weight: 700; font-size: 16px; } .po-time:empty { display: none; }
+.po-zonechip { position: absolute; left: var(--hl); top: calc(var(--ht) + 136px); padding: 3px 12px; border-radius: 14px; background: var(--orange); color: var(--ink); font-weight: 700; font-size: 14px; } .po-zonechip.soon { background: var(--red); color: #fff; }
 .po-zonearrow { position: absolute; left: 50%; top: 22%; width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; border: 4px solid var(--ink); background: var(--red); color: #fff; z-index: 5; }
 .po-zonearrow .ic { width: 30px; height: 30px; } .po-zonearrow[hidden] { display: none; }
-.po-topbtns { top: 98px; }
-.po-fx { position: absolute; left: 12px; top: 148px; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.po-topbtns { top: calc(var(--ht) + 98px); }
+.po-fx { position: absolute; right: var(--hr); top: calc(var(--ht) + 148px); display: flex; flex-direction: column; gap: 3px; align-items: flex-end; }
 .po-chip { padding: 1px 9px; border-radius: 12px; border: 2px solid var(--ink); background: #fff; font-size: 12px; font-weight: 700; } .po-chip.shield { background: #A5DDFF; } .po-chip.mirror { background: #D9DEE8; } .po-chip.holly { background: #8FE0B4; } .po-chip.soot, .po-chip.love { background: #FFB1C9; } .po-chip.magnet { background: #B9E8A8; } .po-chip.inv { background: #FFE59A; }
 .po-chip:has(.chip-ic) { display: inline-flex; align-items: center; gap: 3px; padding-left: 2px; } .po-chip .chip-ic { flex: none; width: 22px; height: 22px; margin: -3px 0; }
 .po-inflate { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: 120px; height: 10px; border-radius: 6px; border: 2px solid var(--ink); background: rgba(58, 35, 72, .5); overflow: hidden; } .po-inflate i { display: block; height: 100%; background: var(--pink); transform-origin: 0 50%; }

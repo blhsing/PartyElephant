@@ -1,5 +1,6 @@
 // Party Elephant phone page: bootstrap, message routing, screen router, input loop, visibility reporting.
 import { connect } from './net/connection.js';
+import { lagSim } from './lagsim.js';
 import { h, t, env, prefs, savePrefs, loadI18n, getLang, setLang, setNameRules } from './base.js';
 import { loadAvatars, toast, watchNames } from './widgets.js';
 import { S, send, changed, onChange, inMinigame, isMe, hooks, phaseSecondsLeft } from './store.js';
@@ -154,6 +155,7 @@ function onMessage(m) {
       if (cur && cur.ctl && cur.ctl.view) cur.ctl.view(m);
       return;
     case 'view': // Jingle Rally / Pop: this player's own kart and the nearest karts; Glide (online): the whole scene; 12-30/s, straight to the view
+      if (S.online && hooks.view) hooks.view(m);   // online: the scene's events → the game audio's effects
       if (cur && cur.ctl && cur.ctl.driveView) { S.fullView = null; cur.ctl.driveView(m); }
       else if (m.trk != null || m.arena != null || m.ro != null || m.ids != null || m.r0 != null) S.fullView = m;  // the full first message (Rally: trk, Pop: arena, Glide: ro, Trapdoor: ids, Bumper: r0) can beat the screen (page reload mid-race): keep it for the screen
       return;
@@ -164,7 +166,7 @@ function onMessage(m) {
         S.fb = { state: m.state, progress: m.progress, lives: m.lives, hint: m.hint, level: m.level, detail: m.detail };
         if (cur && cur.onFb) cur.onFb(S.fb);
       }
-      if (hname) onHaptic(hname, strength);
+      if (hname) { onHaptic(hname, strength); if (S.online && hooks.haptic) hooks.haptic(hname, strength); }
       return; // no re-render: cues go straight to the controller
     }
     case 'we': onWe(m.view); break;
@@ -226,7 +228,7 @@ function start() {
   setHelloBuilder(hello);
   S.conn = connect(S.online ? 'ONLINE' : S.room || 'DEV', {
     hello,
-    onMessage,
+    onMessage: LAG ? LAG.inbound(onMessage) : onMessage,
     onState: (state, detail) => {
       const was = S.link;
       S.link = state; S.linkDetail = detail || {};
@@ -241,6 +243,8 @@ function start() {
 
 // ---------------------------------------------------------------- input loop (≤ 60 packets/s while a minigame runs)
 let seq = 0, lastSent = 0, lastPacket = '', flickHold = 0, flickValue = 0;
+// ?lag=250&jitter=60: simulated round trip and jitter (lagsim.js), to feel the own-avatar prediction on a fast link
+const LAG = lagSim(env.qs);
 function inputLoop(now) {
   requestAnimationFrame(inputLoop);
   if (!cur || cur.name !== 'play' || !cur.ctl) return;
@@ -257,9 +261,12 @@ function inputLoop(now) {
   // offered again on the next frame instead of waiting for the keep-alive.
   const differs = body !== lastPacket;
   if (!differs && flickHold <= 0 && now - lastSent < 66) return;
-  const sent = S.conn.sendInput({ t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq });
+  const pkt = { t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq };
+  const sent = LAG ? LAG.send((p) => S.conn.sendInput(p), pkt) : S.conn.sendInput(pkt);
   if (env.dev) { const log = (globalThis.__peIn = globalThis.__peIn || []); log.push({ at: Math.round(now), sx: r(c.sx), sy: r(c.sy), tx: r(c.tx), ty: r(c.ty), b: c.b, sent: !!sent }); if (log.length > 400) log.shift(); }
   if (!sent) return;
+  // own-avatar prediction (Glide, Trapdoor, Bumper online views): the screen's avatar runs on exactly the packets the server gets
+  if (cur.ctl.onSent) try { cur.ctl.onSent(pkt.seq, pkt, now); } catch (e) { console.error(e); }
   if (flickHold > 0) flickHold--;
   lastPacket = body; lastSent = now;
 }
@@ -333,7 +340,7 @@ async function boot() {
   if (!online && (S.room || env.dev)) start();
   requestAnimationFrame(inputLoop);
   // iOS: stop double-tap zoom and rubber-band scrolling while a controller is on screen
-  document.addEventListener('touchmove', (e) => { if (document.body.dataset.screen === 'play' && !e.target.closest('.sheet')) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', (e) => { if (document.body.dataset.screen === 'play' && !e.target.closest('.sheet, .veil')) e.preventDefault(); }, { passive: false });
   document.addEventListener('gesturestart', (e) => e.preventDefault());
   document.addEventListener('contextmenu', (e) => { if (!e.target.closest('input,textarea,.sel')) e.preventDefault(); });
   addEventListener('pointerdown', unlockAudio, { once: true });

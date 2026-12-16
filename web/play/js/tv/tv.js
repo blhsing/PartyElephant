@@ -13,6 +13,7 @@ import { tagsForPlayers } from '../maptags.js';
 import { slotInfo, drawNameLabel, slotMarker } from '../widgets.js';
 import { TvFeed, tvApiUrl } from './feed.js';
 import { createVoice } from './voice.js';
+import { enableGameAudio } from '../online/gameaudio.js';
 import { tvGfx, detectTvGfx, levelOptions, onTvGfxChange, setTvPref, setTvRes, stepDownTv, FpsMonitor, isDesktop, TV_LEVELS, TV_RES } from './gfx.js';
 import { GAMES, KART_GAMES, colors, setColors, nameEl, gameName, wipe, leave, rng, fitAll, fitText } from './ui.js';
 import { connectingScreen, lobbyScreen, pickScreen, resultsScreen, podiumScreen, fillConfetti } from './screens.js';
@@ -77,7 +78,7 @@ function mount(opts) {
   resize(); addEventListener('resize', resize);
 
   // ---------------------------------------------------------------- the roster (the session's players) and the context the screens read
-  const T = { s: null, sAt: 0, phase: '', phaseAt: performance.now(), link: 'connecting', screenKey: '', screen: null, game: null, gameKey: '', fullFrames: new Map(), standings: null, tagSig: '', tags: new Map(), destroyed: false };
+  const T = { s: null, sAt: 0, phase: '', phaseAt: performance.now(), screenAt: performance.now(), link: 'connecting', screenKey: '', screen: null, game: null, gameKey: '', fullFrames: new Map(), standings: null, tagSig: '', tags: new Map(), destroyed: false };
   const C = {
     root,
     get s() { return T.s || { phase: 'lobby', players: [] }; },
@@ -125,8 +126,18 @@ function mount(opts) {
   });
 
   // ---------------------------------------------------------------- shell: LIVE, brand, mute, graphics
-  const voice = createVoice({ clipUrl: (c) => tvApiUrl('api/online/speech/' + encodeURIComponent(c) + '.ogg'), onCaption: showCaption });
+  // the TV's music, crowd and effects (online/gameaudio.js): music downloads wait until the screen's own assets had a head start
+  const audio = opts.audio === false ? null : enableGameAudio({ role: 'tv', ready: () => performance.now() - T.screenAt > 2500 && (!T.game || !!T.game.view) });
+  const voice = createVoice({ clipUrl: (c) => tvApiUrl('api/online/speech/' + encodeURIComponent(c) + '.ogg'), onCaption: showCaption, onSpeaking: (on) => { if (audio) audio.speaking(on); } });
+  if (audio) audio.setMuted(voice.muted);
   const muteBtn = h('button.tv-tool', { type: 'button', 'data-action': 'mute' });
+  // browsers keep sound off until the first click or tap: a small chip says so, and any click or key starts the sound
+  const soundChip = h('button.tv-sound-chip', { type: 'button', hidden: true }, icon('volume'), h('span', t('tv.tapForSound')));
+  const soundLocked = () => !voice.muted && ((audio && audio.locked) || voice.blocked);
+  const paintChip = () => { soundChip.hidden = !soundLocked(); };
+  const unlockSound = () => { if (audio) audio.unlock(); voice.unblock(); setTimeout(paintChip, 150); };
+  for (const k of ['pointerdown', 'keydown', 'touchend']) addEventListener(k, unlockSound, { capture: true, passive: true });
+  if (audio) audio.onUnlock = paintChip;
   const gearBtn = h('button.tv-tool', { type: 'button', 'data-action': 'graphics', 'aria-controls': 'tv-graphics', 'aria-expanded': 'false', 'aria-label': t('tv.graphics'), title: t('tv.graphics') }, icon('gear'));
   const live = h('span.tv-live');
   shell.append(h('div.tv-brand', live, h('span.tv-brand-name.tv-fit', t('tv.brand'))), muteBtn, gearBtn);
@@ -138,8 +149,9 @@ function mount(opts) {
     muteBtn.setAttribute('aria-label', t(m ? 'tv.unmute' : 'tv.mute')); muteBtn.title = t(m ? 'tv.unmute' : 'tv.mute');
     muteBtn.replaceChildren(icon(m ? 'mute' : 'volume'));
   }
-  muteBtn.addEventListener('click', () => { voice.setMuted(!voice.muted); voice.unblock(); paintShell(); });
-  addEventListener('pointerdown', () => voice.unblock(), { once: true });
+  muteBtn.addEventListener('click', () => { voice.setMuted(!voice.muted); voice.unblock(); if (audio) audio.setMuted(voice.muted); paintShell(); paintChip(); });
+  soundChip.addEventListener('click', () => { unlockSound(); paintChip(); });
+  shell.append(soundChip);
   // the Admin button (online/adminlink.js): only for a signed-in admin (api/online/auth/me admin: true); a spectator who is not signed in
   // sees nothing and is never asked to sign in. It sits in the corner cluster beside the gear, never over the picture.
   import('../online/adminlink.js').then((m) => m.adminButton({ className: 'tv-tool', icon: icon('lock'), label: t('tv.admin'), fetch: opts.adminFetch }))
@@ -268,7 +280,7 @@ function mount(opts) {
       const next = build(key);
       const swap = () => {
         if (T.screen) { try { T.screen.destroy(); } catch (e) { console.error(e); } }
-        T.screen = next; T.game = next.kind === 'game' ? next : null;
+        T.screen = next; T.game = next.kind === 'game' ? next : null; T.screenAt = performance.now();
         root.dataset.screen = next.kind === 'results' ? 'results' : next.kind;
         if (next.kind === 'game') { hud.replaceChildren(next.el); screenEl.replaceChildren(); } else { screenEl.replaceChildren(next.el); hud.replaceChildren(); stage.replaceChildren(); }
         if (next.start) next.start().catch((e) => console.warn('[tv] game view', e));
@@ -292,11 +304,13 @@ function mount(opts) {
       if (!T.s || s.phase !== T.s.phase || s.round !== T.s.round) { T.phase = s.phase; T.phaseAt = performance.now(); }
       T.s = s; T.sAt = performance.now();
       render();
+      if (audio) audio.state({ phase: s.phase, game: (s.minigame && s.minigame.id) || '', round: s.round, endsIn: typeof s.phaseEndsIn === 'number' ? s.phaseEndsIn : null });
     },
     onFrame: (p) => {
       const d = p.data;
       if (d && (d.trk != null || d.arena != null || Array.isArray(d.geo))) T.fullFrames.set(p.game, p);
       if (T.game && T.game.game === p.game && T.game.view) T.game.view.frame(p);
+      if (audio && !p.practice && d && Array.isArray(d.ev)) audio.events(p.game, d.ev);
     },
     onStandings: (rows) => { T.standings = rows; },
     onRotation: (p) => { T.rotation = p.rows; },
@@ -354,7 +368,7 @@ function mount(opts) {
       drawTags(KART_GAMES.includes(g.game) ? g.view : null);
       if (drew || g.game === 'sizzle') { if (fps.feed(dt)) stepDownTv(); }
     }
-    if (now - hudAt > 250) { hudAt = now; if (T.screen) { try { T.screen.update(); } catch (e) { console.error(e); } } }
+    if (now - hudAt > 250) { hudAt = now; paintChip(); if (T.screen) { try { T.screen.update(); } catch (e) { console.error(e); } } }
     frames++;
     if (now - fpsAt > 500) { fpsShown = (frames * 1000) / (now - fpsAt || 1); frames = 0; fpsAt = now; if (!panel.hidden) { fpsEl.textContent = t('tv.fps', { fps: Math.round(fpsShown) }); fpsEl.dataset.slow = fpsShown < 40 ? '1' : '0'; } }
   }
@@ -364,7 +378,7 @@ function mount(opts) {
   { const q = new URLSearchParams(location.search).get('tvgfx'); if (TV_LEVELS.includes(q) || q === 'auto') setTvPref(q); else setTimeout(() => detectTvGfx().catch((e) => console.warn('[tv] gpu detect', e)), 1200); }
 
   const handle = {
-    root, feed, voice, C,
+    root, feed, voice, C, audio,
     /** A frame or session as if from the socket (tests, recordings). */
     ingest: (m) => feed.ingest(m),
     get gfx() { return gfx; },
@@ -376,6 +390,8 @@ function mount(opts) {
     stats: () => ({ screen: root.dataset.screen, key: T.screenKey, gfx: { level: gfx.level, res: gfx.res }, fps: +fpsShown.toFixed(1), link: T.link, game: T.game && T.game.view ? T.game.view.stats() : null }),
     exit() {
       T.destroyed = true; cancelAnimationFrame(raf); feed.close(); voice.destroy(); offGfx(); if (turnUp) turnUp.destroy();
+      if (audio) { audio.stopAll(); audio.speaking(false); audio.setMuted(false); audio.setRole('phone'); }
+      for (const k of ['pointerdown', 'keydown', 'touchend']) removeEventListener(k, unlockSound, { capture: true });
       removeEventListener('resize', resize); removeEventListener('keydown', onKey); removeEventListener('pointerdown', onDown, true);
       if (T.screen) T.screen.destroy();
       root.remove(); document.documentElement.classList.remove('tv-on'); active = null;

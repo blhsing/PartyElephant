@@ -12,6 +12,7 @@ import { play, vibrate, flash, confetti } from './fx.js';
 import { controllerOverlay, orientUi } from './controlleroverlay.js';
 import { turnPrompt, NEUTRAL } from './turnprompt.js';
 import { createBumper3D } from './bumper3d.js';
+import { bumperOwnPredictor } from './bumperpredict.js';
 
 const webgl2 = () => {
   try { const c = document.createElement('canvas'); const g = c.getContext('webgl2'); const x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!g; } catch { return false; }
@@ -57,6 +58,9 @@ export function makeBumper(mg, helpers = {}) {
   // ------------------------------------------------------------ the 3D view (falls back to the plain controls when it cannot run)
   let view = null, dead = false, rules = null, destroyed = false;
   const pending = [];
+  // own-avatar prediction: the ball rolls and dashes at once on the stick (?nopredict: the server's ball only, for comparing)
+  const own = bumperOwnPredictor({ meId: S.playerId, running: () => (S.phase === 'playing' || S.phase === 'practice') && !(S.st && (S.st.paused || S.st.resumeIn)) });
+  globalThis.__peBumperPredict = own;
   function start3D() {
     if (view || dead) return;
     try {
@@ -66,7 +70,8 @@ export function makeBumper(mg, helpers = {}) {
       });
       stage.append(view.el);
       if (env.dev) globalThis.__peBb3d = view;
-      if (S.fullView && S.fullView.b) { view.feed(S.fullView); S.fullView = null; }
+      if (!env.qs.has('nopredict')) view.setPredict(own);
+      if (S.fullView && S.fullView.b) { own.view(S.fullView, performance.now()); view.feed(S.fullView); S.fullView = null; }
       for (const m of pending.splice(0)) view.feed(m);
     } catch (e) { drop((e && e.message) || String(e)); }
   }
@@ -109,9 +114,12 @@ export function makeBumper(mg, helpers = {}) {
     el: root,
     sample: () => (turnUp.shown ? { ...NEUTRAL } : pad.sample()),
     feedback: (fb) => pad.feedback(fb),
+    /** Every `in` packet app.js sends: the own ball moves on it at once. */
+    onSent(seq, pkt) { own.input(seq, pkt); },
     driveView(m) {
       if (m.pr != null && m.r0 != null && m.k != null && m.k < 8) { shownKo.clear(); feedEl.replaceChildren(); }
       onRink(m);
+      own.setMe(S.playerId); own.view(m, performance.now());
       if (view) view.feed(m); else if (!dead && pending.length < 30) pending.push(m);
     },
     get view3d() { return view; },

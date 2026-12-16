@@ -10,6 +10,7 @@ import { S, send, playerById } from './store.js';
 import { controllerOverlay, orientUi } from './controlleroverlay.js';
 import { turnPrompt, NEUTRAL } from './turnprompt.js';
 import { play, vibrate, flash, confetti } from './fx.js';
+import { trapdoorOwnPredictor } from './trapdoorpredict.js';
 
 /** Online play (and `?land3d` for testing): Trapdoor gets the landscape game view instead of the portrait controller. */
 export const landscapeView = (mgId) => mgId === 'trapdoor' && (!!S.online || env.qs.has('land3d'));
@@ -28,7 +29,9 @@ function addCss() {
 .td-screen .td-hint{position:absolute;z-index:3;left:50%;bottom:calc(var(--ub, var(--sab)) + 10px);transform:translateX(-50%);max-width:44%;text-align:center;font:600 14px/1.2 Fredoka,system-ui;color:#FFF6E5;-webkit-text-stroke:4px #3A2348;paint-order:stroke fill;pointer-events:none}
 .td-screen .td-hint.orange{color:#FFC48A}.td-screen .td-hint.gold{color:#FFE59A}.td-screen .td-hint.grey{color:#ddd}
 .td-screen .td-side{position:absolute;z-index:4;top:calc(var(--ut, var(--sat)) + 6px);right:calc(var(--ur, var(--sar)) + 8px);display:flex;gap:6px}
-.td-screen .td-side .btn{pointer-events:auto}
+.td-screen .td-side .btn,.td-screen .td-side .td-gear{pointer-events:auto}
+.td-screen .td-prac{display:flex;gap:6px}
+.td-screen .td-gear{height:36px;min-width:36px;align-self:flex-start}
 .td-screen .td-over{position:absolute;z-index:3;left:50%;top:30%;transform:translate(-50%,-50%);display:none;flex-direction:column;align-items:center;gap:4px;font:700 34px/1 Fredoka,system-ui;color:#FFF6E5;-webkit-text-stroke:7px #3A2348;paint-order:stroke fill;pointer-events:none}
 .td-screen .td-over.show{display:flex}
 .td-screen .td-over span{font:600 15px/1 Fredoka,system-ui;-webkit-text-stroke:4px #3A2348}
@@ -42,7 +45,7 @@ function addCss() {
 
 const HINT = { out: 'grey', won: 'gold', countdown: 'orange', respawn: 'grey' };
 
-/** The landscape Trapdoor screen (see the top of the file). helpers: { openRules(mg) -> sheet }. */
+/** The landscape Trapdoor screen (see the top of the file). helpers: { openRules(mg) -> sheet, openSettings() }. */
 export function makeTrapdoorLand(mg, helpers = {}) {
   addCss();
   const stage = h('div.td-stage');
@@ -54,12 +57,18 @@ export function makeTrapdoorLand(mg, helpers = {}) {
   let rules = null, view = null, dead = false, pending = [], lastPhase = '', lastState = '', lastCount = null, lastReady = null;
   const readyBtn = btn({ label: '', kind: 'cream', cls: 'ready', small: true, block: false, quiet: true, onclick: () => { const r = !(S.you && S.you.ready); send({ t: 'ready', ready: r }); play(r ? 'ready' : 'tap', 0.8); vibrate('tap'); } });
   const rulesBtn = btn({ icon: 'book', label: t('rules.short'), kind: 'cream', small: true, block: false, onclick: () => { rules = helpers.openRules && helpers.openRules(mg); } });
-  const side = h('div.td-side', rulesBtn, readyBtn);
+  // the settings gear (the header is hidden in landscape): always there; Rules and Ready in practice only
+  const gearBtn = h('button.ra-mini.gear.td-gear', { type: 'button', 'aria-label': t('settings.title'), onclick: () => { if (helpers.openSettings) helpers.openSettings(); } }, icon('gear'));
+  const prac = h('div.td-prac', rulesBtn, readyBtn);
+  const side = h('div.td-side', prac, gearBtn);
   const ov = controllerOverlay('shove', { transparent: true, landscape: true });
   const el = h('div.screen.play.td-screen', { 'data-scheme': 'stickdash' },
     stage, h('div.td-top', h('span.mg-badge.trapdoor', icon('trapdoor')), phaseTag), hint, over, pre, why, ov.el, side);
   const turn = orientUi(el, { onChange: () => ov.relayout() });
   const turnUp = turnPrompt({ kind: 'game', upright: () => !turn.land });     // "Turn your phone sideways" while the portrait layout shows (turnprompt.js): inputs neutral meanwhile
+  // own-avatar prediction: the player walks and lunges at once on the stick (?nopredict: the server's player only, for comparing)
+  const own = trapdoorOwnPredictor({ meId: S.playerId, running: () => (S.phase === 'playing' || S.phase === 'practice') && !(S.st && (S.st.paused || S.st.resumeIn)) });
+  globalThis.__peTrapPredict = own;
 
   // the 3D view: loads in the background; the controls work from the start
   import('./trapdoor3d.js')
@@ -73,9 +82,10 @@ export function makeTrapdoorLand(mg, helpers = {}) {
     .then((v) => {
       if (dead) { v.destroy(); return; }
       view = v;
+      if (!env.qs.has('nopredict')) v.setOwn(own);
       stage.append(v.el);
       v.setLink(S.link === 'direct' ? 'direct' : 'relay');
-      if (S.fullView && Array.isArray(S.fullView.ids)) { v.feed(S.fullView); S.fullView = null; }
+      if (S.fullView && Array.isArray(S.fullView.ids)) { own.view(S.fullView, performance.now()); v.feed(S.fullView); S.fullView = null; }
       for (const m of pending) v.feed(m);
       pending = [];
     })
@@ -86,7 +96,9 @@ export function makeTrapdoorLand(mg, helpers = {}) {
     sample: () => (turnUp.shown ? { ...NEUTRAL } : ov.sample()),
     feedback: (fb) => ov.feedback(fb),
     /** The `view` stream (TrapdoorView). */
-    driveView(m) { if (view) view.feed(m); else { pending.push(m); if (pending.length > 30) pending.shift(); } },
+    driveView(m) { own.setMe(S.playerId); own.view(m, performance.now()); if (view) view.feed(m); else { pending.push(m); if (pending.length > 30) pending.shift(); } },
+    /** Every `in` packet app.js sends: the own player moves on it at once. */
+    onSent(seq, pkt) { own.input(seq, pkt); },
     get view3d() { return view; },
     destroy() { dead = true; ov.destroy(); turn.destroy(); turnUp.destroy(); if (view) view.destroy(); if (rules) { rules.close(); rules = null; } },
   };
@@ -111,7 +123,7 @@ export function makeTrapdoorLand(mg, helpers = {}) {
     if (phase !== lastPhase) {
       el.dataset.phase = phase;
       phaseTag.textContent = t('play.phase.' + phase);
-      side.hidden = phase !== 'practice';
+      prac.hidden = phase !== 'practice';
       if (phase !== 'practice' && rules) { rules.close(); rules = null; }
       // the rules sheet once per minigame (as the portrait play screen: autoRules), in practice
       if (phase === 'practice' && !prefs.seenRules[mg.id] && !rules && helpers.openRules && S.rulesShownFor !== mg.id + ':' + (S.st && S.st.round)) {

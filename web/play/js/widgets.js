@@ -269,7 +269,96 @@ export function iconBtn(name, onclick, aria, cls = '') {
 // ---------------------------------------------------------------- sheets (bottom modal), confirm, toast
 // #sheets never catches taps itself, only its open sheets do (on the turned drive screens it is a fixed full-screen box): set inline as well
 // as in app.css, so a stale or partly applied stylesheet cannot leave an invisible layer over the page
-const root = () => { const r = document.getElementById('sheets'); if (r && r.style.pointerEvents !== 'none') r.style.pointerEvents = 'none'; return r; };
+const root = () => { const r = document.getElementById('sheets'); if (r && r.style.pointerEvents !== 'none') r.style.pointerEvents = 'none'; navGuard(); return r; };
+
+// Android's 3-button navigation bar over the page: with viewport-fit=cover Chrome and Brave may draw the page under it edge to edge and
+// still report env(safe-area-inset-*) as 0 there. When an Android page spans the whole screen across the bar's edge (the phone's bottom:
+// the right side in landscape-primary, the left in landscape-secondary, the bottom in portrait) and that edge has no inset, the sheets
+// keep a bar's width clear there anyway (--navl / --navr / --navb on <html>, read by app.css #sheets). Costs a margin with gesture navigation.
+const NAV_BAR = 48;
+let insetProbe = null, navKey = '', navHooked = false;
+function safeInsets() {
+  if (!insetProbe) {
+    insetProbe = h('div', { 'aria-hidden': 'true', style: { position: 'fixed', left: '0', top: '0', width: '0', height: '0', visibility: 'hidden', pointerEvents: 'none',
+      paddingLeft: 'env(safe-area-inset-left, 0px)', paddingRight: 'env(safe-area-inset-right, 0px)', paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' } });
+    document.body.append(insetProbe);
+  }
+  const cs = getComputedStyle(insetProbe);
+  return { l: parseFloat(cs.paddingLeft) || 0, r: parseFloat(cs.paddingRight) || 0, t: parseFloat(cs.paddingTop) || 0, b: parseFloat(cs.paddingBottom) || 0 };
+}
+/** Sets the navigation-bar guard (--navl / --navr / --navb on <html>) for the current screen; called when a sheet opens and on resize. */
+export function navGuard() {
+  if (typeof document === 'undefined' || !document.body) return;
+  if (!navHooked) { navHooked = true; addEventListener('resize', navGuard); addEventListener('orientationchange', () => setTimeout(navGuard, 300)); }
+  let l = 0, r = 0, b = 0;
+  const sc = globalThis.screen;
+  if (env.isAndroid && sc && sc.width > 0 && sc.height > 0) {
+    const w = innerWidth, hh = innerHeight, land = w > hh;
+    const SW = land ? Math.max(sc.width, sc.height) : Math.min(sc.width, sc.height), SH = land ? Math.min(sc.width, sc.height) : Math.max(sc.width, sc.height);
+    const ins = safeInsets();
+    const angle = sc.orientation && typeof sc.orientation.angle === 'number' ? sc.orientation.angle : (typeof globalThis.orientation === 'number' ? (globalThis.orientation + 360) % 360 : -1);
+    if (land && w >= SW - 2 && !ins.l && !ins.r) {
+      if (angle === 270) l = NAV_BAR; else if (angle === 90) r = NAV_BAR; else { l = NAV_BAR; r = NAV_BAR; }
+    } else if (!land && hh >= SH - 2 && !ins.b) b = NAV_BAR;
+  }
+  const k = l + '|' + r + '|' + b;
+  if (k === navKey) return;
+  navKey = k;
+  const s = document.documentElement.style;
+  s.setProperty('--navl', l + 'px'); s.setProperty('--navr', r + 'px'); s.setProperty('--navb', b + 'px');
+}
+// On the turned screens (html.rot90 / rot270 / rot180: a phone held sideways with the browser upright) the sheets turn with the UI by a CSS
+// transform, and a finger cannot pan a turned scroller (Chrome takes the drag in the screen's axes: nothing scrolls, or a sideways drag
+// goes back in the history). There the sheet's body scrolls itself (app.css: touch-action none): the finger's travel along the sheet's own
+// vertical axis, with a little glide after a flick. Taps still click; a drag that starts on a slider is left to the slider. The pause and
+// link veils (#pause, #link) turn the same way and scroll the same way.
+function uiTurn() {
+  const c = document.documentElement.classList;
+  if (c.contains('turn-up')) return 0;      // the turn prompt is up: the sheets stand upright (turnprompt.js, app.css html.turn-up)
+  return c.contains('rot90') ? 90 : c.contains('rot270') ? -90 : c.contains('rot180') ? 180 : 0;
+}
+export function turnedScroll(body) {
+  let id = null, turn = 0, pos = 0, moved = false, v = 0, at = 0, raf = 0;
+  // the finger's position along the sheet's own y axis (rot90: the sheet's down is the screen's left)
+  const along = (p) => (turn === 90 ? -p.clientX : turn === -90 ? p.clientX : turn === 180 ? -p.clientY : p.clientY);
+  const find = (list) => { for (const p of list) if (p.identifier === id) return p; return null; };
+  body.addEventListener('touchstart', (e) => {
+    turn = uiTurn();
+    if (!turn || id !== null || e.target.closest('input[type=range]')) return;
+    cancelAnimationFrame(raf);
+    const p = e.changedTouches[0];
+    id = p.identifier; pos = along(p); moved = false; v = 0; at = performance.now();
+  }, { passive: true });
+  body.addEventListener('touchmove', (e) => {
+    const p = id !== null && find(e.changedTouches);
+    if (!p) return;
+    const now = performance.now(), d = along(p) - pos;
+    if (!moved && Math.abs(d) < 6) return;
+    moved = true;
+    e.preventDefault();
+    body.scrollTop -= d;
+    v = 0.8 * (-d / Math.max(1, now - at)) + 0.2 * v;
+    pos += d; at = now;
+  }, { passive: false });
+  const end = (e) => {
+    if (id === null || !find(e.changedTouches)) return;
+    id = null;
+    if (!moved || performance.now() - at > 80) return;
+    // the glide after a flick (px per ms, slowing down)
+    let last = performance.now();
+    const glide = (now) => {
+      const dt = now - last; last = now;
+      v *= Math.pow(0.995, dt);
+      if (Math.abs(v) < 0.02) return;
+      const before = body.scrollTop;
+      body.scrollTop += v * dt;
+      if (body.scrollTop !== before) raf = requestAnimationFrame(glide);
+    };
+    raf = requestAnimationFrame(glide);
+  };
+  body.addEventListener('touchend', end);
+  body.addEventListener('touchcancel', end);
+}
 /** Opens a bottom sheet. Returns {el, body, close()}. opts: {title, tab: ribbon colour, onClose, locked, cls} */
 export function sheet(content, opts = {}) {
   let closed = false;
@@ -281,6 +370,7 @@ export function sheet(content, opts = {}) {
     opts.onClose && opts.onClose();
   };
   const body = h('div.sheet-body', content);
+  turnedScroll(body);
   const card = h('div.sheet.giftbox' + (opts.cls ? '.' + opts.cls : ''), { role: 'dialog', 'aria-modal': 'true' },
     opts.title && h('div.tab.' + (opts.tab || 'red'), opts.title),
     !opts.locked && h('div.sheet-x', iconBtn('close', close, t('common.close'))),

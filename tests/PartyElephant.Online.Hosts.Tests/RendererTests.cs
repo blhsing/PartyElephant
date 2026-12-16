@@ -119,7 +119,9 @@ public class RendererTests
         var handler = new Capture(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("{\"error\":\"key\"}") });
         var renderer = new HttpSpeechRenderer(new HttpClient(handler), new Uri("http://tts.test:8190"), "wrong", Shipped());
         Assert.Null(await renderer.RenderAsync(Job("pbp_hotblood", "zh", Delivery.Lively, "測試"), CancellationToken.None));
+        Assert.Equal("HTTP 401", renderer.LastError);    // the admin health and the service log say why (never the key)
         Assert.Null(await renderer.RenderAsync(Job("no_such_voice", "zh", Delivery.Lively, "測試"), CancellationToken.None));
+        Assert.StartsWith("no reference clip", renderer.LastError);
         Assert.Single(handler.Seen);                     // no reference clip: nothing sent
     }
 

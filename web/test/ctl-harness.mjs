@@ -30,8 +30,8 @@ export const PHONES = {
   portrait: { ua: ANDROID, w: 360, h: 740, dpr: 2.625, angle: 0, type: 'portraitPrimary', insets: { top: 24, left: 0, bottom: 0, right: 0 }, force: 0 },
 };
 
-/** Starts the page server and the browser. Returns { srvPort, open(phone, url) -> page, close() }. */
-export async function startBrowser(tag = 'ctl') {
+/** Starts the page server and the browser. Returns { srvPort, open(phone, url) -> page, close() }. gpu: the real GPU (pictures at High graphics), else SwiftShader. */
+export async function startBrowser(tag = 'ctl', { gpu = false } = {}) {
   const browsers = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome', '/usr/bin/chromium'];
   const exe = process.env.CHROME || browsers.find((b) => fs.existsSync(b));
   if (!exe) return null;
@@ -39,7 +39,7 @@ export async function startBrowser(tag = 'ctl') {
   const srv = spawn(process.execPath, [path.join(here, 'models-serve.mjs'), String(srvPort)], { stdio: 'ignore' });
   const port = 9300 + Math.floor(Math.random() * 500);
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'pe-' + tag + '-'));
-  const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' });
+  const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--no-first-run', ...(gpu ? ['--enable-gpu', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] : ['--use-angle=swiftshader']), '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' });
   const stop = () => { try { proc.kill(); } catch { /* */ } try { srv.kill(); } catch { /* */ } };
   let ver = null;
   for (let i = 0; i < 60 && !ver; i++) { await sleep(200); try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch { /* starting */ } }
@@ -55,8 +55,8 @@ export async function startBrowser(tag = 'ctl') {
   });
   const call = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; pend.set(i, (m) => (m.error ? rej(new Error(method + ': ' + m.error.message)) : res(m.result))); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
 
-  /** `ready`: the page's ready expression (default: controller-view.html's __ctl.ready). */
-  async function open(P, url, { gfx = 'high', ready: readyJs = '!!(globalThis.__ctl && __ctl.ready)' } = {}) {
+  /** readyExpr: when the page is up (default: controller-view.html's __ctl.ready). */
+  async function open(P, url, { gfx = 'high', readyExpr = '!!(globalThis.__ctl && __ctl.ready)' } = {}) {
     const { targetId } = await call('Target.createTarget', { url: 'about:blank' });
     const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
     const errors = []; errorsOf.set(sessionId, errors);
@@ -74,7 +74,7 @@ export async function startBrowser(tag = 'ctl') {
     await call('Page.addScriptToEvaluateOnNewDocument', { source: `try { localStorage.setItem('pe.gfx', ${JSON.stringify(gfx)}); } catch {}` }, sessionId);
     await call('Page.navigate', { url: `http://127.0.0.1:${srvPort}${url}` }, sessionId);
     let ready = false;
-    for (let i = 0; i < 80 && !ready; i++) { await sleep(150); ready = await ev(readyJs).catch(() => false); }
+    for (let i = 0; i < 80 && !ready; i++) { await sleep(150); ready = await ev(readyExpr).catch(() => false); }
     const touch = (type, pts) => call('Input.dispatchTouchEvent', { type, touchPoints: pts }, sessionId);
     /** A phone with motion sensors held as P says: both readings the UI takes (deviceorientation, then accelerationIncludingGravity)
      *  agree, every 30 ms (as web/test/item-slot-test.mjs). */

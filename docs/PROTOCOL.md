@@ -445,6 +445,33 @@ not `k`, for playback), `me`, `r`, `v`, `dz` (cm flown), `g` (8 ints per glider:
 (balls) only on moving swarms), `cam` ([cx, cy, spread]: the flying flock's centre and spread as the TV frames it), `al` (gliders
 still flying), `ev?` (the whole flock's recent events, as the TV frame's), full only: `ro` (`[{id, sl, n, a, b}]`: id, slot, name,
 avatar, bot, in the order of `g`) and `r0` (starting radius). About 1–3.2 KB with 36 gliders (the TV frame: up to 5.1 KB).
+For own-avatar prediction (below; absent on the spectator view): `ak`, `an` (the input acknowledgement at `tk`) and `mv` (this
+player's glider velocity [vx, vy] in cm/s at `tk`, exact: the roll and pitch in `g` are derived from it and rounded).
+
+**Own-avatar prediction** (additive; the online landscape views of Glide Academy, Trapdoor Twirl and Bumper Bash,
+`web/play/js/ownpredict.js`): the phone moves its own avatar at once on its own input with a JS port of the sim's movement
+(`glidephys.js`, ...; parity with the C# sim: `web/test/predict-test.mjs` replays the scripted runs in `web/test/predict-*.json` that
+`PredictionParityTests` makes), and corrects it from the server's samples. No new message and no change to `in`: its `seq` (one more
+per packet sent) is the input's identity. Each of these views adds, for the receiving player only:
+- `ak`: the `seq` of the `in` packet this player's tick `tk` (the view's sample tick) ran on: the server runs the newest packet that
+  has arrived on every tick, so a packet runs on one tick, on several (nothing newer came) or on none (a newer one came in the same
+  tick). 0 = no packet yet (an Idle input).
+- `an`: on how many ticks in a row, up to and including `tk`, the sim ran on packet `ak` (1 = it arrived for `tk`).
+- the avatar's controllable state at `tk` that the view does not already carry exactly (Glide: `mv`; Trapdoor and Bumper: `mx`, see
+  their views). Trapdoor's sample tick is `n`; Bumper's own view adds `tk` (its sample tick).
+
+The phone remembers which packet was its newest on each of its own 60 Hz ticks. The sample matches its tick "first tick of packet
+`ak`" + `an` − 1: it takes the server's state there and replays its later ticks (the rest of packet `ak`'s ticks, then every newer
+packet's); the difference to the avatar on screen fades out over ~150 ms (a correction of more than 1.5 m snaps). The server stays
+the authority for everything but the player's own steering: collisions with obstacles and other players, lives, falls, knock-outs.
+While the server owns the avatar (Glide: state 2 falling / 3 out; Trapdoor: 2 falling, 3 out, 4 on a tilted flap, 5 flung; Bumper: 2
+falling, 3 out, 4 popped up) the phone draws the server's interpolated avatar, eased in from the
+predicted one, and never shows a fall or a knock-out before the server sends it. Glide's phone also draws the swarms at the predicted
+glider's server tick (`tk` + the ticks replayed since), so the glider meets them where the server will have it. Paused or counting
+down (the sim does not tick): the prediction holds and starts over from the next sample. Both hosts send these fields (they come from
+the sims: `SimBase.AppliedSeq` / `AppliedRun`); the laptop's phones see the views only in online mode or with the test flags.
+`?lag=250&jitter=60` on the phone page adds a simulated round trip (half each way) with jitter to its `in` packets and to every message
+it receives (`web/play/js/lagsim.js`), to feel the prediction on a fast link; `?nopredict` draws the server's avatar only.
 
 Bumper Bash `view` (a `BumperView`, online play's landscape view `web/play/js/bumper3d.js`): the **whole rink**, the same picture for
 every player (`BumperBash.SpectatorView(full)` gives it to a watcher). Sampled at 15 Hz (`BumperBash.ViewEveryTicks` = 4: between samples
@@ -452,7 +479,10 @@ every player (`BumperBash.SpectatorView(full)` gives it to a watcher). Sampled a
 the start, `al` balls still rolling, `b` balls as flat int arrays `[id, s, x, y, z, vx, vz, d, c]` (cm, cm/s, dash readiness and charge in
 percent; `s` as `BumperBall.S`; a ball that is out is just `[id, 3]`), `ko?` knocked-out ids first out first (not in practice), `ev?` the
 frame's recent events (`hit`, `dash`, `pop`, `land`, `fell`, `spawn`, `quit`, `end`; each stays 20 ticks: dedupe by `t` + `k` + `p`), and in
-full messages `r0` (start radius) and `pr` (1 in practice). 36 balls ≈ 1.5–2 KB (≈ 30 KB/s per phone).
+full messages `r0` (start radius) and `pr` (1 in practice). 36 balls ≈ 1.5–2 KB (≈ 30 KB/s per phone). For own-avatar prediction (a
+player's own view only, not `SpectatorView`): `tk` (the sample's sim tick), `ak`, `an` (above) and `mx` = the own ball at `tk`: [x, z, vx, vz]
+in **mm** and mm/s (exact; the `b` entry is in cm), spin [wx, wy, wz] (crad/s), dash cooldown ticks left, cooldown length, heavy (dashing)
+ticks left, charge ticks, A held (0/1), ticks since the last new packet (the A-held rule).
 
 ### sizzle — `SizzleFrame`
 ```
@@ -612,6 +642,9 @@ frame small (≈ 6.6 KB).
   as `a`, `av`, `aa` of the frame, `sk` sectors, `sw` width (mrad), `fa` flap angle (mrad), `p` five integers per player (x, z, y in
   cm, sim axes; facing yaw mrad; state as `s` above), `ev?` (the frame's events), `win?` (winners' ids once over). Full messages
   add `ids` and `sl` (the order of `p`: player ids and slots), `ri`, `ro` (m), `wn`, `pr` (1 in practice). 36 players ≈ 1.2 KB.
+  For own-avatar prediction (a player's own view only, not a spectator's): `ak`, `an` (see "Own-avatar prediction") and `mx` = the
+  player's movement at `n`: walking velocity [vx, vz] and knock-back velocity [kbx, kbz] (cm/s), lunge ticks left, lunge direction
+  [x, z] (thousandths), shove cooldown ticks, stagger ticks, the buttons of the packet tick `n` ran on (a shove starts on the press).
 
 ### bumper — `BumperFrame`
 ```

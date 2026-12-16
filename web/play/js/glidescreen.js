@@ -11,6 +11,7 @@ import { play, vibrate, flash, confetti } from './fx.js';
 import { motion, probeMotion } from './sensors.js';
 import { controllerOverlay, orientUi } from './controlleroverlay.js';
 import { turnPrompt, NEUTRAL } from './turnprompt.js';
+import { glideOwnPredictor } from './glidepredict.js';
 
 /**
  * Whether this phone plays Glide in the landscape 3D view: Party Elephant Online (S.online, set by the online flow; `?glide3d=1` forces it
@@ -55,6 +56,7 @@ export function makeGlide3D(mg, helpers = {}) {
       stage.append(v.el);
       msg.hidden = true;
       for (const m of pending.splice(0)) v.feed(m);
+      if (!(env.qs && env.qs.has('nopredict'))) v.setOwn(own);   // ?nopredict: the old picture (the server's glider only), for comparing
       v.setState({ practice: S.phase === 'practice', fb: S.fb || {} });
       globalThis.__peGlide = v;
     })
@@ -77,13 +79,21 @@ export function makeGlide3D(mg, helpers = {}) {
     if (!prefs.seenRules[mg.id] || (motionGame && motion.status === 'unknown')) rules = helpers.openRules && helpers.openRules(mg);
   };
 
+  const own = glideOwnPredictor({ running: () => (S.phase === 'playing' || S.phase === 'practice') && !(S.st && (S.st.paused || S.st.resumeIn)), practice: () => S.phase === 'practice' });
+  globalThis.__peGlidePredict = own;
+
   const ctl = {
     el: overlay.el,
     get mode() { return overlay.mode; },
     sample: () => (turnUp.shown ? { ...NEUTRAL } : overlay.sample()),
     feedback: (fb) => overlay.feedback(fb),
-    /** The server's `view` messages (app.js): straight to the 3D view. */
-    driveView(m) { if (view) view.feed(m); else if (!dead) { pending.push(m); if (pending.length > 30) pending.splice(1, pending.length - 20); } },
+    /** Every `in` packet app.js sends: the own glider flies on it at once (own-avatar prediction). */
+    onSent(seq, pkt) { own.input(seq, pkt); },
+    /** The server's `view` messages (app.js): straight to the 3D view (and the own glider's reconciliation). */
+    driveView(m) {
+      own.view(m, performance.now());
+      if (view) view.feed(m); else if (!dead) { pending.push(m); if (pending.length > 30) pending.splice(1, pending.length - 20); }
+    },
     destroy() { overlay.destroy(); },
   };
 

@@ -41,7 +41,7 @@ const keyEv = (page, type, key, code, vk) => page.call('Input.dispatchKeyEvent',
 
 async function openOn(ph, url, ready) {
   const P = PHONES[ph];
-  const page = await B.open(P, url, { ready });
+  const page = await B.open(P, url, { readyExpr: ready });
   if (page.ready && P.sensors) await page.holdSensors();
   await sleep(900);
   return page;
