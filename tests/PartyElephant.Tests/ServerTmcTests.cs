@@ -121,7 +121,7 @@ public sealed class ServerTmcTests : IDisposable
 
     private static string? Prop(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    private void GoodLogin(string employeeId = "902216", string name = "邢柏翰 Ben Hsing") =>
+    private void GoodLogin(string employeeId = "100200", string name = "王小明 Ming Wang") =>
         _api.Verify = (acct, pw) => acct == "ben" && pw == "secret" ? new(TmcVerifyStatus.Ok, employeeId, name) : new(TmcVerifyStatus.BadLogin);
 
     private JsonElement SignIn(string conn, string account = "ben", string password = "secret")
@@ -244,12 +244,12 @@ public sealed class ServerTmcTests : IDisposable
         SetTmc(true);
         _host.HostKey.Set("host-key");
         GoodLogin();
-        _api.Profiles.Add(new OnlineProfile("902216", "邢柏翰 Ben Hsing", new OnlinePrefs("fox", "sleigh", 7, "sugarRush", "zh-TW"),
-            OnlineRecord.FromRounds("902216", "邢柏翰 Ben Hsing", [new OnlineRound("rally", 1, 10, 8, DateTimeOffset.UtcNow.AddDays(-1), "online")], DateTimeOffset.UtcNow)));
+        _api.Profiles.Add(new OnlineProfile("100200", "王小明 Ming Wang", new OnlinePrefs("fox", "sleigh", 7, "sugarRush", "zh-TW"),
+            OnlineRecord.FromRounds("100200", "王小明 Ming Wang", [new OnlineRound("rally", 1, 10, 8, DateTimeOffset.UtcNow.AddDays(-1), "online")], DateTimeOffset.UtcNow)));
         var a = Phone("Ann", "cat");
         var res = SignIn(a);
         Assert.True(res.GetProperty("ok").GetBoolean());
-        Assert.Equal("邢柏翰", Prop(res, "name"));
+        Assert.Equal("王小明", Prop(res, "name"));
         var token = Prop(res, "token")!;
         Assert.NotNull(_host.Tokens.Verify(token));
 
@@ -258,25 +258,25 @@ public sealed class ServerTmcTests : IDisposable
         var w = _t.To(a, "welcome").Last();
         Assert.True(w.GetProperty("tmc").GetBoolean());
         var p = _host.Session.State.Players.Single();
-        Assert.Equal("邢柏翰", p.Name);
-        Assert.Contains("tmc:902216", p.Keys);
+        Assert.Equal("王小明", p.Name);
+        Assert.Contains("tmc:100200", p.Keys);
         Assert.Contains("k-Ann", p.Keys);                    // a reconnect with TMC mode off still finds the player
         Assert.Equal("fox", p.AvatarId);                     // preset avatar: joined at once
         Assert.True(p.Registered);
         Assert.Equal(7, p.Paint);
-        Assert.Equal("902216", GameHost.EmployeeIdOf(p));
+        Assert.Equal("100200", GameHost.EmployeeIdOf(p));
         Assert.Contains(_d.Of("event"), e => Prop(e, "name") == "onlineHistory");
 
         // the name is not typed in TMC mode
         _host.OnMessage(a, J(new { t = "setName", name = "Benny" }));
         _host.Step(0);
-        Assert.Equal("邢柏翰", p.Name);
+        Assert.Equal("王小明", p.Name);
 
         // the hosts get the online record for that name
-        Host(new { t = "host", cmd = "playerHistory", names = new[] { "邢柏翰" } });
+        Host(new { t = "host", cmd = "playerHistory", names = new[] { "王小明" } });
         var rec = _d.Reply("playerHistory").GetProperty("data").GetProperty("players")[0];
         Assert.Equal(1, rec.GetProperty("online").GetProperty("roundWins").GetInt32());
-        Assert.Equal("902216", rec.GetProperty("online").GetProperty("employeeId").GetString());
+        Assert.Equal("100200", rec.GetProperty("online").GetProperty("employeeId").GetString());
     }
 
     [Fact]
@@ -390,7 +390,7 @@ public sealed class ServerTmcTests : IDisposable
         SetTmc(true);
         _host.HostKey.Set("host-key");
         _api.UploadAnswers.Enqueue(OnlineUploadStatus.Retry);     // the uplink drops the first try
-        var a = Phone("Ann", "cat", auth: _host.Tokens.Issue("902216", "Ben Hsing"));
+        var a = Phone("Ann", "cat", auth: _host.Tokens.Issue("100200", "Ming Wang"));
         _host.OnMessage(a, J(new { t = "setAvatar", avatarId = "cat" }));
         _host.Step(0);
         SetTmc(false);                                          // a plain player too
@@ -408,7 +408,7 @@ public sealed class ServerTmcTests : IDisposable
         Assert.Equal(2, round.GetProperty("field").GetInt32());
         var players = round.GetProperty("players");
         Assert.Equal(1, players.GetArrayLength());              // Bob (no TMC account) is not uploaded
-        Assert.Equal("902216", players[0].GetProperty("employeeId").GetString());
+        Assert.Equal("100200", players[0].GetProperty("employeeId").GetString());
         Assert.True(players[0].GetProperty("place").GetInt32() >= 1);
     }
 
@@ -449,19 +449,19 @@ public sealed class CoreTmcTests
     }
 
     [Theory]
-    [InlineData("邢柏翰 Ben Hsing", "邢柏翰")]
+    [InlineData("王小明 Ming Wang", "王小明")]
     [InlineData("Ann", "Ann")]
     [InlineData("Christopher Wallace", "Christopher")]
-    [InlineData("Ben Hsing", "Ben Hsing")]
+    [InlineData("Ming Wang", "Ming Wang")]
     [InlineData("Maximilian Wolfgang", "Maximilian")]
     public void Tmc_names_fit_the_budget(string ad, string expected)
     {
         var fit = TmcNames.Fit(ad);
         Assert.True(NameRules.FitsBudget(fit));
         Assert.Equal(expected, fit);
-        Assert.True(NameRules.FitsBudget(TmcNames.WithSuffix("邢柏翰", "16")));
+        Assert.True(NameRules.FitsBudget(TmcNames.WithSuffix("王小明", "16")));
         Assert.EndsWith(" 16", TmcNames.WithSuffix("Christopher", "16"));
-        Assert.Equal("902216", TmcNames.EmployeeIdOf("tmc:902216"));
+        Assert.Equal("100200", TmcNames.EmployeeIdOf("tmc:100200"));
         Assert.Null(TmcNames.EmployeeIdOf("k-abc"));
     }
 
@@ -538,7 +538,7 @@ public sealed class CoreTmcTests
         var now = DateTimeOffset.UtcNow;
         var doc = JsonDocument.Parse("""
             {"players":[
-              {"employeeId":"902216","name":"Ben","prefs":{"avatar":"fox","car":"sleigh","paint":"4","talent":"sugarRush","lang":"en","gfx":"high"},
+              {"employeeId":"100200","name":"Ben","prefs":{"avatar":"fox","car":"sleigh","paint":"4","talent":"sugarRush","lang":"en","gfx":"high"},
                "history":[{"game":"rally","place":1,"points":10,"field":8,"at":"2026-12-16T10:00:00Z","source":"online"},{"game":"pop","place":0}]},
               {"employeeId":123,"history":{"rounds":[{"minigame":"pop","rank":2,"players":5,"date":"2026-12-15"}]}},
               {"name":"no id"}

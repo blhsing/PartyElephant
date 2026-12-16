@@ -6,7 +6,7 @@ namespace PartyElephant.Core;
 /// <summary>
 /// TMC mode (docs/TMC_LAPTOP_MODE.md): a signed-in player's name is their AD display name, never typed. It still has to fit the name width
 /// budget of <see cref="NameRules"/> (labels over karts, the roster), so a wide name is shortened for display: the Chinese part of a mixed
-/// name ("邢柏翰 Ben Hsing" → "邢柏翰"), else "Given F." or the given name, else cut to the budget. Two people with the same short name are told
+/// name ("王小明 Ming Wang" → "王小明"), else "Given F." or the given name, else cut to the budget. Two people with the same short name are told
 /// apart by the last digits of the employee ID.
 /// </summary>
 public static class TmcNames

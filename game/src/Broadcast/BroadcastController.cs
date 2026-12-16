@@ -101,6 +101,7 @@ public partial class BroadcastController : Node
         var c = GameClient.Instance;
         c.SessionChanged += OnSession;
         c.FrameReceived += OnFrame;
+        c.Event += OnServerEvent;
         I18n.LanguageChanged += OnLanguage;
         if (c.Session is { } s) OnSession(s);
     }
@@ -108,7 +109,7 @@ public partial class BroadcastController : Node
     public override void _ExitTree()
     {
         StatsQuit();
-        if (GameClient.Instance is { } c) { c.SessionChanged -= OnSession; c.FrameReceived -= OnFrame; }
+        if (GameClient.Instance is { } c) { c.SessionChanged -= OnSession; c.FrameReceived -= OnFrame; c.Event -= OnServerEvent; }
         I18n.LanguageChanged -= OnLanguage;
         if (Instance == this) Instance = null;
     }

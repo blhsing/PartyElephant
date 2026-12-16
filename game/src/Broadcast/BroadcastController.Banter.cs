@@ -75,6 +75,12 @@ public partial class BroadcastController
             RefreshHistory(s);
     }
 
+    /// <summary>TMC mode: an online record arrived after the roster was asked about: ask again (the next session update does).</summary>
+    private void OnServerEvent(string name, System.Text.Json.JsonElement data)
+    {
+        if (name == "onlineHistory") _historyKey = "";
+    }
+
     private sealed record HistoryReply(List<PlayerRecord>? Players, int Known);
 
     /// <summary>Asks the server for the records of the players in the room (exact names), once per roster and game.</summary>
