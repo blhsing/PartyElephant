@@ -1047,3 +1047,60 @@ html.drive-on .veil { top: 0; }
   .pick .btn.pk-ready .sub { display: none; }
   .pick .btn.pk-ready .ic { width: 28px; height: 28px; }
 }
+
+/* ---------- controller screens (screens-game.js playScreen): the turnable root, landscape (controlleroverlay.js orientUi / controllerOverlay) ---------- */
+.screen.play.ctl-screen { padding: 0; }
+.play-root { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; display: flex; flex-direction: column; gap: 8px; padding: 8px 10px calc(var(--sab) + 10px); }
+.play-head { display: contents; }
+.play-root:not(.land) .play-gear { display: none; }
+/* Sizzle Cube is portrait only: a landscape browser shows a gentle "hold it upright" card over the pan (taps still go through) */
+.upright-card { display: none; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .play-root[data-scheme=panflick] .upright-card { display: flex; position: absolute; left: 50%; top: 56%; transform: translate(-50%, -50%); z-index: 6; flex-direction: column; align-items: center; gap: 4px; padding: 10px 22px 12px; border-radius: 22px; border: var(--bw) solid var(--ink); background: var(--cream); box-shadow: 0 6px 0 rgba(58, 35, 72, .3); pointer-events: none; font-size: 18px; text-align: center; white-space: nowrap; }
+  .upright-phone .ic { width: 48px; height: 48px; animation: upright 2s ease-in-out infinite; }
+}
+@keyframes upright { 0%, 25% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
+/* landscape: no header (the gear moves into the top bar); the root is turned by orientUi when the browser stays upright. --ul / --ur /
+   --ut / --ub are the safe-area insets in the root's own axes */
+html.ctl-land #hdr { display: none; }
+html.ctl-land .veil { top: 0; }
+.play-root.land { display: block; padding: 0; }
+.play-root.land .play-head { position: absolute; z-index: 5; left: calc(var(--ul) + 10px); right: calc(var(--ur) + 10px); top: calc(var(--ut) + 5px); height: 46px; display: flex; align-items: center; gap: 10px; }
+.play-root.land .play-top { flex: 0 1 auto; min-width: 0; max-width: 34%; min-height: 0; gap: 7px; }
+.play-root.land .mg-badge, .play-root.land .ic3d.mg-badge3d { width: 38px; height: 38px; }
+.play-root.land .mg-badge .ic { width: 26px; height: 26px; }
+.play-root.land .mg-title b { font-size: 17px; }
+.play-root.land .mg-title span { font-size: 12px; }
+.play-root.land .phase-tag { font-size: 13px; padding: 2px 9px 3px; }
+.play-root.land .hintline { flex: 1; min-width: 0; min-height: 36px; font-size: 15px; padding: 3px 10px; }
+.play-root.land .play-gear { width: 42px; height: 42px; }
+.play-root.land > .motionbtn { position: absolute; z-index: 5; left: 50%; top: calc(var(--ut) + 58px); transform: translateX(-50%); }
+.play-root.land > .ctl { position: absolute; left: 0; right: 0; top: calc(var(--ut) + 56px); bottom: 0; }
+/* practice: Ready and Rules in the middle under the top bar, between the two thumbs (tilt: bottom right, the dial is in the middle) */
+.play-root.land > .play-bottom { position: absolute; z-index: 4; left: 50%; top: calc(var(--ut) + 60px); transform: translateX(-50%); width: min(250px, 36%); flex-direction: column; align-items: stretch; gap: 6px; }
+.play-root.land .ready-wrap { order: -1; flex: none; }
+.play-root.land .btn.ready { min-height: 50px; }
+.play-root.land .btn.ready .sub { display: none; }
+.play-root.land .play-bottom > .btn { align-self: center; min-height: 42px; font-size: 15px; padding: 3px 14px 7px; }
+.play-root.land[data-scheme=tilt] > .play-bottom { top: auto; left: auto; transform: none; right: calc(var(--ur) + 10px); bottom: calc(var(--ub) + 10px); width: 200px; }
+.play-root.land .overlay-state { top: calc(var(--ut) + 56px); left: calc(var(--ul) + 10px); right: calc(var(--ur) + 10px); bottom: calc(var(--ub) + 10px); }
+.play-root.land .overlay-state > .ic { width: 76px; height: 76px; } .play-root.land .overlay-state > .puffic { width: 86px; height: 80px; }
+.play-root.land .overlay-state b { font-size: 32px; }
+.play-root.land .countdown { font-size: 170px; }
+/* the controls in landscape (controllerOverlay: also over a game view): stick bottom left, action button bottom right, inside the safe area */
+.ctl.land-ctl { position: absolute; inset: 0; display: block; --cl: var(--ul, var(--sal)); --cr: var(--ur, var(--sar)); --cb: var(--ub, var(--sab)); }
+.land-ctl .pad, .ov-clear .pad { border: 0; border-radius: 0; background: none; box-shadow: none; }
+.land-ctl .pad-hint { display: none; }
+.land-ctl .stickpad { position: absolute; left: var(--cl); top: 0; bottom: var(--cb); width: calc(50% - var(--cl)); }
+.land-ctl .stick-base { background: rgba(255, 246, 229, .6); border-color: rgba(58, 35, 72, .75); box-shadow: inset 0 0 0 26px rgba(255, 255, 255, .45), inset 0 0 0 28.5px rgba(58, 35, 72, .15); }
+.land-ctl .pad.active .stick-base { background: rgba(255, 244, 207, .78); }
+.land-ctl .stick-knob { opacity: .92; }
+.land-ctl .dash-col { position: absolute; right: calc(var(--cr) + 12px); bottom: calc(var(--cb) + 12px); width: 140px; height: 140px; }
+.land-ctl .dash { opacity: .9; }
+.land-ctl .dash.down { opacity: 1; }
+.land-ctl .tiltpad { position: absolute; top: 0; bottom: var(--cb); left: calc(var(--cl) + 150px); right: calc(var(--cr) + 150px); container-type: size; }
+.screen.play[data-phase=practice] .land-ctl .tiltpad { right: calc(var(--cr) + 214px); }
+.land-ctl .att-dial { width: min(94cqh, 94cqw, 300px); }
+.ov-clear .att-dial { background: rgba(191, 230, 255, .35); }
+.land-ctl .ctl-top { position: absolute; z-index: 2; top: 6px; left: calc(var(--cl) + 10px); min-height: 0; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 8px; }
+.land-ctl.stickmode .ctl-top { left: auto; right: calc(var(--cr) + 10px); align-items: flex-end; }
