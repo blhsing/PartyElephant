@@ -33,13 +33,16 @@ export const BUMP_RESTITUTION = 0.38;     // KartContact.Restitution (kartbody.j
 const at = (t, s) => t[Math.min(5, Math.max(1, s)) - 1];
 // accScale, iceScale, topScale: RallyCar.RallyAccScale / RallyIceScale / RallyTopScale (Rally only)
 const mk = (id, sp, ac, ha, we, dr, off, ice = 1, lift = 1, accScale = 1, iceScale = 1, topScale = 1) => ({
-  id, top: Math.fround(at(TOP, sp) * Math.fround(topScale)), acc: Math.fround(at(ACC, ac) * Math.fround(accScale)), yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: Math.fround(Math.fround(ice) * Math.fround(iceScale)), jumpLift: lift, stats: [sp, ac, ha, we, dr, off],
+  id, top: Math.fround(at(TOP, sp) * Math.fround(topScale)), acc: Math.fround(at(ACC, ac) * Math.fround(accScale)), yaw: at(YAW, ha), grip: at(GRIP, ha), driftRate: at(DRIFT, dr), ignore: at(IGN, off), mass: at(MASS, we), iceGrip: Math.fround(Math.fround(ice) * Math.fround(iceScale)), jumpLift: lift, stats: [sp, ac, ha, we, dr, off], iceBase: ice,
 });
 /** Index = the `car` field of the phone view. */
 export const CARS = [
   mk('dasher', 3, 3, 3, 3, 3, 3), mk('gingersnap', 3, 5, 4, 1, 3, 2, 1, 1, 0.88), mk('snowplow', 2, 2, 2, 5, 2, 5, 1, 1, 1.25, 1.3, 1.04),
   mk('cometsled', 5, 2, 2, 2, 2, 1, 0.7, 1, 0.85), mk('windup', 2, 4, 5, 2, 5, 2, 1, 1, 1.06), mk('bigstocking', 3, 3, 2, 4, 3, 4, 1, 1.15),
 ];
+/** The same cars on the plain stat tables (RallyCar.Top, Acc, Grip, IceGrip): what Jingle Pop drives with (popkart.js). The Rally-only
+ *  scales above are Jingle Rally's; Pop's server (JinglePop.cs) uses the plain values, so its phone must too. */
+export const PLAIN_CARS = CARS.map((c) => ({ ...c, top: at(TOP, c.stats[0]), acc: at(ACC, c.stats[1]), grip: at(GRIP, c.stats[2]), iceGrip: c.iceBase }));
 
 /** SimBase.Trait: a deterministic 0..1 value per (match seed, player id, salt); gift boxes use it for their surprise. */
 export function trait(seed, playerId, salt) {
