@@ -1,13 +1,13 @@
 // Unit tests for the Jingle Pop phone logic (no browser needed):
 //   node web/test/pop-test.mjs [--report]     (portable node: .local/tools/node-v26.15.0-win-x64/node.exe)
-// Covers the view parser, the interpolated rivals with balloons, the radar list, the C# parity of the arena model and kart port
+// Covers the view parser, the interpolated rivals with balloons, the C# parity of the arena model and kart port
 // (against web/test/pop-vectors.json made by tools/pop-phone), the static mesh sizes, and the predictor's miss under simulated latency,
 // jitter and loss (direct hotspot and a 120 ms lossy relay), including the snap fallback.
 import assert from 'node:assert/strict';
 import { PopModel, PopDyn } from '../play/js/popmodel.js';
 import { SURF } from '../play/js/rallytrack.js';
 import { PopKartSim } from '../play/js/popkart.js';
-import { parsePopView, boxDown, PopOthers, makePopPredictor, applyWorld, radarAlive, itemKey, talentKey, TY, slotButtons, popTalent } from '../play/js/popdrive.js';
+import { parsePopView, boxDown, PopOthers, makePopPredictor, applyWorld, itemKey, talentKey, TY, slotButtons, popTalent } from '../play/js/popdrive.js';
 import { buildArenaGeo } from '../play/js/pop3d.js';
 import { popFxEvents, sootBlobs, PopScreenFx } from '../play/js/popfx.js';
 import { popOutline, popOutlineSeed, OUTLINE_ZONE_K, zoneContains } from '../play/js/popmodel.js';
@@ -102,16 +102,13 @@ console.log('item and talent cues on the own screen');
   });
 }
 
-console.log('rivals and the radar');
-test('others keep balloons, everyone() merges near and far, knocked-out karts leave the radar', () => {
+console.log('rivals');
+test('others keep balloons', () => {
   const o = new PopOthers();
   const mk = (k, x) => parsePopView({ k, me: me0, near: [{ id: 3, x, y: 0, z: 0, h: 0, sp: 5, s: 0, b: 2, iv: 0.5 }, { id: 4, x: 0, y: 0, z: 9, h: 0, sp: 0, s: 5, b: 0 }], far: k === 1 ? [{ id: 8, x: 60, z: 0, b: 3, s: 0 }, { id: 9, x: 50, z: 0, b: 1, s: 6 }] : null, pj: [] });
   o.feed(mk(1, 0), 0); o.feed(mk(3, 2), 33);
   const s = o.sample(100, 0);
   assert.equal(s.get(3).b, 2); near(s.get(3).iv, 0.5, 1e-9);
-  const all = o.everyone();
-  assert.deepEqual(all.map((a) => a.id).sort(), [3, 4, 8, 9]);
-  assert.deepEqual(all.filter((a) => radarAlive(a.s)).map((a) => a.id).sort(), [3, 8]);
 });
 test('applyWorld: broken plates, smashed solids, shut gates and the others\' ice rinks reach the sim', () => {
   const m = new PopModel(ARENA, 12), dyn = new PopDyn(m), pr = makePopPredictor(m, dyn);

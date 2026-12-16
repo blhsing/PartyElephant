@@ -808,7 +808,6 @@ html.drive-on body { background: #CFE6FF; }
 .ic3d.spin { animation: ra-blink .18s steps(2) infinite; }
 .dr-slot.dim .po-glyph { filter: grayscale(.5); opacity: .7; }
 .dr-slot.on, .dr-talent.on:not(.cooling) { transform: scale(.93); }
-.dr-num { position: absolute; left: -5px; top: -5px; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; background: var(--ink); color: #fff; font: 700 12px/18px var(--font); font-style: normal; text-align: center; }
 .dr-empty { display: none; } .dr-slot.empty .dr-empty { display: grid; opacity: .3; filter: grayscale(1); } .dr-empty .ic { width: 30px; height: 30px; }
 .dr-slot .po-glyph { display: grid; place-items: center; }
 /* Jingle Rally items (rallyscreen.js): a slot's roulette landing pops; the robin / owl warning (a red pill and a pulsing red edge), a Star / Bell kart near (orange) */
