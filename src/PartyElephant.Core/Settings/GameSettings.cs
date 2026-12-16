@@ -16,7 +16,7 @@ public sealed record GameSettings
     /// <summary>Optional time limit in minutes of play (paused time does not count). Null = none.</summary>
     public int? TimeLimitMinutes { get; init; }
     public TimeLimitMode TimeLimitMode { get; init; } = TimeLimitMode.Finish;
-    /// <summary>Jingle Rally (id "rally"): laps of the race, 2..5. Takes effect once the minigame is in <see cref="Minigames"/>.</summary>
+    /// <summary>Jingle Rally (id "rally"): laps of the race, 1..5. Takes effect once the minigame is in <see cref="Minigames"/>.</summary>
     public int RallyLaps { get; init; } = 3;
     /// <summary>Jingle Rally track id (RallyTracks.Ids): "santa-workshop-run" (default) or "toyland-circuit". Unknown ids fall back to the default.</summary>
     public string RallyTrack { get; init; } = "santa-workshop-run";
@@ -137,7 +137,7 @@ public sealed record GameSettings
         {
             Minigames = games,
             Rounds = Math.Clamp(Rounds, 1, MaxRounds),
-            RallyLaps = Math.Clamp(RallyLaps, 2, 5),
+            RallyLaps = Math.Clamp(RallyLaps, 1, 5),
             RallyTimeOfDay = Enum.IsDefined(RallyTimeOfDay) ? RallyTimeOfDay : RallyTimeOfDay.Random,
             PopMinutes = PopMinutes <= 0 ? 0 : Math.Clamp(PopMinutes, 2, 5),
             PopArena = PartyElephant.Core.Minigames.PopArenas.IsKnown(PopArena) ? PopArena : "snow-globe",

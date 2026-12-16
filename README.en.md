@@ -408,7 +408,7 @@ Players rank in reverse order of falling off.
 
 ![Jingle Rally on Santa's Workshop Run: the director's wide shot of the pack, a kart spinning out in an eggnog slick, another with a boost plume, the item ticker with its 3D icons, the standings tower, the minimap of tagged badges and the inset](docs/media/en/rally-race.jpg)
 
-A 3D kart race for up to 36 players, two to five laps (three by default) of **Santa's Workshop Run** or **Toyland
+A 3D kart race for up to 36 players, one to five laps (three by default) of **Santa's Workshop Run** or **Toyland
 Circuit**, by day, by night or as a sunset run, sometimes mirrored. There are six festive cars with different speed, acceleration,
 grip, weight and drift (every player picks one before practice, see "Kart pick and talents" below; the bots have their own), each driven by the player's
 own character, who leans into the turns and cheers or sulks with the race. Drift through

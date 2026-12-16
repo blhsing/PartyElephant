@@ -19,7 +19,7 @@ works) but **not** in `MinigameRegistry.Builtin`, so it is not in the menu until
 Tests: `tests/PartyElephant.Tests/MinigameRallyTests.cs`, `RallyToylandCircuitTests.cs`, `RallyVergeTests.cs` (verge physics, corner-cut margin, respawn distance, bots); `RallyHarness.cs` is the opt-in bot race report.
 
 Contract additions: `ControlScheme.Drive`, `Buttons.C` (item slot 1, 4), `Buttons.D` (talent, 8) and `Buttons.E` (item slot 2, 16), `Haptics.Boost/Drift/Bell`,
-`GameSettings.RallyLaps` (2..5, default 3). The wire shapes are in `PROTOCOL.md` ("rally - RallyFrame").
+`GameSettings.RallyLaps` (1..5, default 3; a 1-lap race has no "final lap" call, it starts on its last lap). The wire shapes are in `PROTOCOL.md` ("rally - RallyFrame").
 
 ## Controls (phone)
 
