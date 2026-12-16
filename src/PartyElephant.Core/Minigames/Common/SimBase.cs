@@ -111,6 +111,8 @@ public abstract class SimBase : IMinigame
     protected int AppliedSeq(int i) => _lastSeq[i] == int.MinValue ? 0 : _lastSeq[i];
     /// <inheritdoc cref="AppliedSeq"/>
     protected int AppliedRun(int i) => _lastSeq[i] == int.MinValue ? 0 : Math.Min(_seqRun[i], 9999);
+    /// <summary>The buttons of the input the last tick ran on (what <see cref="Pressed"/> compares the next tick's with).</summary>
+    protected Buttons AppliedButtons(int i) => _prevButtons[i];
 
     public void Eliminate(int playerId)
     {

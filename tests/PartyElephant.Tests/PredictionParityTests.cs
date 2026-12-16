@@ -91,6 +91,130 @@ public class PredictionParityTests
         });
     }
 
+    // ------------------------------------------------------------------ Trapdoor Twirl
+
+    /// <summary>One player, 400 ticks (the doors first open after 420 at the earliest): walking, into the pillar and the outer wall,
+    /// lunges along the stick and (stick released) along the facing, a press during the cooldown, A held down.</summary>
+    [Fact]
+    public void Trapdoor_movement_vectors()
+    {
+        var g = new TrapdoorTwirl { PhoneViews = true };
+        var players = MinigameSimTests.MakePlayers(1);
+        int id = players[0].PlayerId;
+        g.Start(players, 4, false);
+        var s0 = g.DebugMove(id);
+        var ins = new JsonArray(); var st = new JsonArray();
+        int seq = 0; (float, float, Buttons) last = (9, 9, Buttons.None);
+        for (int t = 0; t < 400; t++)
+        {
+            double s = t / 60.0;
+            (float sx, float sy) = t < 50 ? (-1f, 0f)                       // toward / around the pillar
+                : t < 110 ? (R3(Math.Cos(s * 3)), R3(Math.Sin(s * 3)))
+                : t < 170 ? (1f, 0.2f)                                          // into the outer wall
+                : t < 200 ? (0f, 0f)
+                : t < 300 ? (R3(0.8 * Math.Sin(s * 5)), R3(-0.9))
+                : t < 340 ? (0.05f, 0.05f)                                      // (a lunge here goes along the facing)
+                : (0.7f, 0.7f);
+            var b = t is >= 60 and < 64 or >= 120 and < 123 or >= 150 and < 160 or >= 310 and < 314 or >= 350 and < 380 ? Buttons.A : Buttons.None;
+            if ((sx, sy, b) != last || t % 4 == 0) seq++;
+            last = (sx, sy, b);
+            g.Tick(new Dictionary<int, PlayerInput> { [id] = new PlayerInput(sx, sy, b, 0, 0, 0, seq) });
+            var m = g.DebugMove(id);
+            ins.Add(Row(seq, sx, sy, (int)b));
+            st.Add(Row(R5(m.Pos.X), R5(m.Pos.Y), R5(m.Vel.X), R5(m.Vel.Y), R5(m.Yaw), m.Lunge, m.ShoveCd));
+        }
+        Assert.Equal(1, ((TrapdoorView)g.PhoneView(id, false)!).Ph);       // still counting: no doors in the run
+        WriteOrCheck("predict-trapdoor.json", new JsonObject
+        {
+            ["game"] = "trapdoor", ["ro"] = TrapdoorTwirl.OuterRadius(1), ["in"] = ins, ["st"] = st,
+            ["s0"] = Row(R5(s0.Pos.X), R5(s0.Pos.Y), R5(s0.Vel.X), R5(s0.Vel.Y), R5(s0.Yaw), s0.Lunge, s0.ShoveCd),
+        });
+    }
+
+    [Fact]
+    public void Trapdoor_view_acknowledges_the_input()
+    {
+        var g = new TrapdoorTwirl { PhoneViews = true };
+        var players = MinigameSimTests.MakePlayers(2);
+        int me = players[0].PlayerId;
+        g.Start(players, 4, false);
+        int[] seqs = [3, 3, 4, 5, 5, 5, 6, 6];
+        foreach (int s in seqs)
+            g.Tick(new Dictionary<int, PlayerInput> { [me] = new PlayerInput(0.5f, 0, s == 5 ? Buttons.A : Buttons.None, 0, 0, 0, s), [players[1].PlayerId] = PlayerInput.Idle });
+        var v = (TrapdoorView)g.PhoneView(me, true)!;
+        Assert.Equal(g.TickNo, v.N);
+        Assert.Equal(6, v.Ak); Assert.Equal(2, v.An);
+        var m = g.DebugMove(me);
+        Assert.Equal(10, v.Mx!.Length);
+        Assert.Equal((int)MathF.Round(m.Vel.X * 100), v.Mx[0]);
+        Assert.Equal(m.Lunge, v.Mx[4]); Assert.Equal(m.ShoveCd, v.Mx[7]);
+        Assert.True(m.ShoveCd > 0);                                             // the A packet lunged
+        Assert.Equal(0, v.Mx[9]);                                               // tick N ran on packet 6: no A
+        Assert.NotNull(v.Ids);
+        var spectator = (TrapdoorView)g.PhoneView(-1, false)!;
+        Assert.Null(spectator.Ak); Assert.Null(spectator.Mx);
+    }
+
+    // ------------------------------------------------------------------ Bumper Bash
+
+    /// <summary>One ball, 420 ticks: rolling, a tap dash, a charged dash (slowed while charging), a hold cancelled by 40 ticks without a
+    /// new packet, a dash along the velocity (stick released), spin and ice friction throughout.</summary>
+    [Fact]
+    public void Bumper_movement_vectors()
+    {
+        var g = new BumperBash { PhoneViews = true };
+        var players = MinigameSimTests.MakePlayers(1);
+        int id = players[0].PlayerId;
+        g.Start(players, 6, false);
+        var ins = new JsonArray(); var st = new JsonArray();
+        int seq = 0; (float, float, Buttons) last = (9, 9, Buttons.None);
+        for (int t = 0; t < 420; t++)
+        {
+            double s = t / 60.0;
+            (float sx, float sy) = t < 40 ? (1f, 0f)
+                : t < 70 ? (-1f, 0f)
+                : t < 150 ? (R3(-0.6 * Math.Cos(s * 2)), R3(0.6 * Math.Sin(s * 2)))
+                : t < 200 ? (0f, -0.5f)
+                : t < 300 ? (-0.3f, 0.1f)
+                : t < 330 ? (0f, 0f)
+                : (R3(0.5 * Math.Sin(s * 4)), -0.1f);
+            var b = t is >= 62 and < 64 or >= 100 and < 124 or >= 210 and < 290 or >= 320 and < 326 ? Buttons.A : Buttons.None;
+            bool silent = t is >= 215 and < 255;                                // no new packet: the hold times out
+            if (!silent && ((sx, sy, b) != last || t % 4 == 0)) seq++;
+            if (!silent) last = (sx, sy, b);
+            var (inSx, inSy, inB) = silent ? last : (sx, sy, b);
+            g.Tick(new Dictionary<int, PlayerInput> { [id] = new PlayerInput(inSx, inSy, inB, 0, 0, 0, seq) });
+            var ball = g.DebugBall(id);
+            Assert.True(ball.InPlay && !ball.Airborne, $"tick {t}: left the ice");
+            ins.Add(Row(seq, inSx, inSy, (int)inB));
+            st.Add(Row(R5(ball.Pos.X), R5(ball.Pos.Z), R5(ball.Vel.X), R5(ball.Vel.Z), R5(ball.Spin.X), R5(ball.Spin.Y), R5(ball.Spin.Z)));
+        }
+        WriteOrCheck("predict-bumper.json", new JsonObject { ["game"] = "bumper", ["in"] = ins, ["st"] = st });
+    }
+
+    [Fact]
+    public void Bumper_view_acknowledges_the_input()
+    {
+        var g = new BumperBash { PhoneViews = true };
+        var players = MinigameSimTests.MakePlayers(2);
+        int me = players[0].PlayerId;
+        g.Start(players, 6, false);
+        int[] seqs = [1, 2, 2, 3, 4, 4, 4, 4];
+        foreach (int s in seqs)
+            g.Tick(new Dictionary<int, PlayerInput> { [me] = new PlayerInput(0.5f, 0, s >= 3 ? Buttons.A : Buttons.None, 0, 0, 0, s), [players[1].PlayerId] = PlayerInput.Idle });
+        var v = (BumperView)g.PhoneView(me, false)!;                            // tick 8: a sample tick
+        Assert.Equal(8, v.Tk);
+        Assert.Equal(4, v.Ak); Assert.Equal(4, v.An);
+        var ball = g.DebugBall(me);
+        Assert.Equal(13, v.Mx!.Length);
+        Assert.Equal((int)MathF.Round(ball.Pos.X * 1000), v.Mx[0]);
+        Assert.Equal((int)MathF.Round(ball.Vel.X * 1000), v.Mx[2]);
+        Assert.Equal(5, v.Mx[10]);                                              // charging since packet 3 (tick 4): 5 ticks
+        Assert.Equal(1, v.Mx[11]);                                              // A held
+        Assert.Equal(3, v.Mx[12]);                                              // packet 4 arrived at tick 5
+        Assert.Null(g.SpectatorView(false).Ak);
+    }
+
     [Fact]
     public void Glide_view_acknowledges_the_input_and_sends_the_velocity()
     {

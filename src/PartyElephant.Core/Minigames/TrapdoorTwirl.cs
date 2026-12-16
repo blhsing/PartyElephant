@@ -55,9 +55,14 @@ public readonly record struct TrapPlayer(int Id, float X, float Y, float Z, floa
 /// <param name="Ro">Full only: outer floor radius (m).</param>
 /// <param name="Wn">Full only: wave cap.</param>
 /// <param name="Pr">Full only: 1 in practice.</param>
+/// <param name="Ak">Own-avatar prediction (PROTOCOL "Own-avatar prediction"; only in the view of a player in the round): the <c>seq</c> of
+/// this player's <c>in</c> packet that tick <paramref name="N"/> ran on (0 = none yet).</param>
+/// <param name="An">How many ticks in a row, up to and including <paramref name="N"/>, the sim ran on that packet.</param>
+/// <param name="Mx">This player's movement state at <paramref name="N"/>: [vx, vz, kbx, kbz] (cm/s: walking and knock-back velocity),
+/// lunge ticks left, lunge direction [x, z] (thousandths), shove cooldown ticks, stagger ticks, buttons of the packet tick N ran on.</param>
 public sealed record TrapdoorView(int N, int W, int Ph, int Cd, int A, int Av, int Aa, int Sk, int Sw, int Fa, int[] P,
     FrameEvent[]? Ev = null, int[]? Win = null, int[]? Ids = null, int[]? Sl = null, float? Ri = null, float? Ro = null, int? Wn = null,
-    int? Pr = null);
+    int? Pr = null, int? Ak = null, int? An = null, int[]? Mx = null);
 
 public sealed class TrapdoorTwirl : SimBase
 {
@@ -433,6 +438,13 @@ public sealed class TrapdoorTwirl : SimBase
     /// <summary>Doors open 0..1 (= flap angle / 90°). The open quarters are live (tilting or gaping) while above 0.</summary>
     public float DoorsOpen => FlapAngle / (MathF.PI / 2);
 
+    /// <summary>Dev/test only: a player's movement state (the phone's prediction parity test).</summary>
+    public (Vector2 Pos, Vector2 Vel, float Yaw, Vector2 Kb, int Lunge, int ShoveCd, int Stagger) DebugMove(int playerId)
+    {
+        int i = Index[playerId];
+        return (_pos[i], _vel[i], _yaw[i], _kb[i], _lunge[i], _shoveCd[i], _stagger[i]);
+    }
+
     /// <summary>Dev/test only: put a player (back) on its feet at a floor position with a velocity.</summary>
     public void DebugSetPlayer(int playerId, Vector2 pos, Vector2 vel)
     {
@@ -637,6 +649,7 @@ public sealed class TrapdoorTwirl : SimBase
     /// <summary>Whether <see cref="PhoneView"/> answers (the online landscape view and the browser TV view); null otherwise.</summary>
     public bool PhoneViews { get; set; } = DefaultPhoneViews;
     private TrapdoorView? _view;
+    private int[][] _viewMe = [];   // per player at the view's tick: [ak, an, Mx...]
     private Phase _viewPhase;
     private bool _viewFinished;
 
@@ -653,17 +666,26 @@ public sealed class TrapdoorTwirl : SimBase
             _viewPhase = _phase;
             _viewFinished = IsFinished;
         }
-        if (!full) return _view;
+        var v = _view;
+        if (Index.TryGetValue(playerId, out int me) && me < _viewMe.Length)
+        {
+            var m = _viewMe[me];
+            v = v with { Ak = m[0], An = m[1], Mx = m[2..] };
+        }
+        if (!full) return v;
         var ids = new int[N]; var sl = new int[N];
         for (int i = 0; i < N; i++) { ids[i] = P[i].PlayerId; sl[i] = P[i].Slot; }
-        return _view with { Ids = ids, Sl = sl, Ri = PillarRadius, Ro = R2(_ro), Wn = WaveCap, Pr = Practice ? 1 : 0 };
+        return v with { Ids = ids, Sl = sl, Ri = PillarRadius, Ro = R2(_ro), Wn = WaveCap, Pr = Practice ? 1 : 0 };
     }
 
     private TrapdoorView BuildView()
     {
         var p = new int[N * 5];
+        if (_viewMe.Length != N) _viewMe = new int[N][];
         for (int i = 0; i < N; i++)
         {
+            _viewMe[i] = [AppliedSeq(i), AppliedRun(i), Cm(_vel[i].X), Cm(_vel[i].Y), Cm(_kb[i].X), Cm(_kb[i].Y), _lunge[i],
+                Mil(_lungeDir[i].X), Mil(_lungeDir[i].Y), _shoveCd[i], _stagger[i], (int)AppliedButtons(i)];
             int s = _st[i] == St.Fall ? 2 : Gone[i] || _st[i] == St.Out ? 3 : _st[i] == St.Air ? 5
                 : OnTiltedFlap(i) ? 4 : _vel[i].LengthSquared() > 0.25f ? 1 : 0;
             p[i * 5] = Cm(_pos[i].X); p[i * 5 + 1] = Cm(_pos[i].Y); p[i * 5 + 2] = Cm(_y[i]);

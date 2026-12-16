@@ -33,11 +33,18 @@ public readonly record struct BumperBall(int Id, float X, float Y, float Z, floa
 /// <param name="Ev">Recent events as in <see cref="BumperFrame.Ev"/> (each stays 20 ticks: dedupe by t + k + p); null when none.</param>
 /// <param name="R0">Full messages only: the start radius (m) the rink was built for.</param>
 /// <param name="Pr">Full messages only: 1 in practice (balls respawn, the ice does not shrink).</param>
+/// <param name="Tk">Own-avatar prediction (PROTOCOL "Own-avatar prediction"; only in a player's own view, not the spectator's): the sim
+/// tick of this sample.</param>
+/// <param name="Ak">The <c>seq</c> of this player's <c>in</c> packet that tick <paramref name="Tk"/> ran on (0 = none yet).</param>
+/// <param name="An">How many ticks in a row, up to and including <paramref name="Tk"/>, the sim ran on that packet.</param>
+/// <param name="Mx">This player's ball state at <paramref name="Tk"/>: exact position [x, z] and velocity [vx, vz] (mm, mm/s), spin [wx, wy,
+/// wz] (crad/s), dash cooldown ticks, cooldown length, heavy (dashing) ticks, charge ticks, A held (0/1), ticks since the last new packet.</param>
 public sealed record BumperView(float R, float Tm, int Al, int[][] B,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int[]? Ko,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] FrameEvent[]? Ev,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] float? R0,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Pr);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Pr,
+    int? Tk = null, int? Ak = null, int? An = null, int[]? Mx = null);
 
 public sealed class BumperBash : SimBase
 {
@@ -570,7 +577,14 @@ public sealed class BumperBash : SimBase
     {
         if (!PhoneViews || !Index.ContainsKey(playerId)) return null;
         if (!full && TickNo % ViewEveryTicks != 0) return null;
-        return SpectatorView(full);
+        int i = Index[playerId];
+        static int Mm(float v) => (int)MathF.Round(v * 1000f);
+        return SpectatorView(full) with
+        {
+            Tk = TickNo, Ak = AppliedSeq(i), An = AppliedRun(i),
+            Mx = [Mm(_pos[i].X), Mm(_pos[i].Y), Mm(_vel[i].X), Mm(_vel[i].Y), Cm(_w[i].X), Cm(_w[i].Y), Cm(_w[i].Z),
+                _dashCd[i], _dashCdLen[i], _dashAct[i], _charge[i], _held[i] ? 1 : 0, Math.Min(9999, TickNo - _pktTick[i])],
+        };
     }
 
     /// <summary>The same view for a watcher who is not playing (the browser TV view); never throttled.</summary>
