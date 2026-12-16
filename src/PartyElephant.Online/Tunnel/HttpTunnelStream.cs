@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 
 namespace Tmc.InternetTunnel;
 
@@ -21,6 +22,7 @@ public sealed class HttpTunnelStream : Stream
     private readonly string? _cookie;
     private readonly int _wait;
     private readonly bool _base64;
+    private readonly bool _downPost;     // the front takes POST .../down with header parameters (HttpTunnelProtocol.DownPost)
     private readonly TunnelSendBuffer _up = new();
     private readonly TunnelReceiveBuffer _down = new();
     private readonly CancellationTokenSource _stop = new();
@@ -39,7 +41,7 @@ public sealed class HttpTunnelStream : Stream
     /// <summary>Smoothed round trip of the upload POSTs, over every HTTP session of this process (the admin health line).</summary>
     public static double UploadRttMs => Volatile.Read(ref _rttMs);
 
-    private HttpTunnelStream(HttpClient http, string frontUrl, string id, string key, string? cookie, TunnelOptions options)
+    private HttpTunnelStream(HttpClient http, string frontUrl, string id, string key, string? cookie, TunnelOptions options, bool downPost)
     {
         _http = http;
         Id = id;
@@ -48,6 +50,7 @@ public sealed class HttpTunnelStream : Stream
         _cookie = cookie;
         _wait = Math.Clamp(options.HttpPollSeconds, 1, 25);
         _base64 = options.HttpBase64;
+        _downPost = downPost;
         _slots = new SemaphoreSlim(Math.Clamp(options.HttpUploads, 1, 16));
         _loops = [Task.Run(UpLoopAsync), .. Enumerable.Range(0, Math.Clamp(options.HttpDownloads, 1, 8)).Select(_ => Task.Run(DownLoopAsync))];
     }
@@ -63,6 +66,15 @@ public sealed class HttpTunnelStream : Stream
         PooledConnectionIdleTimeout = TimeSpan.FromSeconds(60),
         PooledConnectionLifetime = TimeSpan.FromMinutes(10),
         MaxConnectionsPerServer = int.MaxValue,
+        // counted for the health line: every new connection is a CONNECT and a TLS handshake through the proxy
+        ConnectCallback = async (context, ct) =>
+        {
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try { await socket.ConnectAsync(context.DnsEndPoint, ct); }
+            catch { socket.Dispose(); throw; }
+            HttpTunnelStats.Connected();
+            return new NetworkStream(socket, ownsSocket: true);
+        },
     }) { Timeout = Timeout.InfiniteTimeSpan };
 
     /// <summary>Opens a session at the front. Throws when the front (or something posing as it) refuses.</summary>
@@ -83,7 +95,9 @@ public sealed class HttpTunnelStream : Stream
         string? cookie = response.Headers.TryGetValues("Set-Cookie", out var cookies)
             ? string.Join("; ", cookies.Select(c => c.Split(';')[0].Trim()).Where(c => c.Contains('=')))
             : null;
-        return new HttpTunnelStream(http, options.FrontUrl, id, options.Key, string.IsNullOrEmpty(cookie) ? null : cookie, options);
+        var downPost = response.Headers.TryGetValues(HttpTunnelProtocol.FeaturesHeader, out var features)
+            && features.SelectMany(f => f.Split(',', StringSplitOptions.TrimEntries)).Contains(HttpTunnelProtocol.DownPost);
+        return new HttpTunnelStream(http, options.FrontUrl, id, options.Key, string.IsNullOrEmpty(cookie) ? null : cookie, options, downPost && options.HttpDownPost);
     }
 
     private static void Prepare(HttpRequestMessage request, string key, string? cookie)
@@ -103,6 +117,7 @@ public sealed class HttpTunnelStream : Stream
     /// <summary>A request failed: the session is dead once nothing has succeeded for <see cref="DeadAfter"/>.</summary>
     private void Failed(string why)
     {
+        HttpTunnelStats.Failure();
         if (Environment.TickCount64 - Interlocked.Read(ref _lastOk) > DeadAfter.TotalMilliseconds) End("no answer from the front for " + DeadAfter.TotalSeconds + " s (" + why + ")");
     }
 
@@ -137,7 +152,7 @@ public sealed class HttpTunnelStream : Stream
                 while (true)
                 {
                     var changed = _up.Changed;
-                    if (_up.Stalled >= HttpTunnelProtocol.ResendAfter) _up.Rewind();      // an upload hangs somewhere: send its bytes again
+                    if (_up.Stalled >= HttpTunnelProtocol.ResendAfter) { _up.Rewind(); HttpTunnelStats.Rewound(); }     // an upload hangs somewhere: send its bytes again
                     chunk = _up.Claim(HttpTunnelProtocol.MaxUpBytes);
                     if (chunk is not null || _up.Failed) break;
                     try { await changed.WaitAsync(TimeSpan.FromSeconds(1), _stop.Token); } catch (TimeoutException) { }
@@ -197,6 +212,7 @@ public sealed class HttpTunnelStream : Stream
             var ms = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
             var rtt = Volatile.Read(ref _rttMs);
             Volatile.Write(ref _rttMs, rtt == 0 ? ms : rtt * 0.9 + ms * 0.1);
+            HttpTunnelStats.Upload(ms);
             return true;
         }
         catch (Exception ex) when (!Stopping)
@@ -209,14 +225,25 @@ public sealed class HttpTunnelStream : Stream
 
     // ---------------------------------------------------------------- front → client
 
+    /// <summary>A download as <c>POST .../down</c> with its parameters in headers: no query string (<see cref="HttpTunnelProtocol.DownPost"/>).</summary>
+    private HttpRequestMessage DownPostRequest(bool rewind)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, _session + "down") { Content = new ByteArrayContent([]) };
+        request.Headers.TryAddWithoutValidation(HttpTunnelProtocol.AckHeader, _down.Received.ToString());
+        request.Headers.TryAddWithoutValidation(HttpTunnelProtocol.WaitHeader, _wait.ToString());
+        if (rewind) request.Headers.TryAddWithoutValidation(HttpTunnelProtocol.RewindHeader, "1");
+        if (_base64) request.Headers.TryAddWithoutValidation(HttpTunnelProtocol.EncodingHeader, "base64");
+        return request;
+    }
+
     private async Task DownLoopAsync()
     {
         var failures = 0;
         while (!Stopping)
         {
             var rewind = Interlocked.Exchange(ref _rewindDown, 0) == 1;
-            var url = $"{_session}down?ack={_down.Received}&wait={_wait}&n={Interlocked.Increment(ref _polls)}{(rewind ? "&rewind=1" : "")}{(_base64 ? "&enc=b64" : "")}";
-            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            using var request = _downPost ? DownPostRequest(rewind) : new HttpRequestMessage(HttpMethod.Get,
+                $"{_session}down?ack={_down.Received}&wait={_wait}&n={Interlocked.Increment(ref _polls)}{(rewind ? "&rewind=1" : "")}{(_base64 ? "&enc=b64" : "")}");
             Prepare(request, _key, _cookie);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
             timeout.CancelAfter(TimeSpan.FromSeconds(_wait + 15));
@@ -237,6 +264,7 @@ public sealed class HttpTunnelStream : Stream
                         if (HeaderLong(response, HttpTunnelProtocol.OffsetHeader) is not { } offset) throw new InvalidDataException("a download without its offset");
                         if (!await _down.AcceptAsync(offset, body, _stop.Token)) Interlocked.Exchange(ref _rewindDown, 1);
                     }
+                    HttpTunnelStats.Download(body.Length > 0, _downPost);
                     Ok();
                     ok = true;
                 }

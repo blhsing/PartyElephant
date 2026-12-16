@@ -2,7 +2,7 @@
 //
 //   dotnet run --project deploy/tunnel-harness                                  starts the built Cloud itself (Debug build of src/PartyElephant.Cloud)
 //   dotnet run --project deploy/tunnel-harness -- --front <base> --key <key>    against a Cloud already running with Tunnel:Key = <key>
-//   ... --runs websocket,http,proxy,lossy                                       which tunnel runs (default all four, see below)
+//   ... --runs websocket,http,http-get,proxy,lossy                              which tunnel runs (default all five, see below)
 //   ... --idle 90                                                               also keeps a socket idle that long through the tunnel
 // <base> e.g. http://127.0.0.1:5233/PartyElephant. Prints PASS/FAIL; exit code 0 = all pass.
 //
@@ -10,9 +10,11 @@
 // in) and serves /PartyElephant/api/online/echo, /PartyElephant/admin/ and the WebSocket /PartyElephant/online/ws (echo). The
 // same checks run once per tunnel run:
 //   websocket  Internet:Transport=websocket, direct
-//   http       Internet:Transport=http (POST/GET sessions), direct
+//   http       Internet:Transport=http (POST sessions: uploads, and downloads with header parameters), direct
+//   http-get   the same with Internet:HttpDownPost=false: downloads as GETs with a query string (as against an older front)
 //   proxy      Internet:Transport=auto through a local proxy that behaves like Skyhigh's TLS inspection on aiservices: it
-//              strips the WebSocket upgrade and delivers every answer only once complete. The client must fall back to HTTP.
+//              strips the WebSocket upgrade, delivers every answer only once complete and holds every URL it has not seen
+//              before for 40 ms (Skyhigh looks each one up). The client must fall back to HTTP and keep its URLs constant.
 //   lossy      Internet:Transport=http through that proxy, which also loses the answer of every 5th tunnel request (after the
 //              front handled it) and delays each a little (so pipelined requests overtake each other): repeats, losses and
 //              reordering must not corrupt the stream.
@@ -27,7 +29,7 @@ using Tmc.InternetTunnel;
 
 string? Arg(string name) { var i = Array.IndexOf(args, name); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
 var idleSeconds = int.TryParse(Arg("--idle"), out var idleArg) ? idleArg : 0;
-var runs = (Arg("--runs") ?? "websocket,http,proxy,lossy").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+var runs = (Arg("--runs") ?? "websocket,http,http-get,proxy,lossy").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 var front = Arg("--front")?.TrimEnd('/');
 var key = Arg("--key");
 const int HttpIdleSeconds = 6;
@@ -105,6 +107,7 @@ try
         {
             case "websocket": await RunTunnelAsync("websocket", "websocket", null, "websocket"); break;
             case "http": await RunTunnelAsync("http", "http", null, "http"); break;
+            case "http-get": await RunTunnelAsync("http with GET downloads", "http", null, "http", downPost: false); break;
             case "proxy":
             {
                 await using var proxy = new BufferingProxy(loseEvery: 0);
@@ -134,14 +137,21 @@ return failures == 0 ? 0 : 1;
 
 // ---------------------------------------------------------------- one tunnel run
 
-async Task RunTunnelAsync(string label, string transport, BufferingProxy? proxy, string expectTransport)
+async Task RunTunnelAsync(string label, string transport, BufferingProxy? proxy, string expectTransport, bool downPost = true)
 {
     Console.WriteLine($"---- {label}");
     var p = $"[{label}] ";
-    var origin = await StartOriginAsync(front, key, transport, proxy?.Url);
+    var origin = await StartOriginAsync(front, key, transport, proxy?.Url, downPost);
     try
     {
         Check(await WaitStatus(true, 2, expectTransport), p + $"status: connected with 2 {expectTransport} connections");
+        {
+            var status = JsonDocument.Parse(await http.GetStringAsync(front + "/_tunnel/status")).RootElement;
+            var sessions = status.GetProperty("sessions").GetArrayLength();
+            var lag = status.GetProperty("hostLag").GetProperty("worstMsPerMinute").GetArrayLength();
+            Check(lag == 15 && (expectTransport != "http" || sessions >= 2 && status.GetProperty("sessions")[0].GetProperty("downs").GetInt64() > 0),
+                p + $"status: debug counters ({sessions} http sessions, host lag per minute)");
+        }
         if (proxy is not null)
         {
             Check(proxy.Requests > 0, p + $"the origin went through the proxy ({proxy.Requests} requests)");
@@ -226,7 +236,13 @@ async Task RunTunnelAsync(string label, string transport, BufferingProxy? proxy,
             Check(t == WebSocketMessageType.Close && (int?)ws.CloseStatus == 4321 && ws.CloseStatusDescription == "kicked",
                 p + $"the origin's close code reaches the browser ({(int?)ws.CloseStatus} {ws.CloseStatusDescription})");
         }
+        var (requests0, lookups0) = (proxy?.TunnelRequests ?? 0, proxy?.Lookups ?? 0);
         await GameLoadAsync(p, label);
+        if (proxy is not null)
+        {
+            int requests = proxy.TunnelRequests - requests0, lookups = proxy.Lookups - lookups0;
+            Check(requests > 0 && lookups * 20 < requests, p + $"game load: {lookups} of {requests} tunnel requests had a URL the proxy had not seen (Skyhigh looks each one up)");
+        }
         {
             var ws = new ClientWebSocket();
             await ws.ConnectAsync(new Uri(wsFront + "/online/ws"), CancellationToken.None);
@@ -402,7 +418,7 @@ static int FreePort()
     return port;
 }
 
-static async Task<FakeOrigin> StartOriginAsync(string front, string key, string transport, string? proxy)
+static async Task<FakeOrigin> StartOriginAsync(string front, string key, string transport, string? proxy, bool downPost)
 {
     var builder = WebApplication.CreateBuilder();
     builder.Logging.ClearProviders();
@@ -412,6 +428,7 @@ static async Task<FakeOrigin> StartOriginAsync(string front, string key, string 
     builder.Configuration["Internet:Connections"] = "2";
     builder.Configuration["Internet:Transport"] = transport;
     builder.Configuration["Internet:HttpPollSeconds"] = "5";
+    builder.Configuration["Internet:HttpDownPost"] = downPost ? "true" : "false";
     if (proxy is not null) builder.Configuration["Internet:Proxy"] = proxy;
     builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(2));
     builder.AddInternetTunnel();
@@ -510,7 +527,8 @@ sealed class BufferingProxy : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly int _loseEvery;
     private readonly Task _accept;
-    private int _tunnelRequests, _requests, _lost;
+    private int _tunnelRequests, _requests, _lost, _lookups;
+    private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
 
     public BufferingProxy(int loseEvery)
     {
@@ -523,6 +541,9 @@ sealed class BufferingProxy : IAsyncDisposable
     public string Url { get; }
     public int Requests => Volatile.Read(ref _requests);
     public int Lost => Volatile.Read(ref _lost);
+    /// <summary>Tunnel requests (not open/close), and how many of them had a URL the proxy had not seen.</summary>
+    public int TunnelRequests => Volatile.Read(ref _tunnelRequests);
+    public int Lookups => Volatile.Read(ref _lookups);
 
     private async Task AcceptAsync()
     {
@@ -568,10 +589,19 @@ sealed class BufferingProxy : IAsyncDisposable
                 await stream.ReadExactlyAsync(body);
 
                 var tunnelRequest = target.Contains(HttpTunnelProtocol.BasePath + "/") && !target.EndsWith("/open") && !target.EndsWith("/close");
+                var n = tunnelRequest ? Interlocked.Increment(ref _tunnelRequests) : 0;
+                bool firstSeen;
+                lock (_seen) firstSeen = _seen.Add(parts[0] + " " + target);
+                if (firstSeen)
+                {
+                    // Skyhigh looks up every URL it has not seen before (about 40 ms on aiservices)
+                    if (tunnelRequest) Interlocked.Increment(ref _lookups);
+                    await Task.Delay(40);
+                }
                 var lose = false;
                 if (_loseEvery > 0 && tunnelRequest)
                 {
-                    lose = Interlocked.Increment(ref _tunnelRequests) % _loseEvery == 0;
+                    lose = n % _loseEvery == 0;
                     await Task.Delay(Random.Shared.Next(0, 16));
                 }
                 using var request = new HttpRequestMessage(new HttpMethod(parts[0]), target);
