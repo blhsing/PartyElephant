@@ -66,7 +66,9 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
    pressed" after the phone's screen was turned off and on). When the page comes back (hidden then visible, shown from the back/forward
    cache, or a frame more than 1 s after the last), every hold is let go (fingers on the screen when it went off never send their touchend;
    a thumb still on the gas is held again on its next move) and the prediction starts over from the server's newest kart
-   (`Predictor.resume`: the views that piled up in the socket come in a burst, the last one wins). The connection no longer takes a ping
+   (`Predictor.resume`: the views that piled up in the socket come in a burst, the last one wins). The predictor also resumes by itself when
+   a view arrives more than 1 s after the last frame (the backlog often comes before the page's visibilitychange; its last views passed the
+   stale-view check and snapped the kart to an old place); a stalled tunnel keeps the frames running, so the stale check handles that. The connection no longer takes a ping
    sent before the page came back (or any round trip over 3 s) for the link's round trip (`connection.js _rttSample`): such a "round trip"
    was the freeze, seconds long, and the prediction ran its shadow kart that far behind the server's, so every view missed by metres (snap,
    replay, snap back). The predictor also caps the round trip it believes at 600 ms. The server drops a hidden phone's last input
