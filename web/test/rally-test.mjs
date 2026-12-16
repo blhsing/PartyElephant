@@ -428,13 +428,38 @@ test('verge: driven on, and the fall at the end of it happens on the same tick a
 });
 test('verge model: ground ends at the limit, never narrower than 6 m past the road edge; walls stay available', () => {
   const base = JSON.parse(fs.readFileSync(new URL('../play/data/rally/santa-workshop-run.json', import.meta.url), 'utf8'));
-  const m = new TrackModel({ ...base, vergeMaxDistance: 18, sections: base.sections.map((s, i) => (i === 0 ? { ...s, leftEdge: 'verge', rightEdge: 'wall', vergeLimit: 8 } : s)) });
+  const m = new TrackModel({ ...base, land: [], vergeMaxDistance: 18, sections: base.sections.map((s, i) => (i === 0 ? { ...s, leftEdge: 'verge', rightEdge: 'wall', vergeLimit: 8 } : s)) });   // the verge alone (no land)
   const p = { section: 0, half: 11, d: 15, u: 1, seg: 0, t: 0 };
   assert.equal(m.vergeLimit(0, 11), 17);                    // 8 is below the road edge plus 6
   assert.equal(m.hasGround({ ...p, d: -16 }), true); assert.equal(m.hasGround({ ...p, d: -18 }), false);
+  assert.equal(m.outOfBounds({ ...p, d: -18 }), true); assert.equal(m.outOfBounds({ ...p, d: -16 }), false);
   assert.equal(m.surfaceAt({ ...p, d: -12, u: 1 }), 6); assert.equal(m.surfaceAt({ ...p, d: 12 }), 2);   // wall side: deep snow beyond the road
   const ext = m.groundExtent(p); assert.equal(ext[0], -17); assert.equal(ext[1], 11);
   assert.deepEqual(m.wallLimits(p), [-Infinity, 11]);
+});
+test('land beyond the verge (RallyLand): the track JSON carries it, the ground reaches past the verge limit to its end, out of bounds past that', () => {
+  for (const id of ['santa-workshop-run', 'toyland-circuit']) {
+    const json = JSON.parse(fs.readFileSync(new URL(`../play/data/rally/${id}.json`, import.meta.url), 'utf8'));
+    assert.ok(json.land.length > 100, id + ' has land');
+    for (const mir of [false, true]) {
+      const m = new TrackModel(mir ? mirrorTrack(json) : json);
+      let checked = 0;
+      for (const [piece, k, sgn0, w] of json.land) {
+        const sgn = mir ? -sgn0 : sgn0;
+        assert.equal(piece, 0, 'land only beside the main loop');
+        assert.equal(m.landAt(k, sgn), w);
+        if (k % 7 || w < 2) continue;
+        const v = m.vergeLimit(m.section[k], m.Half[k]), sec = m.data.sections[m.section[k]];
+        if ((sgn < 0 ? sec.leftEdge : sec.rightEdge) !== 'verge') continue;
+        const at = (d) => { const q = m.positionAt(m.S[k], sgn * d); return m.project(q.x, q.z, k); };
+        assert.ok(m.hasGround(at(v + w * 0.5)), `${id} ${mir} sample ${k}: ground on the land`);
+        assert.ok(!m.outOfBounds(at(v + w * 0.5)));
+        assert.ok(m.outOfBounds(at(v + w + 1.5)), `${id} ${mir} sample ${k}: out of bounds past the land`);
+        checked++;
+      }
+      assert.ok(checked > 20);
+    }
+  }
 });
 test('mirrored tracks bake with the same length, routes, elements and landmarks', () => {
   for (const id of ['santa-workshop-run', 'toyland-circuit']) {

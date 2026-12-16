@@ -36,7 +36,7 @@ public class BotDiversityTests(ITestOutputHelper output)
 
     internal static RallyStats MeasureRally(string trackId, int n, BotSkill skill, int seed, bool plain, int laps = 2)
     {
-        var g = new JingleRally { Options = new RallyOptions { Laps = laps, TrackId = trackId, FinishCountdownSeconds = 60f, NoTalents = true, Items = false }, DebugPlainBots = plain };   // the driving personalities alone (no talents, no items)
+        var g = new JingleRally { Options = new RallyOptions { Laps = laps, TrackId = trackId, FinishCountdownSeconds = 60f, LastKartSeconds = 60f, NoTalents = true, Items = false }, DebugPlainBots = plain };   // the driving personalities alone (no talents, no items)
         var players = MinigameSimTests.MakePlayers(n);
         var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(seed * 31 + p.PlayerId));
         g.Start(players, seed, false);

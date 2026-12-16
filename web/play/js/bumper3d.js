@@ -373,6 +373,7 @@ export function createBumper3D(opts = {}) {
   // the phone sits closer than the TV (smaller screen, the HUD over the top); the TV view keeps the TV's framing
   const zoom = opts.zoom ?? (spectator ? 1 : 0.88);
   let ownId = opts.ownId ?? null;
+  let predictHook = null;
   const avatarOf = opts.avatarOf || (() => null), slotOf = opts.slotOf || ((id) => id), nameOf = opts.nameOf || (() => '');
 
   const P = {
@@ -689,7 +690,8 @@ export function createBumper3D(opts = {}) {
     if (rink) rateSm += (rink.rate - rateSm) * (1 - Math.exp(-2 * dt));
     // balls: interpolated state + view-side extras
     const list = [];
-    if (rink) for (const s of rink.balls) {
+    if (rink) for (let s of rink.balls) {
+      if (predictHook && s.id === ownId) { const o = predictHook.own(now, s); if (o) s = { ...s, ...o }; }
       const b = ballOf(s.id);
       updateBall(b, s, dt, radius);
       list.push(b);
@@ -1172,6 +1174,8 @@ export function createBumper3D(opts = {}) {
     get level() { return level; },
     feed,
     setOwn(id) { ownId = id; },
+    /** Own-avatar prediction hook (bumperpredict.js): own(now, streamBall) returns the own ball's fields to draw instead of the stream's. */
+    setPredict(hook) { predictHook = hook || null; },
     /** One frame now (tests / screenshots without waiting for the animation frame). */
     frameNow(dtMs = 16.7) { const now = performance.now(); lastT = now; frame(now, dtMs / 1000); },
     stats() {

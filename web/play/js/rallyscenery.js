@@ -218,7 +218,7 @@ export function placeProps(model, tf, info, level) {
       const c = p.positionAt(s + (r1 - 0.5) * sc.spacing, 0);
       if (inGap(c.u)) continue;
       const sec = D.sections[c.section], edge = sgn < 0 ? sec.leftEdge : sec.rightEdge;
-      const lim = edge === 'verge' ? p.vergeLimit(c.section, c.half) : c.half + (edge === 'shoulder' ? sec.shoulderWidth : 0) + 1.5;
+      const lim = edge === 'verge' ? p.vergeLimit(c.section, c.half) + p.landAtS(s + (r1 - 0.5) * sc.spacing, sgn) : c.half + (edge === 'shoulder' ? sec.shoulderWidth : 0) + 1.5;
       const d = lim + sc.band[0] + r2 * (sc.band[1] - sc.band[0]);
       const x = c.x - c.tz * sgn * d, z = c.z + c.tx * sgn * d;
       const key = pickWeighted(sc.mix, r3);

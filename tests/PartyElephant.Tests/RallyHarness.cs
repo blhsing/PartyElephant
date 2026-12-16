@@ -40,7 +40,7 @@ public class RallyHarness
     private static void Report(StringBuilder sb, RallyTrack track, bool mirror, int n, BotSkill skill, int seed)
     {
         const int laps = 3;
-        var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror, FinishCountdownSeconds = 150f } };
+        var g = new JingleRally { Options = new RallyOptions { Laps = laps, Track = track, Mirrored = mirror, FinishCountdownSeconds = 150f, LastKartSeconds = 150f } };
         var players = MinigameSimTests.MakePlayers(n);
         var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(seed * 31 + p.PlayerId));
         g.Start(players, seed, false);

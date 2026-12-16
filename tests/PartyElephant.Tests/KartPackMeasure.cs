@@ -38,7 +38,7 @@ public static class KartPackMeasure
     public static (Stats Start, Stats Race, double FirstLap) Run(int n, int seed, int seconds, BotSkill skill = BotSkill.Normal, RallyTrack? track = null)
     {
         var players = MinigameSimTests.MakePlayers(n);
-        var g = new JingleRally { Options = new RallyOptions { Laps = 2, GhostSeconds = 0f, Track = track, FinishCountdownSeconds = 60f, Items = false } };     // kart packing (no item spins)
+        var g = new JingleRally { Options = new RallyOptions { Laps = 2, GhostSeconds = 0f, Track = track, FinishCountdownSeconds = 60f, LastKartSeconds = 60f, Items = false } };     // kart packing (no item spins)
         g.Start(players, seed, false);
         var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(seed * 31 + p.PlayerId));
         var inputs = new Dictionary<int, PlayerInput>();

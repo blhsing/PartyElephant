@@ -450,7 +450,7 @@ public class MinigameRallyTests
         const int laps = 3;
         // a 60 s finish countdown: this checks that every bot completes the laps and nobody gets stuck, not how tightly a 36-kart field of
         // personalities finishes (with the default 30 s the tail of a big field may be ranked by progress, as in the game)
-        var r = new Race(n, 100 + n, new RallyOptions { Laps = laps, FinishCountdownSeconds = 60f, Items = false });     // the bots' own driving (RallyItemsTests races with items)
+        var r = new Race(n, 100 + n, new RallyOptions { Laps = laps, FinishCountdownSeconds = 60f, LastKartSeconds = 60f, Items = false });     // the bots' own driving (RallyItemsTests races with items)
         var lastGain = new float[n]; var lastProgress = new float[n]; var maxStall = new int[n];
         var stallStart = new int[n];
         int worstStall = 0;
@@ -977,10 +977,52 @@ public class MinigameRallyTests
     [Fact]
     public void The_race_ends_at_once_when_everyone_has_finished()
     {
-        var r = new Race(4, 3, new RallyOptions { Laps = 2, FinishCountdownSeconds = 600f });
+        var r = new Race(4, 3, new RallyOptions { Laps = 2, FinishCountdownSeconds = 600f, LastKartSeconds = 600f });
         r.Run(400 * 60);
         Assert.True(r.G.IsFinished);
         Assert.True(r.Ticks < 200 * 60, "no waiting for the countdown once all are over the line");
+    }
+
+    [Fact]
+    public void When_all_but_one_kart_have_finished_the_last_one_gets_ten_seconds_and_is_placed_last()
+    {
+        // the user: "when all but one player reach the finish line, the game shall end in 10 seconds"
+        var r = new Race(3, 5, new RallyOptions { Laps = 1, FinishCountdownSeconds = 600f, CelebrateSeconds = 0f });
+        int idle = r.Players[2].PlayerId;
+        r.Idle.Add(idle);                              // never drives: the one keeping everyone waiting
+        int secondTick = -1, cutTick = -1; float fcAtCut = -1f;
+        r.Run(400 * 60, t =>
+        {
+            var f = (RallyFrame)r.G.Snapshot();
+            if (secondTick < 0 && f.K.Count(k => k.Ft > 0) == 2) secondTick = t;
+            if (cutTick < 0 && f.Ev.Any(e => e.K == "lastKart")) { cutTick = t; fcAtCut = f.Fc; Assert.Equal(idle, f.Ev.First(e => e.K == "lastKart").P); }
+        });
+        Assert.True(r.G.IsFinished);
+        Assert.True(secondTick > 0 && cutTick > 0, "the second kart finished and the last kart's countdown began");
+        Assert.InRange(cutTick - secondTick, 0, 1);
+        Assert.InRange(fcAtCut, 9.9f, 10f);            // the TV's finish countdown shows the 10 s
+        Assert.InRange((r.Ticks - secondTick) / 60.0, 9.9, 10.1);
+        Assert.Equal(3, r.G.Results.Single(p => p.PlayerId == idle).Place);
+        MinigameSimTests.AssertValidPlacements(r.Players, r.G.Results);
+    }
+
+    [Fact]
+    public void The_last_kart_rule_never_lengthens_a_shorter_countdown_and_a_lone_racer_gets_no_early_end()
+    {
+        // a 4 s countdown from the first finisher stays 4 s even when only one kart is left
+        var r = new Race(2, 5, new RallyOptions { Laps = 1, FinishCountdownSeconds = 4f, CelebrateSeconds = 0f });
+        r.Idle.Add(r.Players[1].PlayerId);
+        int first = -1;
+        r.Run(400 * 60, t => { if (first < 0 && ((RallyFrame)r.G.Snapshot()).K.Any(k => k.Ft > 0)) first = t; });
+        Assert.True(r.G.IsFinished);
+        Assert.InRange((r.Ticks - first) / 60.0, 3.9, 4.1);
+        // one racer alone: nothing to wait for, no last-kart countdown
+        var solo = new Race(1, 5, new RallyOptions { Laps = 1, FinishCountdownSeconds = 600f, CelebrateSeconds = 0f });
+        solo.Idle.Add(solo.Players[0].PlayerId);
+        bool cut = false;
+        solo.Run(30 * 60, _ => cut |= ((RallyFrame)solo.G.Snapshot()).Ev.Any(e => e.K == "lastKart"));
+        Assert.False(cut);
+        Assert.False(solo.G.IsFinished);
     }
 
     [Fact]
@@ -1122,7 +1164,7 @@ public class MinigameRallyTests
         {
             foreach (var e in f.Ev) if (seen.Add((e.T, e.K, e.P))) { if (!kinds.TryGetValue(e.K, out var l)) kinds[e.K] = l = []; l.Add(e); }
         }
-        var rr = new Race(24, 15, new RallyOptions { Laps = 3, FinishCountdownSeconds = 90f });     // every kart finishes (items spread the field)
+        var rr = new Race(24, 15, new RallyOptions { Laps = 3, FinishCountdownSeconds = 90f, LastKartSeconds = 90f });     // every kart finishes (items spread the field)
         var seen = new HashSet<(int, string, int)>();
         rr.Run(400 * 60, _ => Collect((RallyFrame)rr.G.Snapshot(), seen));
         // fell and respawn come from a hand-driven kart

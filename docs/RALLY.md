@@ -66,7 +66,9 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
    pressed" after the phone's screen was turned off and on). When the page comes back (hidden then visible, shown from the back/forward
    cache, or a frame more than 1 s after the last), every hold is let go (fingers on the screen when it went off never send their touchend;
    a thumb still on the gas is held again on its next move) and the prediction starts over from the server's newest kart
-   (`Predictor.resume`: the views that piled up in the socket come in a burst, the last one wins). The connection no longer takes a ping
+   (`Predictor.resume`: the views that piled up in the socket come in a burst, the last one wins). The predictor also resumes by itself when
+   a view arrives more than 1 s after the last frame (the backlog often comes before the page's visibilitychange; its last views passed the
+   stale-view check and snapped the kart to an old place); a stalled tunnel keeps the frames running, so the stale check handles that. The connection no longer takes a ping
    sent before the page came back (or any round trip over 3 s) for the link's round trip (`connection.js _rttSample`): such a "round trip"
    was the freeze, seconds long, and the prediction ran its shadow kart that far behind the server's, so every view missed by metres (snap,
    replay, snap back). The predictor also caps the round trip it believes at 600 ms. The server drops a hidden phone's last input
@@ -78,12 +80,13 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
 - **Laps and progress.** Progress is a continuous distance `Tot` along the centreline, negative on the grid. A lap counts when `Tot` passes
   `(lapsDone + 1) * length` and every checkpoint has been passed. The finish time is interpolated to the millisecond.
 - **Finish.** The first finisher starts a 30 s countdown (`RallyOptions.FinishCountdownSeconds`, event `lastCall`); the race ends when
-  everyone has finished or quit, when it runs out, or at the 900 s cap. Results: finishers by time (equal millisecond = shared place), then
+  everyone has finished or quit, when it runs out, or at the 900 s cap. Once every kart but one (of two or more) is over the line, the
+  last one gets 10 s (`LastKartSeconds`, event `lastKart`; the countdown is cut, never lengthened) and is then placed by its distance. Results: finishers by time (equal millisecond = shared place), then
   the rest by distance covered, quitters last (`JingleRally.ResultKey`). Finished karts drive on by autopilot and become ghosts.
 - **Practice** never finishes and never ends: laps count, falls respawn, nothing is scored or called (no overtakes, no finish, no ghost start).
 - **Ghost.** Karts pass through each other for the first 5 s of a race (`GhostSeconds`) and for 1.5 s after a respawn.
-- **No guard rails (verge).** No rail at the side of the road; the trees, posts and props standing on the verge are solid ("Solid props and arms" below). Beyond the road edge the kart drives on a soft verge: grip x0.55, top speed x0.62 (the car's off-road stat gives back half of the loss), drag 0.6 per second, so a Dasher that leaves the road settles at about 12 m/s (road 26) and is never stopped. Cutting a corner over the verge loses time (measured 1.3 to 7.8 s per corner against the road line, `RallyVergeTests`). The verge ends `vergeLimit` metres (default 18) from the centreline: past that the ground ends, the kart falls and is carried back (below), no crash. Ravines and the open edge in Avalanche Pass are the only other drops. Kart against kart collisions stay (rigid bodies, below). Progress is the projection onto the centreline, so a corner cut earns no extra distance, and a projection that jumps along the lap (a verge reaching another stretch of road) is ignored (`PostKart`); the validator forbids such tracks. The old `wall` and `shoulder` edges still exist for other tracks and tests.
-- **Falls.** Off an open edge, past the end of a verge or into a ravine: 0.83 s of falling, then the elf carries the kart to the last respawn point (2.5 s in total).
+- **No guard rails (verge).** No rail at the side of the road; the trees, posts and props standing on the verge are solid ("Solid props and arms" below). Beyond the road edge the kart drives on a soft verge: grip x0.55, top speed x0.62 (the car's off-road stat gives back half of the loss), drag 0.6 per second, so a Dasher that leaves the road settles at about 12 m/s (road 26) and is never stopped. Cutting a corner over the verge loses time (measured 1.3 to 7.8 s per corner against the road line, `RallyVergeTests`). The verge ends `vergeLimit` metres (default 18) from the centreline. Where the scenery beyond shows open snow, the drivable ground goes on as **land** (`RallyLand`, up to 10 m more, the verge's physics; none at tunnels, bridges, gaps, lake shores, trails, the inside of bends, or near another road, a landmark or an element); the renderers draw the verge strip and the terrain's cornice out to the land's end (`GroundLimitAt`). Past the verge and its land the kart is **out of bounds**: the elf picks it up where it is and carries it back at once (event `fell` with V = 1, no fall through the snow first), no crash. The user: "going off the track is like falling off the cliff when there's clearly land" (`RallyLandTests`). Ravines and the open edge in Avalanche Pass are the only other drops. Kart against kart collisions stay (rigid bodies, below). Progress is the projection onto the centreline, so a corner cut earns no extra distance, and a projection that jumps along the lap (a verge reaching another stretch of road) is ignored (`PostKart`); the validator forbids such tracks. The old `wall` and `shoulder` edges still exist for other tracks and tests.
+- **Falls.** Off an open edge or into a ravine (out of bounds past a verge is no fall, above): 0.83 s of falling, then the elf carries the kart to the last respawn point (2.5 s in total).
   A kart that makes no progress for 12 s is rescued the same way (bots only).
 - **Positions** follow `Tot`, finishers first (by time), quitters last. An overtake is reported only when the new place is held for 0.75 s
   (3 s cooldown per kart).
@@ -248,7 +251,7 @@ Code: `Core/Minigames/Rally/JingleRally.Items.cs` (`RallyItems` table, boxes, us
 | snowball | 16 | 14 | 9 | 5 | thrown at v+32 m/s, 1.8 s, mild homing; spin 0.9 s, keeps 70 % speed |
 | curlingStone | 8 | 10 | 8 | 5 | slides 5 s, bounces off the road edges up to 6 times; spin 1.0 s, 65 % |
 | snowballTrio | 6 | 8 | 7 | 4 | 3 snowballs orbit (each blocks a hit), thrown one by one |
-| robin | 0 | 7 | 10 | 10 | homes on the kart one place ahead (within 200 m); spin 1.1 s, 60 % |
+| robin | 0 | 7 | 10 | 10 | homes on the kart one place ahead (within 200 m); with none in reach (the leader's, or a rival far ahead) it still flies, along the road, and homes on the first rival it sees within 45 m; spin 1.1 s, 60 % |
 | snowOwl | 0 | 0 | 2 | 4 | never to places 1 to 4 or fields under 5; flies the main loop at 62 m/s knocking karts in its path, dives on the leader (spin 1.6 s, 40 %, launched); event `owlDive` |
 | candyCane | 6 | 8 | 8 | 6 | boomerang: out 0.8 s, back to the owner, hits up to 3 karts; event `catch` |
 | cocoaTurbo | 10 | 12 | 10 | 8 | boost 1.6 s |

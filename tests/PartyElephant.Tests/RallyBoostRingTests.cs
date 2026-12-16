@@ -23,7 +23,7 @@ public class RallyBoostRingTests
     private static Dictionary<int, RingStat> Probe(string track, string car, BotSkill skill, int laps, int seed, int n = 6)
     {
         var players = MinigameSimTests.MakePlayers(n);
-        var g = new JingleRally { Options = new RallyOptions { TrackId = track, Laps = laps, Santa = false, Items = false, FinishCountdownSeconds = 60f, Cars = players.ToDictionary(p => p.PlayerId, _ => car) } };
+        var g = new JingleRally { Options = new RallyOptions { TrackId = track, Laps = laps, Santa = false, Items = false, FinishCountdownSeconds = 60f, LastKartSeconds = 60f, Cars = players.ToDictionary(p => p.PlayerId, _ => car) } };
         g.Start(players, seed, false);
         var m = g.Model;
         Assert.DoesNotContain(g.Pieces.Skip(1).SelectMany(p => p.Elements), e => e.Kind == RallyElementKind.BoostRing);    // a shortcut ring: extend this probe

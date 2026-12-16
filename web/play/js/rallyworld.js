@@ -708,9 +708,84 @@ export function elementDraws(main, t, x, z, range = 170, knocks = null) {
 }
 
 // ---------------------------------------------------------------- landmarks
-/** Cheap boxes, cones and spheres for the landmarks of the track file; Santa is a little figure on the hill. */
-export function addLandmarks(g, main, detail = 1) {
+/** How far (m from the centreline) a kart can reach beside sample k of a piece: the verge and its land (RallyLand), a shoulder, or just past the road. */
+function reachAt(p, k) {
+  const sec = p.data.sections[p.section[k]];
+  const r = (e, sgn) => (e === 'verge' ? p.groundLimitAt(k, sgn) : e === 'shoulder' ? p.Half[k] + sec.shoulderWidth : p.Half[k] + 0.8);
+  return Math.max(r(sec.leftEdge, -1), r(sec.rightEdge, 1));
+}
+/** LANDMARK_CLEAR m: the free band the phone keeps between a landmark stand-in and the ground a kart can reach. */
+export const LANDMARK_CLEAR = 2;
+/** True when a disc of radius r at (x, z) keeps LANDMARK_CLEAR off every road, verge and land (any piece, any height: a stand-in is a solid-looking lump). */
+export function clearOfDrivable(main, x, z, r) {
+  for (const p of main.pieces) {
+    for (let k = 0; k < p.count; k++) {
+      const dx = p.X[k] - x, dz = p.Z[k] - z, need = r + reachAt(p, k) + LANDMARK_CLEAR;
+      if (dx * dx + dz * dz < need * need) return false;
+    }
+  }
+  return true;
+}
+/** Plan radius (m) of a landmark's stand-in as addLandmarks draws it (the solid part near the ground; a fir's crown is high above the karts). */
+export function standInRadius(lm) {
+  const h = lm.height || 20;
+  switch (lm.kind) {
+    case 'christmasTree': return 0.07 * h;
+    case 'santa': return 4.1 * (h / 12);
+    case 'rocketSleigh': return 0.75 * Math.max(12, h * 1.1);
+    case 'lakeLodge': return 0.62 * Math.max(14, h * 1.2);
+    case 'gingerbreadWindmill': return 0.3 * h;
+    case 'workshop': case 'gingerbreadVillage': return 0;        // checked part by part
+    default: return 2.9;
+  }
+}
+/**
+ * Where the phone stands a landmark's stand-in: its own spot when that is clear of the drivable ground, otherwise the nearest clear spot around
+ * it (rings 4 m apart), facing the road. The TV's Santa arches over the road (legs either side, the sack a tunnel, the belt the jump ramp); the
+ * phone's stand-in is a solid figure, and stood on its spot it blocked the road on the approach to Santa's Buckle Leap: the user drove through it.
+ * Returns { x, z, heading, moved }.
+ */
+export function landmarkSpot(main, lm) {
+  const r = standInRadius(lm), x0 = lm.x, z0 = lm.z;
+  if (lm.kind === 'christmasTree' || r <= 0 || clearOfDrivable(main, x0, z0, r)) return { x: x0, z: z0, heading: lm.heading || 0, moved: false };
+  for (let ring = 4; ring <= 200; ring += 4) {
+    const n = Math.max(8, Math.round((ring * 2 * Math.PI) / 6));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI, x = x0 + Math.sin(a) * ring, z = z0 - Math.cos(a) * ring;
+      if (!clearOfDrivable(main, x, z, r)) continue;
+      // face the nearest road
+      let best = Infinity, bx = x0, bz = z0;
+      for (const p of main.pieces) for (let k = 0; k < p.count; k += 2) { const d = (p.X[k] - x) ** 2 + (p.Z[k] - z) ** 2; if (d < best) { best = d; bx = p.X[k]; bz = p.Z[k]; } }
+      return { x, z, heading: Math.atan2(bx - x, -(bz - z)), moved: true };
+    }
+  }
+  return { x: x0, z: z0, heading: lm.heading || 0, moved: false };
+}
+/** The houses of a gingerbread village stand-in: [x, z, radius, scale, yaw index]; a house that would stand on drivable ground is left out. */
+export function villageHouses(main, lm, detail = 1) {
+  const n = detail >= 1 ? 7 : 4, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + 0.5, r = 6 + (i % 3) * 7 + i * 1.5, s = 1 + (i % 3) * 0.35, hx = lm.x + Math.cos(a) * r, hz = lm.z + Math.sin(a) * r, hr = Math.hypot(3.5 * s, 3 * s);
+    if (clearOfDrivable(main, hx, hz, hr)) out.push([hx, hz, hr, s, i]);
+  }
+  return out;
+}
+/** Every solid-looking footprint the phone's landmark stand-ins put on the ground: { id, kind, x, z, r } (the node test checks them against the roads). */
+export function landmarkFootprints(main, detail = 1) {
+  const out = [];
   for (const lm of main.data.landmarks || []) {
+    if (lm.kind === 'gingerbreadVillage') { for (const [x, z, r] of villageHouses(main, lm, detail)) out.push({ id: lm.id, kind: lm.kind, x, z, r }); continue; }
+    if (lm.kind === 'workshop') continue;      // a glass cutaway over the road (four corner towers): no such landmark on the built-in tracks
+    const sp = landmarkSpot(main, lm);
+    out.push({ id: lm.id, kind: lm.kind, x: sp.x, z: sp.z, r: standInRadius(lm), moved: sp.moved });
+  }
+  return out;
+}
+
+/** Cheap boxes, cones and spheres for the landmarks of the track file; Santa is a big figure beside the road (landmarkSpot). */
+export function addLandmarks(g, main, detail = 1) {
+  for (const lm0 of main.data.landmarks || []) {
+    const sp = landmarkSpot(main, lm0), lm = { ...lm0, x: sp.x, z: sp.z, heading: sp.heading };
     const h = lm.height || 20, x = lm.x, y = lm.y || 0, z = lm.z, yawDeg = -(lm.heading || 0) / DEG;
     switch (lm.kind) {
       case 'christmasTree': {
@@ -771,9 +846,7 @@ export function addLandmarks(g, main, detail = 1) {
         break;
       }
       case 'gingerbreadVillage': {
-        const n = detail >= 1 ? 7 : 4;
-        for (let i = 0; i < n; i++) {
-          const a = i * 2.4 + 0.5, r = 6 + (i % 3) * 7 + i * 1.5, s = 1 + (i % 3) * 0.35, hx = x + Math.cos(a) * r, hz = z + Math.sin(a) * r;
+        for (const [hx, hz, , s, i] of villageHouses(main, lm0, detail)) {
           g.box([7 * s, 5 * s, 6 * s], [hx, y + 2.5 * s, hz], col(C.brown), [0, i * 37, 0]);
           g.cyl(0.05, 5.6 * s, 3 * s, [hx, y + 6.4 * s, hz], col(C.icing), 4, [0, 45 + i * 37, 0]);
           g.box([1.4 * s, 2.4 * s, 0.3], [hx, y + 1.2 * s, hz], col(C.red), [0, i * 37, 0]);

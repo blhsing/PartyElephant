@@ -1112,9 +1112,15 @@ export async function createTrapdoor3D(opts = {}) {
     if (slowFrames > 60) { slowFrames = 0; if (dprCap > 1) { dprCap = Math.max(1, dprCap - 0.25); resize(); } }
     if (!opts.level && watch.feed(dt) && (level === 'high' || level === 'standard')) { demoteModels('slow'); setLevel('low'); watch.slow = false; watch.under = 0; watch.hold(5); }
   }
+  let ownHook = null;   // own-avatar prediction (trapdoorscreen.js): { own(now, streamMe) -> fields to draw instead | null } (setOwn)
   function frame(now, dt) {
     if (!W) resize();
     const s = stream.sample(now);
+    if (s && ownHook && meId != null) {
+      const j = s.pl.findIndex((p) => p.id === meId);
+      const o = ownHook.own(now, j >= 0 ? s.pl[j] : null);
+      if (o && j >= 0) s.pl[j] = { ...s.pl[j], ...o };
+    }
     if (!s) {
       // nothing yet: the empty stage turning slowly (also the first frame for screenshots)
       if (!built) buildRing(2.2, ro);
@@ -1144,6 +1150,8 @@ export async function createTrapdoor3D(opts = {}) {
     feed(m) { stream.feed(m, performance.now()); },
     resetStream() { stream.reset(); },
     setLink(kind) { stream.setLink(kind); },
+    /** Own-avatar prediction hook (trapdoorpredict.js): own(now, streamMe) returns the own player's fields to draw instead of the stream's. */
+    setOwn(hook) { ownHook = hook || null; },
     get level() { return level; },
     setLevel,
     probe: () => ({ ...dbg, renderN: stream.renderN, ro, glbReady: glb.ready, floorTex: !!floorTex.d, parts: parts.length, runners: runners.size }),

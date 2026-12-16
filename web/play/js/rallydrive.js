@@ -338,6 +338,9 @@ const STALE_MS = 300;
 export const MAX_RTT_MS = 600;
 /** After a resume, the server views arriving within this long (ms) are taken as they are (the burst that piled up while the page was away). */
 const RESYNC_MS = 120;
+/** A view arriving this long (ms) after the last frame ran the prediction means the page was frozen (screen off) and is waking up: the views
+ *  that piled up meanwhile come now, before the page's own resume (visibilitychange) runs, so the predictor resumes by itself. */
+const AWAY_MS = 1000;
 const snapOf = (k, tick) => ({ tick, x: k.x, y: k.y, z: k.z, psi: k.psi, vx: k.vx, vy: k.vy, vz: k.vz, om: k.om, gr: k.grounded ? 1 : 0, dr: k.drifting ? k.driftTier * k.driftDir : 0, df: k.drifting ? 1 : 0, bo: k.boostTicks > 0 ? 1 : 0 });
 export class Predictor {
   /** @param model TrackModel */
@@ -377,6 +380,7 @@ export class Predictor {
     this.reset();
     this._recent = null; this._base = null; this._offs = null; this._mis = null;
     this.lastNow = nowMs; this.acc = 0;
+    this._lastK = null; this._lateSince = null;
     this._resyncUntil = nowMs + RESYNC_MS;
     this.stats.resumes = (this.stats.resumes || 0) + 1;
   }
@@ -472,6 +476,10 @@ export class Predictor {
   /** The server's own-kart view `me` (tick `serverTick` of the server) arrived at `nowMs`. */
   onServer(me, serverTick = null, nowMs = 0) {
     if (this.frozen && this.have) { this._frozenView = { me, tick: serverTick }; return; }
+    // waking up from a frozen page (no frame for a second, then the socket's backlog): the backlog is not compared with the prediction from
+    // before the freeze (its last views are fresh enough to pass the stale check and snapped the kart to an old place); start over from it.
+    // A stalled tunnel (rally-steer-lag) keeps the frames running: that is the stale check's case, not this one
+    if (this.have && this.lastNow > 0 && nowMs - this.lastNow > AWAY_MS && nowMs > (this._resyncUntil ?? -1)) this.resume(nowMs);
     this._sync(serverTick, nowMs);
     const k = this.kart;
     if (this.owned(me.s) || me.tb || me.ap) { this._own(me, serverTick); return; }          // falling, carried, finished, gone, rolling over, on the victory autopilot: the server owns the kart

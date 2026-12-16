@@ -32,6 +32,50 @@ public sealed class HttpTunnelSession : Stream
     public Task Ended => _ended.Task;
     public bool IsEnded => _ended.Task.IsCompleted;
     public long Requests;
+    // debug counters (/_tunnel/status): requests by kind, bytes, waiting GETs, resends, slow handling
+    public long Ups, Downs, EmptyDowns, BytesUp, BytesDown, Rewinds, Refused;
+    public int Parked;
+    private long _slowUps, _worstUpMs, _worstLateDownMs;
+    public DateTimeOffset Opened { get; } = DateTimeOffset.UtcNow;
+
+    /// <summary>An up POST took this long here (body read and handed on): over 100 ms counts as slow.</summary>
+    public void UpHandled(long ms)
+    {
+        if (ms > 100) Interlocked.Increment(ref _slowUps);
+        long w;
+        while (ms > (w = Interlocked.Read(ref _worstUpMs)) && Interlocked.CompareExchange(ref _worstUpMs, ms, w) != w) { }
+    }
+
+    /// <summary>A down GET answered this long after its bytes were queued (0 when they were waiting for it).</summary>
+    public void DownLate(long ms)
+    {
+        long w;
+        while (ms > (w = Interlocked.Read(ref _worstLateDownMs)) && Interlocked.CompareExchange(ref _worstLateDownMs, ms, w) != w) { }
+    }
+
+    public object Debug() => new
+    {
+        id = Id[..8],
+        from = From,
+        ageSeconds = (int)(DateTimeOffset.UtcNow - Opened).TotalSeconds,
+        idleMs = (long)Idle.TotalMilliseconds,
+        requests = Interlocked.Read(ref Requests),
+        ups = Interlocked.Read(ref Ups),
+        downs = Interlocked.Read(ref Downs),
+        emptyDowns = Interlocked.Read(ref EmptyDowns),
+        parkedNow = Volatile.Read(ref Parked),
+        bytesUp = Interlocked.Read(ref BytesUp),
+        bytesDown = Interlocked.Read(ref BytesDown),
+        downWritten = Down.Written,
+        downSent = Down.Dispatched,
+        downAcked = Down.Acked,
+        upReceived = Up.Received,
+        rewinds = Interlocked.Read(ref Rewinds),
+        refused = Interlocked.Read(ref Refused),
+        slowUps = Interlocked.Read(ref _slowUps),
+        worstUpMs = Interlocked.Read(ref _worstUpMs),
+        worstDownAnswerMs = Interlocked.Read(ref _worstLateDownMs),
+    };
 
     public TimeSpan Idle => Volatile.Read(ref _active) > 0 ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref _lastSeen));
 
@@ -123,6 +167,9 @@ public sealed class HttpTunnelSessions : IDisposable
 
     public int Count => _sessions.Count;
 
+    /// <summary>Debug counters of every session (/_tunnel/status; no secrets).</summary>
+    public IEnumerable<object> Debug() => _sessions.Values.OrderBy(s => s.Opened).Select(s => s.Debug());
+
     public void Dispose() => _sweep.Dispose();
 
     private void Sweep()
@@ -161,7 +208,8 @@ public sealed class HttpTunnelSessions : IDisposable
         switch (verb)
         {
             case "up" when HttpMethods.IsPost(method): await UpAsync(context, session); break;
-            case "down" when HttpMethods.IsGet(method): await DownAsync(context, session); break;
+            // GET with a query string, or POST with the parameters in headers (HttpTunnelProtocol.DownPost: no query, sooner through Skyhigh)
+            case "down" when HttpMethods.IsGet(method) || HttpMethods.IsPost(method): await DownAsync(context, session); break;
             case "close" when HttpMethods.IsPost(method):
                 if (_sessions.TryRemove(id, out _)) _log.Write($"http session {Short(id)} closed by the origin");
                 session.Abort();
@@ -180,6 +228,7 @@ public sealed class HttpTunnelSessions : IDisposable
         _opened(session);
         _log.Write($"http session {Short(id)} opened from {session.From} ({_sessions.Count} sessions)");
         context.Response.Headers[HttpTunnelProtocol.SessionHeader] = id;
+        context.Response.Headers[HttpTunnelProtocol.FeaturesHeader] = HttpTunnelProtocol.DownPost;
         context.Response.ContentType = "text/plain";
         await context.Response.WriteAsync(id);
     }
@@ -188,6 +237,8 @@ public sealed class HttpTunnelSessions : IDisposable
 
     private static async Task UpAsync(HttpContext context, HttpTunnelSession session)
     {
+        var started = Environment.TickCount64;
+        Interlocked.Increment(ref session.Ups);
         var request = context.Request;
         var response = context.Response;
         if (Long(request.Headers[HttpTunnelProtocol.AckHeader]) is { } ack) session.Down.Ack(ack);
@@ -208,32 +259,49 @@ public sealed class HttpTunnelSessions : IDisposable
         catch (FormatException) { response.StatusCode = 400; return; }
         if (!session.IsEnded && !await session.Up.AcceptAsync(offset, data, context.RequestAborted))
         {
+            Interlocked.Increment(ref session.Refused);
             response.StatusCode = 503;      // too far ahead of a missing range: the origin sends it again
             return;
         }
         response.Headers[HttpTunnelProtocol.AckHeader] = session.Up.Received.ToString();
         response.ContentLength = 0;
+        Interlocked.Add(ref session.BytesUp, data.Length);
+        session.UpHandled(Environment.TickCount64 - started);
     }
 
     private static async Task DownAsync(HttpContext context, HttpTunnelSession session)
     {
+        Interlocked.Increment(ref session.Downs);
+        Interlocked.Increment(ref session.Parked);
+        try { await DownWaitAsync(context, session); }
+        finally { Interlocked.Decrement(ref session.Parked); }
+    }
+
+    private static async Task DownWaitAsync(HttpContext context, HttpTunnelSession session)
+    {
+        // the parameters: in headers (POST, HttpTunnelProtocol.DownPost) or in the query string (GET)
         var query = context.Request.Query;
+        var headers = context.Request.Headers;
+        string? Param(string header, string name) => headers[header] is { Count: > 0 } h ? h.ToString() : query[name].ToString();
         var down = session.Down;
-        if (Long(query["ack"]) is { } ack) down.Ack(ack);
-        if (query["rewind"] == "1") down.Rewind();      // an answer was lost on the way: send everything unacknowledged again
-        var wait = TimeSpan.FromSeconds(Math.Clamp(Long(query["wait"]) ?? 10, 0, 25));
-        var base64 = query["enc"] == "b64";
+        if (Long(Param(HttpTunnelProtocol.AckHeader, "ack")) is { } ack) down.Ack(ack);
+        if (Param(HttpTunnelProtocol.RewindHeader, "rewind") == "1") { down.Rewind(); Interlocked.Increment(ref session.Rewinds); }     // an answer was lost on the way: send everything unacknowledged again
+        var wait = TimeSpan.FromSeconds(Math.Clamp(Long(Param(HttpTunnelProtocol.WaitHeader, "wait")) ?? 10, 0, 25));
+        var base64 = query["enc"] == "b64" || headers[HttpTunnelProtocol.EncodingHeader] == "base64";
         var deadline = Environment.TickCount64 + (long)wait.TotalMilliseconds;
         var ct = context.RequestAborted;
         var woken = false;
+        long wokenAt = 0;
         while (true)
         {
             var changed = down.Changed;
             // let the writes of one burst (HTTP/2 HEADERS and DATA frames) land in the same answer
-            if (woken) { await Task.Yield(); woken = false; }
-            if (down.Stalled >= HttpTunnelProtocol.ResendAfter) down.Rewind();     // an answer hangs somewhere: send it again
+            if (woken) { await Task.Yield(); woken = false; wokenAt = Environment.TickCount64; }
+            if (down.Stalled >= HttpTunnelProtocol.ResendAfter) { down.Rewind(); Interlocked.Increment(ref session.Rewinds); }     // an answer hangs somewhere: send it again
             if (down.Claim(HttpTunnelProtocol.MaxDownBytes) is { } chunk)
             {
+                if (wokenAt > 0) session.DownLate(Environment.TickCount64 - wokenAt);
+                Interlocked.Add(ref session.BytesDown, chunk.Data.Length);
                 await AnswerAsync(context, session, chunk.Offset, chunk.Data, base64);
                 return;
             }
@@ -245,7 +313,7 @@ public sealed class HttpTunnelSessions : IDisposable
             var left = deadline - Environment.TickCount64;
             if (left <= 0 || ct.IsCancellationRequested)
             {
-                if (!ct.IsCancellationRequested) await AnswerAsync(context, session, down.Dispatched, [], base64);
+                if (!ct.IsCancellationRequested) { Interlocked.Increment(ref session.EmptyDowns); await AnswerAsync(context, session, down.Dispatched, [], base64); }
                 return;
             }
             try

@@ -205,6 +205,49 @@ public class RallyItemsTests
     }
 
     [Fact]
+    public void The_leaders_robin_still_launches_flies_on_along_the_road_and_spares_the_karts_behind()
+    {
+        // the user could not use the robin (追蹤知更鳥): with nobody within 200 m one place ahead the sim refused it and the item stayed in the slot
+        var r = Line(60f, 40f);
+        r.Run(5);
+        Assert.Equal(1, r.G.GetKart(r.Id(0)).Place);
+        r.G.DebugGiveItem(r.Id(0), RallyItems.Robin);
+        r.G.DebugUseItem(r.Id(0));
+        r.Collect();
+        Assert.Contains(r.Events, e => e.K == "itemUse" && e.P == r.Id(0) && (int)(e.V ?? -1) == RallyItems.Robin && e.Q == -1);
+        Assert.Equal(-1, r.G.ItemsOf(r.Id(0)).Slot0);
+        Assert.Equal(1, r.G.ProjectileCount);
+        var f = (RallyFrame)r.G.Snapshot();
+        var pj = Assert.Single(f.Pj!);
+        Assert.Equal(RallyItems.PjRobin, pj.Ty);
+        float s0 = r.G.Model.Project(pj.X, pj.Z, -1).S;
+        r.Run(60);
+        f = (RallyFrame)r.G.Snapshot();
+        pj = Assert.Single(f.Pj!);
+        var tp = r.G.Model.Project(pj.X, pj.Z, -1);
+        Assert.True(r.G.Model.WrapS(tp.S - s0) > 30f, "it flies on ahead along the road");
+        Assert.True(MathF.Abs(tp.D) < tp.Half, "over the road");
+        r.Run(8 * 60);
+        Assert.Equal(0, r.G.ProjectileCount);
+        Assert.DoesNotContain(r.Events, e => e.K == "itemHit");
+    }
+
+    [Fact]
+    public void A_robin_with_its_rival_out_of_reach_launches_anyway_and_homes_in_once_it_sees_one()
+    {
+        var r = Line(40f, 280f);
+        r.Run(5);
+        Assert.Equal(2, r.G.GetKart(r.Id(0)).Place);          // the kart ahead is 240 m up the road: more than the 200 m aim
+        r.G.DebugGiveItem(r.Id(0), RallyItems.Robin);
+        r.G.DebugUseItem(r.Id(0));
+        r.Collect();
+        Assert.Contains(r.Events, e => e.K == "itemUse" && e.P == r.Id(0) && (int)(e.V ?? -1) == RallyItems.Robin);
+        Assert.Equal(1, r.G.ProjectileCount);
+        r.Run(7 * 60, id => id == r.Id(1) ? PlayerInput.Idle : new PlayerInput(0f, 0f, Buttons.A, 0f, 0f, 0f, 0));
+        Assert.True(r.Has("itemHit", r.Id(1), RallyItems.Robin), "it caught the kart up the road");
+    }
+
+    [Fact]
     public void The_snow_owl_flies_to_the_leader_and_dives_on_it()
     {
         var r = Line(20f, 50f, 70f, 90f, 110f, 160f);
@@ -424,7 +467,7 @@ public class RallyItemsTests
     [InlineData(36, 136)]
     public void Bots_still_finish_a_race_with_items_without_long_stalls(int n, int seed)
     {
-        var (ev, ticks, g, players) = BotRace(n, seed, 600, new RallyOptions { Laps = 3, FinishCountdownSeconds = 90f }, BotSkill.Normal, out float stall);
+        var (ev, ticks, g, players) = BotRace(n, seed, 600, new RallyOptions { Laps = 3, FinishCountdownSeconds = 90f, LastKartSeconds = 90f }, BotSkill.Normal, out float stall);
         int falls = ev.Count(e => e.K == "fell");
         string Cause(FrameEvent f)
         {

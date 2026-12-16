@@ -43,7 +43,7 @@ public class RallyRoadEdgeSkirtTests(ITestOutputHelper log)
                 foreach (int side in new[] { -1, 1 })
                 {
                     if ((side < 0 ? sec.LeftEdge : sec.RightEdge) != RallyEdge.Verge) continue;
-                    float lim0 = p.VergeLimit(secIx, p.PositionAt(s0, 0).Half), lim1 = p.VergeLimit(secIx, p.PositionAt(s1, 0).Half);
+                    float lim0 = p.VergeLimit(secIx, p.PositionAt(s0, 0).Half) + p.LandAt(i, side), lim1 = p.VergeLimit(secIx, p.PositionAt(s1, 0).Half) + p.LandAt(i + 1, side);     // with the land (RallyLand), as BuildPiece
                     // the skirt's two columns (as BuildPiece draws them) and its bottom edge between them
                     var f0 = p.PositionAt(s0, side * (lim0 + 0.45f)); var f1 = p.PositionAt(s1, side * (lim1 + 0.45f));
                     var o0 = p.PositionAt(s0, side * (lim0 + 0.85f)); var o1 = p.PositionAt(s1, side * (lim1 + 0.85f));
@@ -89,7 +89,7 @@ public class RallyRoadEdgeSkirtTests(ITestOutputHelper log)
         for (float s = sa; s < sb; s += 1f)
             foreach (int side in new[] { -1, 1 })
             {
-                float lim = m.VergeLimit(secIx, m.PositionAt(s, 0).Half);
+                float lim = m.VergeLimit(secIx, m.PositionAt(s, 0).Half) + m.LandAtS(s, side);
                 var f = m.PositionAt(s, side * (lim + 0.45f)); var o = m.PositionAt(s, side * (lim + 0.85f));
                 float g = field.GridHeight(o.X, o.Z), slab = f.Y - SlabBelowFoot;
                 n++;
