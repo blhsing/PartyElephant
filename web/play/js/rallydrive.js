@@ -16,8 +16,10 @@ const DEG = Math.PI / 180;
 
 // ---------------------------------------------------------------- steering from gravity
 export const STEER_DEAD_DEG = 2;
-/** Full lock angle (degrees) for the three sensitivity steps 0 (relaxed) .. 2 (twitchy). */
-export const STEER_FULL_DEG = [45, 35, 28];
+/** Full lock angle (degrees) for the three sensitivity steps 0 (relaxed) .. 2 (twitchy). Until 2026-12-16 45 / 35 / 28: at the original Rally pace a
+ *  20 degree tilt (half lock then) took 1.6 s to turn a Dasher 45 degrees at top speed, and a phone test found the kart slow to answer the wheel;
+ *  now 1.2 s. Relaxed is the old normal. */
+export const STEER_FULL_DEG = [35, 25, 20];
 /** Below this much gravity in the screen plane (units of g) the phone lies flat: the angle means nothing, keep the last. */
 export const FLAT_G = 0.2;
 export const G = 9.80665;

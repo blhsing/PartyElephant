@@ -8,8 +8,8 @@
 // 2. Stalls: the online tunnel holds everything for 1-4 s now and then (measured through Azure). The views of the stall arrive in a burst;
 //    the shown kart must not jump back to where the server had it seconds ago, nor drop into follow mode (laggy steering) for it.
 import assert from 'node:assert/strict';
-import { KartSim } from '../play/js/rallykart.js';
-import { Predictor } from '../play/js/rallydrive.js';
+import { KartSim, CARS } from '../play/js/rallykart.js';
+import { Predictor, Steering } from '../play/js/rallydrive.js';
 import { RttEstimator } from '../play/js/net/connection.js';
 import { wrapAngle } from '../play/js/rallytrack.js';
 import { modelOf, suiteByName, startOf } from './parity.mjs';
@@ -119,6 +119,34 @@ for (const [label, stall] of Object.entries({ 'views held 1.5 s': { at: 100, len
   report.push({ label: 'inputs and views held 1.5 s', ...r });
   test(`inputs and views held 1.5 s: settles to the server's kart (p95 ${r.p95} m after, ${r.snaps} snaps, follow ${r.follow})`, () => { assert.ok(r.p95 < 1.0, 'p95 ' + r.p95); });
 }
+
+// ---------------------------------------------------------------- the wheel: a usual tilt, through the phone's mapping and smoothing
+console.log('a human tilt (ramped in 0.25 s, held) at top speed, per car: ms to turn 45 degrees');
+/** ms until the car at its Rally top speed has turned 45 degrees for a tilt ramped to `hold` degrees in 0.25 s (Steering: dead zone, full lock, smoothing). */
+function tiltTurn(ci, hold, sens = 1) {
+  const sc = SANTA.scenarios.find((s) => s.name === 'slalom'), top = CARS[ci].top;
+  const r0 = { ...startOf(sc), car: ci, s: 0 }; r0.vx = Math.sin(r0.h) * top * 0.97; r0.vz = -Math.cos(r0.h) * top * 0.97;
+  const k = new KartSim(model, ci); k.load(r0);
+  const w = new Steering(); w.sens = sens;
+  const p0 = k.psi;
+  for (let t = 0; t < 300; t++) {
+    const deg = Math.min(hold, hold * t / 15) * DEG;                          // the phone turned clockwise by deg: up leans right
+    w.feed(Math.cos(Math.PI / 2 - deg), Math.sin(Math.PI / 2 - deg));
+    k.tick(-w.read((t + 1) * MS), 1, 0);                                     // (the wheel reads clockwise negative in UI math axes)
+    if (Math.abs(wrapAngle(k.psi - p0)) >= 45 * DEG) return Math.round((t + 1) * MS);
+  }
+  return Infinity;
+}
+const DEG = Math.PI / 180;
+for (const hold of [15, 20, 25]) {
+  const row = CARS.map((c, ci) => `${c.id} ${tiltTurn(ci, hold)}`);
+  report.push({ tilt: hold, ms: row });
+  console.log(`  tilt ${hold} deg: ` + row.join(', '));
+}
+test('a 20 degree tilt turns a Dasher at top speed 45 degrees within 1.3 s (1.6 s with the old 35 degree full lock)', () => {
+  const ms = tiltTurn(0, 20); assert.ok(ms <= 1300, ms + ' ms');
+  assert.ok(tiltTurn(0, 20, 0) > ms + 250, 'relaxed (the old normal) is clearly slower');
+});
 
 if (process.argv.includes('--report')) for (const r of report) console.log(JSON.stringify(r));
 console.log(`\n${passed} passed, ${failed} failed`);
