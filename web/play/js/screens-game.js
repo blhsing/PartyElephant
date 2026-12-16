@@ -2,7 +2,7 @@
 // round results, podium, finished, internet-provider flow.
 import { h, t, has, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
 import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
-import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe, setBusy, demoRunning } from './store.js';
+import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe, setBusy, demoRunning, hooks } from './store.js';
 import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, stopLoops, preloadSound } from './fx.js';
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
 import { createController, needsMotion } from './controllers.js';
@@ -21,20 +21,22 @@ export const mgName = (mg) => (mg ? (getLang() === 'zh-TW' ? mg.nameZh : mg.name
 const scheme = (mg) => String((mg && mg.controls) || 'stick').toLowerCase();
 
 // ---------------------------------------------------------------- header
+/** The link's i18n key: online mode's one socket to the service reads "Online" instead of "Relay". */
+const linkKey = () => 'conn.' + (S.online && S.link === 'relay' ? 'online' : S.link);
 export function makeHeader(el) {
   let sig = '';
   const badge = () => {
     const k = S.link === 'direct' ? 'wifi' : S.link === 'relay' ? 'cloud' : S.link === 'offline' ? 'offline' : 'hourglass';
     return h('button.badge.' + S.link, {
-      type: 'button', 'aria-label': t('conn.' + S.link),
-      onclick: () => toast(t('conn.' + S.link + '.tip') + (S.conn && S.conn.rtt != null && S.link !== 'offline' ? ` (${S.conn.rtt} ms)` : '')),
-    }, icon(k), h('span', t('conn.' + S.link)));
+      type: 'button', 'aria-label': t(linkKey()),
+      onclick: () => toast(t(linkKey() + '.tip') + (S.conn && S.conn.rtt != null && S.link !== 'offline' ? ` (${S.conn.rtt} ms)` : '')),
+    }, icon(k), h('span', t(linkKey())));
   };
   return {
     update() {
       const me = S.registered && S.you && !S.bye;
       const n = me ? slotOf(S.playerId) : 0;
-      const quiet = !!S.bye || !!S.handoff || (!S.room && !env.dev); // not trying to connect: no connection badge
+      const quiet = !!S.bye || !!S.handoff || (!S.room && !env.dev && !S.online); // not trying to connect: no connection badge
       const s = [me, n, me && tagOfSlot(n), me && S.you.name, me && S.you.avatarId, me && S.you.points, me && S.you.rank, S.link, S.phase, getLang(), me && S.you.isProvider, quiet].join('|');
       if (s === sig) return;
       sig = s;
@@ -190,6 +192,7 @@ export function openSettings(opts = {}) {
     graphicsRow(row),
     resolutionRow(row),
     row('lang', t('settings.language'), h('div.segs', seg('zh-TW', '繁體中文'), seg('en', 'English'))),
+    ...(S.online && hooks.settingsRows ? hooks.settingsRows(row, toggle, slider) : []), // online: Host voice, the signed-in account
     row('volume', t('settings.sfx'), toggle(prefs.sfxOn, (v) => { savePrefs({ sfxOn: v }); applyVolumes(); if (v) play('ready'); }, t('settings.sfx')),
       slider(prefs.sfxVol, (v) => { savePrefs({ sfxVol: v }); applyVolumes(); }, t('settings.sfxVol'))),
     audioInfo.hasMusic && row('music', t('settings.music'), toggle(prefs.musicOn, (v) => { savePrefs({ musicOn: v }); applyVolumes(); }, t('settings.music')),
@@ -202,7 +205,7 @@ export function openSettings(opts = {}) {
   ];
   const info = h('div.set-info',
     S.room && h('span.ticket.mini', t('common.room'), ' ', h('b', S.room)),
-    h('span.conn-line.' + S.link, icon(S.link === 'direct' ? 'wifi' : S.link === 'relay' ? 'cloud' : 'offline'), t('conn.' + S.link + '.tip')));
+    h('span.conn-line.' + S.link, icon(S.link === 'direct' ? 'wifi' : S.link === 'relay' ? 'cloud' : 'offline'), t(linkKey() + '.tip')));
   const canQuit = S.registered && S.you && !S.you.left && !S.bye;
   const wasOpen = settingsSent;
   settingsOpen = sheet([

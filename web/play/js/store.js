@@ -25,7 +25,16 @@ export const S = {
   avatarError: false,
   uplinkAsked: false,
   busyUntil: 0,             // system UI (camera, permission prompt) may cover the page: do not report "hidden"
+  online: false,            // Party Elephant Online (js/online/): no room code and the online service answered
+  tmcName: null,            // online with TMC sign-in: the signed-in person's real name (no name typing)
 };
+/** Online-mode hooks (js/online/online.js fills them; laptop mode leaves them empty): settingsRows(row, toggle, slider) → extra rows,
+ *  signOut(), tvView() — the screens call them only when S.online. */
+export const hooks = {};
+
+const sendTaps = new Set();
+/** Watches what the phone sends (online mode keeps the player's prefs from the picks it makes). */
+export function onSend(f) { sendTaps.add(f); }
 
 const listeners = new Set();
 let queued = false;
@@ -37,7 +46,10 @@ export function changed() {
 }
 export function onChange(f) { listeners.add(f); }
 
-export function send(msg) { return S.conn ? S.conn.send(msg) : false; }
+export function send(msg) {
+  if (sendTaps.size) sendTaps.forEach((f) => { try { f(msg); } catch (e) { console.error(e); } });
+  return S.conn ? S.conn.send(msg) : false;
+}
 export function setBusy(on, ms = 120000) { S.busyUntil = on ? Date.now() + ms : 0; }
 
 /** Registered players (have a name and an avatar), join order. */

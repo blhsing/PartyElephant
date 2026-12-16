@@ -1,7 +1,7 @@
 // Party Elephant phone page: join / edit identity, "That's me" reclaim, sign-in popup hand-off, status screens.
 import { h, t, env, prefs, savePrefs, nameKey, cleanName, getLang, PUBLIC_URL, nameWidth, nameRules, trimToBudget, graphemes } from './base.js';
 import { btn, icon, avatarTile, avatars, avatarName, sheet, toast, toyTitle, garland, pao, tag, slotMarker } from './widgets.js';
-import { S, send, changed, players, slotOf, avatarTaken } from './store.js';
+import { S, send, changed, players, slotOf, avatarTaken, hooks } from './store.js';
 import { play } from './fx.js';
 
 /** The game's name in the phone's language only (never both side by side). */
@@ -82,7 +82,9 @@ function claimSheet(p, hinted) {
 // ---------------------------------------------------------------- join / edit
 export function joinScreen() {
   const editing = S.registered;
-  let name = editing ? S.you.name : (S.you && S.you.name) || prefs.name || '';
+  // online with TMC sign-in: the name is the person's real name (read-only; the server sets it), only the avatar is picked
+  const tmc = !!(S.online && S.tmcName);
+  let name = tmc ? (S.you && S.you.name) || S.tmcName : editing ? S.you.name : (S.you && S.you.name) || prefs.name || '';
   let avatarId = editing ? S.you.avatarId : (S.you && S.you.avatarId) || prefs.avatarId || null;
   let sex = 'all', style = 'all', sentName = null, joining = false, hintShown = false, lastSig = '';
 
@@ -150,7 +152,9 @@ export function joinScreen() {
       !editing && h('div.hero', garland(), pao('bob'), heroTitle()),
       editing && h('h2.title', t('join.editTitle')),
       claimBox,
-      h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), meter, nameMsg),
+      tmc ? h('section.giftbox.card.ol-name', h('div.tab.red', t('join.name')), h('div.ol-name-row', icon('lock'), h('b.name.ol-realname', name)),
+        h('button.linkbtn.ol-notyou', { type: 'button', onclick: () => hooks.signOut && hooks.signOut() }, t('online.join.notYou')))
+        : h('section.giftbox.card', h('div.tab.red', t('join.name')), h('div.name-row', input), meter, nameMsg),
       h('section.giftbox.card.avcard', h('div.tab.green', t('join.avatar')), chips, grid),
       h('div.bar-space')),
     h('div.bottombar', preview, go));
@@ -158,6 +162,7 @@ export function joinScreen() {
   function nameState() {
     const c = cleanName(name);
     if (!c) return 'idle';
+    if (tmc) return 'ok';
     if (S.nameError === 'taken' && nameKey(sentName) === nameKey(c)) return 'taken';
     if (S.nameError === 'invalid' && sentName === c) return 'invalid';
     if (nameWidth(c) > nameRules.budget + 1e-9 || (S.nameError === 'tooLong' && sentName === c)) return 'tooLong';
@@ -211,6 +216,7 @@ export function joinScreen() {
     preview.replaceChildren(avatarTile(avatarId, 52), h('div.bar-name', h('b.name', cleanName(name) || t('join.namePh')), h('span', avatarId ? avatarName(avatarId) : t('join.pickAvatar'))));
   }
   function commitName() {
+    if (tmc) return;
     const c = cleanName(name);
     if (!c || nameState() !== 'ok' || (S.you && S.you.name === c)) return;
     sentName = c;
@@ -222,13 +228,13 @@ export function joinScreen() {
     if (!c || !avatarId) return;
     joining = true; sentName = c; S.nameError = null; S.avatarError = false;
     savePrefs({ name: c, avatarId });
-    if (!S.you || S.you.name !== c) send({ t: 'setName', name: c });
+    if (tmc ? !S.you || !S.you.name : !S.you || S.you.name !== c) send({ t: 'setName', name: c });
     send({ t: 'setAvatar', avatarId });
     refreshBar();
     setTimeout(() => { if (joining) { joining = false; refreshBar(); } }, 2500);
   }
   function refreshClaim() {
-    if (editing) { claimBox.replaceChildren(); return; }
+    if (editing || tmc) { claimBox.replaceChildren(); return; }
     const cands = claimCandidates();
     const sig = cands.map((p) => p.id + p.name + p.avatarId).join(',') + getLang();
     if (claimBox.dataset.sig !== sig) {
