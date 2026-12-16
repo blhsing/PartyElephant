@@ -563,7 +563,7 @@ public partial class JingleRally
                         float sg = k.Vx * tp.Tx + k.Vz * tp.Tz >= 0f ? 1f : -1f;
                         float sp = MathF.Sqrt(k.Vx * k.Vx + k.Vz * k.Vz);
                         float bend = Math.Clamp(1f - MathF.Max(MathF.Abs(k.M.LineCurvature(tp.S + 10f)), MathF.Abs(k.M.LineCurvature(tp.S + 25f))) * 90f, 0f, 1f);
-                        float pull = sp < k.Car.Top * 1.12f ? 40f * bend : 0f;
+                        float pull = sp < k.Car.RallyTop * 1.12f ? 40f * bend : 0f;
                         float side = Math.Clamp((o.Tp.D - tp.D) * 0.3f, -1f, 1f) * (MathF.Abs(tp.D) < tp.Half - 1.5f ? 1f : 0f);
                         k.Vx += (tp.Tx * sg * pull + tp.Nx * side * 6f) * Dt; k.Vz += (tp.Tz * sg * pull + tp.Nz * side * 6f) * Dt;
                         Boost(k, 0.2f, 1f);

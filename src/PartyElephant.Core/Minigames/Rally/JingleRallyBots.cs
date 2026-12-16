@@ -18,7 +18,7 @@ public partial class JingleRally
     {
         float g = MathF.Round(gripUse * 25f) / 25f;
         float aLat = TyreGrip * k.Car.Grip * g * g * 0.92f;
-        float vTop = MathF.Round(k.Car.Top * topFrac * 50f) / 50f;
+        float vTop = MathF.Round(k.Car.RallyTop * topFrac * 50f) / 50f;
         return m.SpeedProfile(aLat, vTop, BotBrake, 6f);
     }
 
@@ -121,7 +121,7 @@ public partial class JingleRally
         k.BotNoise = k.BotNoise * 0.93f + Gauss(rng) * noiseAmp * 0.25f;
 
         // steering: feed-forward for the line's curvature, plus a correction for what the aim point says beyond that
-        float gripS = RallyTrackModel.SurfaceGrip(k.Surface) * (k.Surface is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil ? k.Car.IceGrip : 1f);
+        float gripS = RallyTrackModel.SurfaceGrip(k.Surface) * (k.Surface is RallySurface.Ice or RallySurface.Icing or RallySurface.Oil ? k.Car.RallyIceGrip : 1f);
         float aGrip = gripS * TyreGrip * k.Car.Grip;
         float yawMax = MathF.Max(MathF.Min(k.Car.Yaw * Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f), 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f)), 0.3f * k.Car.Yaw);
         float kappa = m.LineCurvature(s + 0.2f * MathF.Max(speed, 6f));
@@ -485,7 +485,7 @@ public partial class JingleRally
         {
             float rel = js - s;
             if (!m.IsOpen) rel -= MathF.Round(rel / L) * L;
-            if (rel > -6f && rel < 55f) return MathF.Min(k.Car.Top * 0.97f, 23.5f);
+            if (rel > -6f && rel < 55f) return MathF.Min(k.Car.RallyTop * 0.97f, 23.5f);
         }
         return 0f;
     }

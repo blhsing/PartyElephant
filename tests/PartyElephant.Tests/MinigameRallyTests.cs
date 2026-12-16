@@ -570,10 +570,10 @@ public class MinigameRallyTests
             rig.Place(0, rig.M.StartS - 97f, 0, 0);
             rig.Drive(60 * 4, _ => (Buttons.A, 0f));
             float v4 = rig.K().Forward;
-            rig.Drive(30, _ => (Buttons.A, 0f));
+            rig.Drive(90, _ => (Buttons.A, 0f));
             float vTop = rig.K().Forward;
-            _out.WriteLine($"{car.Id}: 4 s {v4:F1} m/s, top {vTop:F1} (stat {car.Top})");
-            Assert.InRange(vTop, car.Top * 0.9f, car.Top + 0.5f);
+            _out.WriteLine($"{car.Id}: 4 s {v4:F1} m/s, top {vTop:F1} (Rally top {car.RallyTop})");
+            Assert.InRange(vTop, car.RallyTop * 0.9f, car.RallyTop + 0.5f);
             Assert.True(v4 > vTop * 0.6f);
         }
         var r = new Rig();
