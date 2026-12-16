@@ -4,7 +4,9 @@
 // size budget, the prop placement (deterministic, nothing on or beside any road, every key in the pack) and the look table's shape.
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { TrackModel } from '../play/js/rallytrack.js';
+import { TrackModel, mirrorTrack } from '../play/js/rallytrack.js';
+import { buildTrackGeo } from '../play/js/rally3d.js';
+import { hex } from '../play/js/gl3d.js';
 import { TerrainField, buildTerrainGeo, trackSeed } from '../play/js/rallyterrain.js';
 import { placeProps } from '../play/js/rallyscenery.js';
 import { SKY, LAYERS, SURFACES, SCATTER, OBSTACLES } from '../play/js/rallylook.js';
@@ -26,6 +28,46 @@ test('look: 11 layers, every surface on a layer, sky key points in order', () =>
   for (const lv of Object.values(SCATTER)) for (const k of Object.keys(lv.mix)) assert.ok(info[k], 'scatter key ' + k);
   for (const o of Object.values(OBSTACLES)) for (const k of o.keys) assert.ok(info[k], 'obstacle key ' + k);
 });
+
+// road paint (centre dashes, kerbs) on the road cells' own triangles: a separate quad folded along its own diagonal sank under a banking road
+// (the zig-zag dashes); every paint vertex must lie a few mm above the road triangle under it, never below, on both tracks and their mirrors
+for (const [name, mirror] of [['toyland-circuit', false], ['santa-workshop-run', false], ['santa-workshop-run', true]]) {
+  test(`${name}${mirror ? ' (mirrored)' : ''}: road paint lies on the road surface`, () => {
+    const json = JSON.parse(fs.readFileSync(new URL(`../play/data/rally/${name}.json`, import.meta.url), 'utf8'));
+    const model = new TrackModel(mirror ? mirrorTrack(json) : json);
+    for (const skin of [false, true]) {
+      const g = buildTrackGeo(model, 1, null, skin);
+      const isCol = (v, c) => Math.abs(g.col[v * 4] - c[0]) < 1e-6 && Math.abs(g.col[v * 4 + 1] - c[1]) < 1e-6 && Math.abs(g.col[v * 4 + 2] - c[2]) < 1e-6;
+      const road = [], paintV = new Set(), white = hex('FFFFFF'), dash = skin ? hex(SURFACES.centreLine.col) : white;
+      for (let t = 0; t < g.idx.length; t += 3) {
+        const [a, b, c] = [g.idx[t], g.idx[t + 1], g.idx[t + 2]];
+        if ([a, b, c].every((v) => isCol(v, dash))) { paintV.add(a); paintV.add(b); paintV.add(c); }
+        else road.push([a, b, c]);
+      }
+      const P = (v) => [g.pos[v * 3], g.pos[v * 3 + 1], g.pos[v * 3 + 2]];
+      const grid = new Map(), key = (x, z) => Math.floor(x / 4) * 100000 + Math.floor(z / 4);
+      for (const tri of road) { const c = tri.map(P), x0 = Math.min(...c.map((p) => p[0])), x1 = Math.max(...c.map((p) => p[0])), z0 = Math.min(...c.map((p) => p[2])), z1 = Math.max(...c.map((p) => p[2]));
+        if (x1 - x0 > 30 || z1 - z0 > 30) continue;
+        for (let x = Math.floor(x0 / 4); x <= Math.floor(x1 / 4); x++) for (let z = Math.floor(z0 / 4); z <= Math.floor(z1 / 4); z++) { const k = x * 100000 + z; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); } }
+      let checked = 0, worst = Infinity;
+      for (const v of paintV) {
+        const p = P(v); let best = null;
+        for (const c of grid.get(key(p[0], p[2])) || []) {
+          // inside the triangle in x / z (with a hair of slack for vertices on an edge), its height there
+          const [A, B, C] = c, d = (B[0] - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (B[2] - A[2]); if (Math.abs(d) < 1e-9) continue;
+          const u = ((p[0] - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (p[2] - A[2])) / d, w = ((B[0] - A[0]) * (p[2] - A[2]) - (p[0] - A[0]) * (B[2] - A[2])) / d;
+          if (u < -1e-4 || w < -1e-4 || u + w > 1 + 1e-4) continue;
+          const y = A[1] + (B[1] - A[1]) * u + (C[1] - A[1]) * w;
+          if (Math.abs(p[1] - y) < 0.5 && (best == null || y < best)) best = y;        // the road cell: the lowest surface (other paint may lie above)
+        }
+        if (best == null) continue;
+        checked++; worst = Math.min(worst, p[1] - best);
+      }
+      assert.ok(checked > 200, 'dash vertices checked ' + checked);
+      assert.ok(worst > 0.004, `a dash vertex ${(worst * 100).toFixed(1)} cm against the road (skin ${skin})`);
+    }
+  });
+}
 
 for (const name of ['toyland-circuit', 'santa-workshop-run']) {
   const model = new TrackModel(JSON.parse(fs.readFileSync(new URL(`../play/data/rally/${name}.json`, import.meta.url), 'utf8')));
