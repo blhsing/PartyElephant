@@ -14,6 +14,12 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File deploy\deploy-azure.ps1              # full deploy
 #   powershell -NoProfile -ExecutionPolicy Bypass -File deploy\deploy-azure.ps1 -StaticOnly  # web/play only, no restart
 #   ... -HostKey <key>   writes Cloud:HostKey (laptops must then send it: Transport:HostKey / PE_HOST_KEY)
+#
+# Party Elephant Online (src\PartyElephant.Cloud\Tunnel): a full deploy writes Tunnel:Key into appsettings.Local.json, read
+# from the credential inventory row "PartyElephant prod internet tunnel key" on room b (D:\source\credentials\README.md,
+# through .local\roomb.ps1). The key stays in memory and in that file only; it is never printed, and the local copies in
+# publish\ are deleted after the upload. The other settings already in the deployed appsettings.Local.json (Cloud:HostKey)
+# are kept. -SkipTunnelKey deploys without touching the tunnel key.
 param(
     [string]$ResourceGroup = "OfficialWebsite",
     [string]$Site = "test-officialWebSite",
@@ -22,6 +28,10 @@ param(
     [string]$PublicUrl = "https://test-officialwebsite.azurewebsites.net",
     [switch]$StaticOnly,
     [string]$HostKey,
+    [string]$TunnelKeyRow = "PartyElephant prod internet tunnel key",
+    [string]$CredentialsPath = 'D:\source\credentials\README.md',   # on room b
+    [string]$RoomB = (Join-Path $PSScriptRoot "..\.local\roomb.ps1"),
+    [switch]$SkipTunnelKey,
     [switch]$SkipVerify
 )
 $ErrorActionPreference = "Stop"
@@ -53,6 +63,30 @@ function Assert-Neighbours([string]$when) {
     $mp = Test-Url "$PublicUrl/MeetingPal/health"   # API-only app: its root path is a 404 by design
     Write-Host "  $when /relay/health -> $relay, /MusicGenerator/ -> $mg, /MeetingPal/health -> $mp"
     return ($relay -eq 200 -and $mg -eq 200 -and $mp -eq 200)
+}
+
+# The tunnel key from the inventory row on room b (cell 6, as AIServicesPortal deploy\internet-front reads it). Returned in memory only.
+function Get-TunnelKey {
+    if (-not (Test-Path -LiteralPath $RoomB)) { throw "No room b helper at $RoomB (needed for the tunnel key; or pass -SkipTunnelKey)" }
+    $remote = @"
+`$row = [IO.File]::ReadAllLines('$CredentialsPath', [Text.Encoding]::UTF8) | Where-Object { `$_.StartsWith('| $TunnelKeyRow |') } | Select-Object -First 1
+if (-not `$row) { 'NOROW' } else { 'KEY:' + `$row.Split('|')[6].Trim() }
+"@
+    $out = @(& $RoomB -Command $remote)
+    if ($out -contains 'NOROW') { throw "No '$TunnelKeyRow' row in $CredentialsPath on room b (add it, or pass -SkipTunnelKey)" }
+    $line = $out | Where-Object { "$_" -like "KEY:*" } | Select-Object -First 1
+    if (-not $line -or "$line".Length -lt 20) { throw "Could not read the tunnel key from room b (row '$TunnelKeyRow')" }
+    return "$line".Substring(4)
+}
+
+# Sets $obj.$section.$name, keeping whatever else the section holds.
+function Set-Setting($obj, [string]$section, [string]$name, [string]$value) {
+    if (-not $obj.Contains($section) -or $null -eq $obj[$section]) { $obj[$section] = [ordered]@{} }
+    $s = $obj[$section]
+    if ($s -is [System.Management.Automation.PSCustomObject]) {
+        $h = [ordered]@{}; foreach ($p in $s.PSObject.Properties) { $h[$p.Name] = $p.Value }; $s = $h; $obj[$section] = $s
+    }
+    $s[$name] = $value
 }
 
 Write-Host "== check neighbours before =="
@@ -102,8 +136,23 @@ else {
     if (-not (Test-Path (Join-Path $publish "web.config"))) { throw "web.config missing from the publish output" }
     if (-not (Test-Path (Join-Path $publish "PartyElephant.Cloud.exe"))) { throw "PartyElephant.Cloud.exe missing from the publish output" }
     Get-ChildItem -LiteralPath $publish -Recurse -Filter *.pdb | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
-    if ($HostKey) {
-        @{ Cloud = @{ HostKey = $HostKey } } | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $publish "appsettings.Local.json") -Encoding UTF8
+    $localSettings = Join-Path $publish "appsettings.Local.json"
+    if ($HostKey -or -not $SkipTunnelKey) {
+        # start from the deployed file so a setting this run does not write (Cloud:HostKey) survives; its values are never printed
+        $settings = [ordered]@{}
+        try {
+            $deployed = Invoke-RestMethod -Uri "$Scm/api/vfs/site/$folder/appsettings.Local.json" -Headers $auth
+            if ($deployed -is [string]) { $deployed = $deployed | ConvertFrom-Json }
+            foreach ($p in $deployed.PSObject.Properties) { $settings[$p.Name] = $p.Value }
+            Write-Host "  keeping the deployed appsettings.Local.json sections: $(@($settings.Keys) -join ', ')"
+        }
+        catch { Write-Host "  no deployed appsettings.Local.json yet" }
+        if ($HostKey) { Set-Setting $settings "Cloud" "HostKey" $HostKey }
+        if (-not $SkipTunnelKey) {
+            Write-Host "== tunnel key (inventory row '$TunnelKeyRow' on room b; not printed) =="
+            Set-Setting $settings "Tunnel" "Key" (Get-TunnelKey)
+        }
+        [IO.File]::WriteAllText($localSettings, ($settings | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
     }
     $zip = Join-Path $repo "publish\partyelephant-azure.zip"
     New-Zip $publish $zip
@@ -132,7 +181,9 @@ else {
     }
 
     Write-Host "== upload =="
-    Invoke-RestMethod -Method Put -Uri "$Scm/api/zip/site/$folder/" -Headers $auth -InFile $zip -ContentType "application/zip" -TimeoutSec 600 | Out-Null
+    # the keys are in the publish folder and the zip only until the upload is done
+    try { Invoke-RestMethod -Method Put -Uri "$Scm/api/zip/site/$folder/" -Headers $auth -InFile $zip -ContentType "application/zip" -TimeoutSec 600 | Out-Null }
+    finally { foreach ($f in $localSettings, $zip) { if (Test-Path -LiteralPath $f) { Remove-Item -LiteralPath $f -Force } } }
 
     Write-Host "== virtual application $virtualPath =="
     $configUrl = "https://management.azure.com/subscriptions/$Subscription/resourceGroups/$ResourceGroup/providers/Microsoft.Web/sites/$Site/config/web?api-version=2023-12-01"
@@ -174,5 +225,8 @@ if (-not $SkipVerify) {
     if ($root -notmatch 'id="boot"') { throw "$virtualPath/ does not serve the phone page (got: $("$root".Substring(0, [Math]::Min(120, "$root".Length))))" }
     Write-Host "  $virtualPath/ serves the phone page"
     Write-Host "  $virtualPath/js/net/connection.js -> $(Test-Url "$PublicUrl$virtualPath/js/net/connection.js")"
+    # Party Elephant Online: informational only (the service on aiservices reconnects by itself within about 30 s of the restart)
+    try { $ts = Invoke-RestMethod -Uri "$PublicUrl$virtualPath/_tunnel/status" -TimeoutSec 30; Write-Host "  $virtualPath/_tunnel/status: connected $($ts.connected) ($($ts.connections) connections)" }
+    catch { Write-Warning "$virtualPath/_tunnel/status does not answer: $($_.Exception.Message)" }
     if (-not (Assert-Neighbours "after:")) { throw "a neighbour app does not answer after the deploy: check now" }
 }
