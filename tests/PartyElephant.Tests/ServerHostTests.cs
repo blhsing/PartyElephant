@@ -139,6 +139,23 @@ public sealed class ServerHostTests : IDisposable
         var st = _t.To(a, "state").Last();
         Assert.Equal("roundResults", st.GetProperty("phase").GetString());
         Assert.True(st.TryGetProperty("lastResults", out _));
+        // "next round in": whole seconds plus the exact time left, which the phone counts down from (the state is not resent
+        // every second in round results; a phone showing phaseEndsIn as it came stood still)
+        double secs = st.GetProperty("phaseEndsIn").GetDouble();
+        Assert.True(st.TryGetProperty(PhoneStateClock.Field, out var ms), "phaseEndsMs in the round-results state");
+        Assert.InRange(ms.GetDouble(), Math.Max(1, (secs - 1) * 1000), secs * 1000);
+    }
+
+    [Fact]
+    public void Phone_state_clock_stamps_the_exact_time_left_first()
+    {
+        Assert.Equal("{\"phaseEndsMs\":13950,\"t\":\"state\",\"phaseEndsIn\":14}", PhoneStateClock.Stamp("{\"t\":\"state\",\"phaseEndsIn\":14}", 13.9504));
+        Assert.Equal("{\"phaseEndsMs\":0}", PhoneStateClock.Stamp("{}", -0.2));
+        Assert.Equal("{\"t\":\"state\"}", PhoneStateClock.Stamp("{\"t\":\"state\"}", null));
+        Assert.Equal("{\"t\":\"state\"}", PhoneStateClock.Stamp("{\"t\":\"state\"}", double.NaN));
+        using var doc = JsonDocument.Parse(PhoneStateClock.Stamp("{\"t\":\"state\",\"phase\":\"podium\"}", 19.5));
+        Assert.Equal(19500, doc.RootElement.GetProperty("phaseEndsMs").GetInt32());
+        Assert.Equal("podium", doc.RootElement.GetProperty("phase").GetString());
     }
 
     [Fact]

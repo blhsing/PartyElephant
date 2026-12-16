@@ -2,7 +2,7 @@
 // round results, podium, finished, internet-provider flow.
 import { h, t, has, env, prefs, savePrefs, getLang, setLang, clamp } from './base.js';
 import { btn, iconBtn, icon, avatarTile, avatarFull, slotMarker, slotInfo, sheet, confirmSheet, toast, toyTitle, garland, pao, tag, ICONS } from './widgets.js';
-import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe, setBusy, demoRunning, hooks } from './store.js';
+import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe, setBusy, demoRunning, hooks, phaseSecondsLeft } from './store.js';
 import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, stopLoops, preloadSound } from './fx.js';
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
 import { createController, needsMotion } from './controllers.js';
@@ -582,7 +582,7 @@ export function resultsScreen() {
   return {
     el,
     update() {
-      const n = S.st.phaseEndsIn;
+      const n = phaseSecondsLeft(); // counted down on the phone (the server does not resend the state every second here)
       next.textContent = S.st.lastRound ? t('results.final') : n != null ? t('results.next', { n }) : '';
       const s = sigOf(ranking().map((p) => [p.id, p.points, p.rank, p.left]));
       if (s !== sig) { sig = s; list.replaceChildren(rankList((p) => (deltas.has(p.id) ? deltas.get(p.id) : null))); }

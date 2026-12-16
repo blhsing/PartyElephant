@@ -2,7 +2,7 @@
 import { connect } from './net/connection.js';
 import { h, t, env, prefs, savePrefs, loadI18n, getLang, setLang, setNameRules } from './base.js';
 import { loadAvatars, toast, watchNames } from './widgets.js';
-import { S, send, changed, onChange, inMinigame, isMe, hooks } from './store.js';
+import { S, send, changed, onChange, inMinigame, isMe, hooks, phaseSecondsLeft } from './store.js';
 import { play, haptic, flash, keepAwake, stopVibration, unlockAudio } from './fx.js';
 import { initPhotos, onPhotoChunk, onPhotoAck, resetPhotoTransfers } from './photos.js';
 import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen, openBrowserSheet, tmcScreen, setHelloBuilder } from './screens-join.js';
@@ -137,7 +137,7 @@ function onMessage(m) {
       if (m.registered && Date.now() - (S.rejectAt || 0) > 1000) { S.nameError = null; S.avatarError = false; }
       break;
     case 'state':
-      S.st = m;
+      S.st = m; S.stAt = performance.now(); shownLeft = phaseSecondsLeft();
       applyState(m);
       break;
     case 'reject':
@@ -193,6 +193,15 @@ function onMessage(m) {
   }
   changed();
 }
+// The phase clock (store.js phaseLeft): the server does not resend `state` every second in every timed phase, so the page
+// re-renders itself whenever the whole seconds shown change (round results "next round in", the podium, the kart pick, …).
+let shownLeft = null;
+setInterval(() => {
+  const n = phaseSecondsLeft();
+  if (n === shownLeft) return;
+  shownLeft = n;
+  changed();
+}, 200);
 function onHaptic(name, strength) {
   // `cooking` repeats every 0.4 s: buzz only (no glow); everything else also glows (the iPhone substitute).
   haptic(name, strength);

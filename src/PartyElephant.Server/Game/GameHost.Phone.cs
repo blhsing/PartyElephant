@@ -415,7 +415,9 @@ public sealed partial class GameHost
             if (json != c.LastStateJson)
             {
                 c.LastStateJson = json;
-                TransportFor(c.ConnId)?.Send(c.ConnId, el);
+                // + the exact time left (not part of the change check: it changes every tick)
+                var stamped = view.PhaseEndsIn is null ? el : JsonDocument.Parse(PhoneStateClock.Stamp(json, view.PhaseEndsIn)).RootElement.Clone();
+                TransportFor(c.ConnId)?.Send(c.ConnId, stamped);
             }
             if (weEl is not null && weJson != c.LastWeJson)
             {
