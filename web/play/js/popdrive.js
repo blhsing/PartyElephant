@@ -1,5 +1,5 @@
 // Party Elephant phone page: Jingle Pop view stream handling (no DOM: runs under node). The drive input (tilt, gas, brake,
-// buttons) is the Rally one (rallydrive.js); this adds the Pop `view` parser, the interpolated rivals with their balloons, the radar list
+// buttons) is the Rally one (rallydrive.js); this adds the Pop `view` parser, the interpolated rivals with their balloons
 // and the own-kart predictor on the Pop arena physics (popkart.js, the same Predictor class as Rally with another kart and another
 // "the server owns this state" rule).
 import { parseSanta } from './santa.js';
@@ -43,24 +43,14 @@ export function parsePopView(m) {
 /** True when item box `i` (arena order for the player count) is down in the view's `bd` words. */
 export const boxDown = (bd, i) => !!bd && !!(bd[(i / 30) | 0] & (1 << i % 30));
 
-/** The Rally interpolated stream of the other karts, with the balloon counts and guards, plus every rival for the radar. */
+/** The Rally interpolated stream of the other karts, with the balloon counts and guards. */
 export class PopOthers extends OthersStream {
   sample(nowMs, delayMs = 100) {
     const out = super.sample(nowMs, delayMs), last = this.buf[this.buf.length - 1];
     if (last) for (const [id, o] of out) { const l = last.near.get(id); if (l) { o.b = l.b; o.iv = l.iv; o.sh = l.sh; o.ho = l.ho; o.gh = l.gh; o.car = l.car; o.fx = l.fx; } }
     return out;
   }
-  /** Every rival we know of: the 12 nearest of the newest message and the far list (older, positions only) for the rest. [{id,x,z,b,s}] */
-  everyone() {
-    const out = [], last = this.buf[this.buf.length - 1], seen = new Set();
-    if (last) for (const [id, o] of last.near) { out.push({ id, x: o.x, z: o.z, b: o.b, s: o.s }); seen.add(id); }
-    for (const [id, o] of this.far) if (!seen.has(id)) out.push({ id, x: o.x, z: o.z, b: o.b, s: o.s });
-    return out;
-  }
 }
-
-/** Rivals that are in the game and show on the radar: not knocked out, not gone, not wound-down gremlins. */
-export const radarAlive = (s) => s < 5 || s === 7 || s === 9;
 
 /** The own-kart predictor on the Pop arena physics. `dyn` is the shared PopDyn (broken plates, smashed solids, shut gates). */
 export function makePopPredictor(model, dyn) {

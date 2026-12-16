@@ -79,7 +79,7 @@ export function tapArea(el, onTap) {
 export function makeItemCluster({ labels, onTap } = {}) {
   const slot = (n) => {
     const glyph = h('span.po-glyph'), charge = h('b.po-charge'), name = h('span.po-itemname');
-    const el = h('div.dr-slot.empty', { role: 'button', 'aria-label': (labels && labels.item ? labels.item : 'item') + ' ' + n, 'data-slot': String(n) }, h('i.dr-num', String(n)), h('span.dr-empty', icon('gift')), glyph, charge, name);
+    const el = h('div.dr-slot.empty', { role: 'button', 'aria-label': (labels && labels.item ? labels.item : 'item') + ' ' + n, 'data-slot': String(n) }, h('span.dr-empty', icon('gift')), glyph, charge, name);
     return { el, glyph, charge, name };
   };
   const slots = [slot(1), slot(2)];

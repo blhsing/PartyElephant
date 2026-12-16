@@ -5,19 +5,19 @@
 //     the smaller talent button beside them (D: dimmed with a filling dial while it recharges, hidden without a talent)
 //   - view: the server's `view` stream -> own-kart prediction on the arena physics (popkart.js) + interpolated rivals -> chase camera
 //     (pop3d.js) or the 2D fallback (pop2d.js); HUD: balloons (big, colour coded, flashing on the last), item slots, talent cooldown,
-//     status chips, the radar ring of rival directions (no minimap on the phone), the closing-zone arrow and timer, the Shake warning,
-//     gremlin mode, the knock-out overlay; haptics from the changes between views
+//     status chips, name tags over the karts (no badges or balloon dots: no minimap or radar on the phone), the closing-zone arrow and
+//     timer, the Shake warning, gremlin mode, the knock-out overlay; haptics from the changes between views
 // makePop(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
-import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage, drawNameLabel } from './widgets.js';
-import { S, send, slotOf, paintOf, playerById, changed, nameOnlyLabels } from './store.js';
+import { icon, sheet, btn, slotInfo, drawNameLabel } from './widgets.js';
+import { S, send, slotOf, paintOf, playerById, changed } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { onGraphicsChange } from './gpucaps.js';
 import { TouchSteer, packButtons, BTN } from './rallydrive.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent } from './drivepad.js';
-import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, radarAlive, ITEM_IDS, meStatus, rivalState, slotButtons, popTalent } from './popdrive.js';
+import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, ITEM_IDS, meStatus, rivalState, slotButtons, popTalent } from './popdrive.js';
 import { PopScreenFx } from './popfx.js';
 import { icon3d, preload, TALENT_IDS, TALENT_COLOR, iconKey, CHIP_ICON } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
 
@@ -30,7 +30,6 @@ const onKeyDown = (e) => { if (e.target && e.target.closest && e.target.closest(
 const onKeyUp = (e) => keys.delete(e.key.toLowerCase());
 const onBlur = () => keys.clear();
 
-const markerImg = (n) => slotMarkerImage(n);   // shape + slot colour + the player's tag, as on the TV (widgets.js)
 const webglOk = () => {
   try { const c = document.createElement('canvas'); const g = c.getContext('webgl2') || c.getContext('webgl'); const x = g && g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return !!g; } catch { return false; }
 };
@@ -443,8 +442,8 @@ export function makePop(mg, helpers = {}) {
     if (ck !== fxRow.dataset.k) { fxRow.dataset.k = ck; fxRow.replaceChildren(...chips.map((c) => h('span.po-chip.' + c[0], CHIP_ICON[c[0]] && icon3d(...CHIP_ICON[c[0]], 'chip-ic'), t('pop.fx.' + c[0])))); }
     inflateBar.hidden = !(sm.inf > 0); if (sm.inf > 0) inflateBar.firstChild.style.transform = `scaleX(${sm.inf.toFixed(3)})`;
     // banner: the most urgent line
-    let text = '', cls = '', who = null, ic = '';
-    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; ic = 'event/finish'; } else
+    let text = '', cls = '', ic = '';
+    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; ic = 'event/finish'; } else
     if (sm.s === 5 || sm.s === 6) { /* out: the overlay says it */ } else
     if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; ic = 'event/fall'; }
     else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; ic = 'event/respawn'; }
@@ -458,7 +457,7 @@ export function makePop(mg, helpers = {}) {
     else if (sm.b === 1) { text = t('pop.lastBalloon'); cls = 'bad'; ic = 'pop/spareBalloon'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
     if (sm.s !== 7) st.gremSince = 0;
-    if (text !== banner.dataset.t) { banner.dataset.t = text; banner.replaceChildren(...[iconKey(ic, 'ban-ic'), who != null && slotMarker(slotOf(who), 24), (who != null ? ' ' : '') + text].filter(Boolean)); banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
+    if (text !== banner.dataset.t) { banner.dataset.t = text; banner.replaceChildren(...[iconKey(ic, 'ban-ic'), text].filter(Boolean)); banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
     root.classList.toggle('wrong', sm.sk > 0 || sm.zw >= 0 || (sm.wn & 1) !== 0);
     shakeEl.hidden = !(sm.sk > 0); root.classList.toggle('shaking', sm.sk > 0);
     // the knock-out overlay and the final placement
@@ -478,8 +477,7 @@ export function makePop(mg, helpers = {}) {
     root.classList.toggle('gremlin', sm.s === 7);
   }
 
-  // ------------------------------------------------------------ overlay: the radar ring, kart tags
-  const everyone = [];
+  // ------------------------------------------------------------ overlay: kart tags, boost lines
   function drawOverlay(now) {
     const Wd = over.width, Hd = over.height;
     if (!Wd) return;
@@ -489,59 +487,18 @@ export function makePop(mg, helpers = {}) {
     screenFx.draw(octx, Wd, Hd, now, Math.min(0.1, Math.max(0, (now - screenFxAt) / 1000))); screenFxAt = now;
     const pr = st.predictor, k = pr && pr.kart;
     if (st.renderer && st.renderer.kind === 'webgl') {
-      // badge + name (host setting labelStyle 'name', the default; farthest drawn first, so the nearest is on top) or the slot marker alone.
-      // As on the TV, Pop tags always carry the badge: it is how a kart is found on the TV's radar.
-      const names = nameOnlyLabels();
-      const tags = names ? [...st.renderer.tags].sort((a, b) => b.dist - a.dist) : st.renderer.tags;
-      for (const tg of tags) {
+      // the name alone on a pill in the slot colour, farthest drawn first so the nearest is on top. Never the slot marker (whatever the
+      // host's labelStyle) nor balloon dots: the marker pairs a kart with the TV's radar, which the phone has not, and the balloons show on the karts
+      for (const tg of [...st.renderer.tags].sort((a, b) => b.dist - a.dist)) {
+        const p = playerById(tg.id === -1 ? S.playerId : tg.id);
+        if (!p) continue;
         const slot = tg.id === -1 ? (st.ownSlot ?? slotOf(S.playerId)) : slotOf(tg.id), x = tg.sx * Wd, y = tg.sy * Hd;
-        let s;
-        if (names) {
-          const p = playerById(tg.id === -1 ? S.playerId : tg.id);
-          if (!p) continue;
-          const px = (tg.own ? 15 : Math.max(11, 14 * tg.scale)) * dpr, bs = px * 1.95, al = tg.own ? 0.95 : 0.9;
-          const w = drawNameLabel(octx, x + bs * 0.4, y, p.name, slot, px, al);   // the pair is centred on the kart: the badge sits on the pill's rounded left end
-          const im = markerImg(slot);
-          octx.globalAlpha = al;
-          if (w && im.complete && im.naturalWidth) octx.drawImage(im, x + bs * 0.4 - w / 2 - bs * 0.8, y - px * 0.75 - bs / 2, bs, bs);
-          s = Math.max(px * 1.5, px * 0.75 + bs / 2);
-        } else {
-          // badge mode: a rival's badge doubles as its life meter (a dial over its balloons of the start 3, as the TV's folded tags)
-          const dial = !tg.own && tg.b != null, im = dial ? slotMarkerImage(slot, Math.min(3, Math.max(0, tg.b | 0)) / 3) : markerImg(slot);
-          if (!im.complete || !im.naturalWidth) continue;
-          s = (tg.own ? 28 : 26 * tg.scale) * dpr;
-          octx.globalAlpha = tg.own ? 0.95 : 0.9; octx.drawImage(im, x - s / 2, y - s, s, s);
-        }
-        if (names && !tg.own && tg.b != null) {                       // name labels: balloons left, over the label
-          const n = Math.min(5, tg.b | 0), c = slotInfo(slot).color;
-          for (let i = 0; i < n; i++) { octx.fillStyle = c; octx.strokeStyle = '#3A2348'; octx.lineWidth = 1.5 * dpr; octx.beginPath(); octx.arc(x + (i - (n - 1) / 2) * 8 * dpr, y - s - 5 * dpr, 3.6 * dpr, 0, Math.PI * 2); octx.fill(); octx.stroke(); }
-        }
+        drawNameLabel(octx, x, y, p.name, slot, (tg.own ? 15 : Math.max(11, 14 * tg.scale)) * dpr, tg.own ? 0.95 : 0.9);
         if (tg.own) { octx.fillStyle = '#FFC93C'; octx.beginPath(); octx.moveTo(x - 5 * dpr, y + 3 * dpr); octx.lineTo(x + 5 * dpr, y + 3 * dpr); octx.lineTo(x, y + 9 * dpr); octx.fill(); }
       }
-      octx.globalAlpha = 1;
     }
     if (!k || !st.serverMe || st.serverMe.s >= 5 && st.serverMe.s !== 7) return;
-    // the radar ring: every rival in range as a dot on an ellipse round the middle of the screen, at its bearing from the kart's heading
-    // (straight up = ahead), bigger when near, with its balloon count; rivals on screen stay faint
-    const cx = Wd / 2, cy = Hd * 0.46, rx = Wd * 0.40, ry = Hd * 0.40;
-    octx.strokeStyle = 'rgba(58,35,72,.22)'; octx.lineWidth = 2 * dpr; octx.setLineDash([4 * dpr, 8 * dpr]);
-    octx.beginPath(); octx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); octx.stroke(); octx.setLineDash([]);
-    everyone.length = 0;
-    for (const o of st.others.everyone()) if (radarAlive(o.s)) { const dx = o.x - k.x, dz = o.z - k.z; everyone.push({ o, d: Math.hypot(dx, dz), a: Math.atan2(dx, -dz) - k.psi }); }
-    everyone.sort((p, q) => p.d - q.d);
-    let nShown = 0;
-    for (const e of everyone) {
-      if (nShown >= 10 || e.d > 90 || e.d < 9) continue;
-      nShown++;
-      const r = clamp(14 - e.d * 0.1, 5, 12) * dpr, sx = cx + Math.sin(e.a) * rx, sy = cy - Math.cos(e.a) * ry, slot = slotOf(e.o.id), info = slotInfo(slot);
-      octx.globalAlpha = e.d < 20 ? 0.55 : 0.92;
-      octx.fillStyle = info.color; octx.strokeStyle = '#3A2348'; octx.lineWidth = 2.5 * dpr;
-      octx.beginPath(); octx.arc(sx, sy, r, 0, Math.PI * 2); octx.fill(); octx.stroke();
-      octx.fillStyle = info.textOn; octx.font = `700 ${Math.round(r * 1.25)}px sans-serif`; octx.textAlign = 'center'; octx.textBaseline = 'middle';
-      octx.fillText(String(Math.max(0, e.o.b | 0)), sx, sy + 1 * dpr);
-      if (e.o.s === 7) { octx.fillStyle = '#6BCB3A'; octx.beginPath(); octx.arc(sx + r * 0.8, sy - r * 0.8, r * 0.4, 0, Math.PI * 2); octx.fill(); }
-    }
-    octx.globalAlpha = 1;
+    // speed lines while boosting
     if (k.boostTicks > 0) {
       octx.strokeStyle = 'rgba(255,255,255,.55)'; octx.lineWidth = 2 * dpr;
       for (let i = 0; i < 14; i++) {

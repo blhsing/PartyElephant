@@ -4,7 +4,7 @@
 // uploaded in 40 m chunks that are frustum and distance culled (gl3d.chunkGeo); the moving parts (blades, arms, cannons, icicles, presses,
 // belts, the train, lifts, ice plates, item boxes, spinning poles, gates, smashed blocks) are unit meshes drawn at the pose of the server clock
 // (`eclock`: the element clock of the shown kart). Karts (low poly, wheels and snow spray from kartfx.js), their balloons, shields, projectiles
-// and the closing cocoa flood are drawn on top. No minimap on the phone: the screen has the radar ring.
+// and the closing cocoa flood are drawn on top. No minimap or radar on the phone: name tags mark the karts.
 // The camera never gets blocked: it sits behind the kart, is lifted above whatever ground is under it (model.groundAt), and every prop
 // near it dissolves (screen-door dither, uFade as in rally3d.js). `?nocull` draws everything (comparisons).
 //

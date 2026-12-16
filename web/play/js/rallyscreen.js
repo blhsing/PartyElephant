@@ -11,8 +11,8 @@
 //     the Shooting Star's autopilot hint; the items in play and the kart effects are drawn by rally3d.js (rallyitems3d.js)
 // makeDrive(mg, helpers) -> { el, ctl, onFb, update, destroy } (the play screen object, see screens-game.js playScreen)
 import { h, t, env, prefs, savePrefs, getLang } from './base.js';
-import { icon, sheet, btn, slotInfo, slotMarker, slotMarkerImage, drawNameLabel } from './widgets.js';
-import { S, send, slotOf, paintOf, playerById, players, changed, nameOnlyLabels } from './store.js';
+import { icon, sheet, btn, slotInfo, drawNameLabel } from './widgets.js';
+import { S, send, slotOf, paintOf, playerById, players, changed } from './store.js';
 import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
@@ -36,9 +36,6 @@ const keys = new Set();
 const onKeyDown = (e) => { if (e.target && e.target.closest && e.target.closest('input,textarea')) return; keys.add(e.key.toLowerCase()); if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault(); };
 const onKeyUp = (e) => keys.delete(e.key.toLowerCase());
 const onBlur = () => keys.clear();
-
-// ---------------------------------------------------------------- slot marker images for the canvas overlay
-const markerImg = (n) => slotMarkerImage(n);   // shape + slot colour + the player's tag, as on the TV (widgets.js)
 
 const webglOk = () => {
   try {
@@ -418,8 +415,8 @@ export function makeDrive(mg, helpers = {}) {
     sparks.forEach((s, i) => s.classList.toggle('on', tier > i));
     meter.classList.toggle('drifting', k.drifting);
     // banner: wrong way, respawn, final lap
-    let text = '', cls = '', who = null, ic = '';
-    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); if (wp) who = st.win; text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; ic = 'event/finish'; } else
+    let text = '', cls = '', ic = '';
+    if (st.cel >= 0 && st.win >= 0) { const wp = st.win === S.playerId ? null : playerById(st.win); text = wp ? t('rally.winner', { name: wp.name }) : st.win === S.playerId ? t('rally.youWin') : ''; cls = 'good'; ic = 'event/finish'; } else
     if (sm.s === 3) { text = t('rally.fell'); cls = 'warn'; ic = 'event/fall'; }
     else if (sm.s === 4) { text = t('rally.respawn'); cls = 'info'; ic = 'event/respawn'; }
     else if (sm.fx & FX.star) { text = t('rally.autopilot'); cls = 'good'; ic = 'rally/shootingStar'; }      // the Shooting Star: the server steers
@@ -429,7 +426,7 @@ export function makeDrive(mg, helpers = {}) {
     else if (now - st.lightsAt < 3000) { text = t('rally.lightsOn'); cls = 'good'; ic = 'event/lightsOn'; }
     else if (now - st.flashLap < 2500 && sm.lp >= st.laps) { text = t('rally.lastLap'); cls = 'good'; ic = 'event/lastLap'; }
     else if (S.phase !== 'playing' && S.fb && S.fb.hint) { text = t(S.fb.hint); cls = 'info'; }
-    if (text !== banner.dataset.t) { banner.dataset.t = text; banner.replaceChildren(...[iconKey(ic, 'ban-ic'), who != null && slotMarker(slotOf(who), 24), (who != null ? ' ' : '') + text].filter(Boolean)); banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
+    if (text !== banner.dataset.t) { banner.dataset.t = text; banner.replaceChildren(...[iconKey(ic, 'ban-ic'), text].filter(Boolean)); banner.className = 'ra-banner' + (text ? ' show ' + cls : ''); }
     // finish overlay
     const done = sm.s === 5;
     if (done !== !finishEl.hidden) {
@@ -457,29 +454,15 @@ export function makeDrive(mg, helpers = {}) {
     if (!W) return;
     const dpr = lands.overScale();
     octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, W, H);
-    // kart tags above the nearest rivals and the own kart: the name alone (host setting labelStyle 'name', the default; farthest
-    // drawn first, so the nearest is on top) or the slot marker (colour + shape + the player's tag)
+    // kart tags above the nearest rivals and the own kart: the name alone on a pill in the slot colour, farthest drawn first so the
+    // nearest is on top. Never the slot marker (whatever the host's labelStyle): it pairs a kart with the TV's minimap, which the phone has not
     if (st.renderer && st.renderer.kind === 'webgl') {
-      const names = nameOnlyLabels();
-      const tags = names ? [...st.renderer.tags].sort((a, b) => b.dist - a.dist) : st.renderer.tags;
-      for (const tg of tags) {
-        const slot = tg.id === -1 ? (st.ownSlot ?? slotOf(S.playerId)) : slotOf(tg.id);
-        if (names) {
-          const p = playerById(tg.id === -1 ? S.playerId : tg.id);
-          const x = tg.sx * W, y = tg.sy * H;
-          if (p) drawNameLabel(octx, x, y, p.name, slot, (tg.own ? 15 : Math.max(11, 14 * tg.scale)) * dpr, tg.own ? 0.95 : 0.9);
-          if (tg.own) { octx.fillStyle = '#FFC93C'; octx.beginPath(); octx.moveTo(x - 5 * dpr, y + 3 * dpr); octx.lineTo(x + 5 * dpr, y + 3 * dpr); octx.lineTo(x, y + 9 * dpr); octx.fill(); }
-          continue;
-        }
-        const im = markerImg(slot);
-        if (!im.complete || !im.naturalWidth) continue;
-        const s = (tg.own ? 30 : 26 * tg.scale) * dpr;
-        const x = tg.sx * W, y = tg.sy * H;
-        octx.globalAlpha = tg.own ? 0.95 : 0.9;
-        octx.drawImage(im, x - s / 2, y - s, s, s);
+      for (const tg of [...st.renderer.tags].sort((a, b) => b.dist - a.dist)) {
+        const p = playerById(tg.id === -1 ? S.playerId : tg.id);
+        const slot = tg.id === -1 ? (st.ownSlot ?? slotOf(S.playerId)) : slotOf(tg.id), x = tg.sx * W, y = tg.sy * H;
+        if (p) drawNameLabel(octx, x, y, p.name, slot, (tg.own ? 15 : Math.max(11, 14 * tg.scale)) * dpr, tg.own ? 0.95 : 0.9);
         if (tg.own) { octx.fillStyle = '#FFC93C'; octx.beginPath(); octx.moveTo(x - 5 * dpr, y + 3 * dpr); octx.lineTo(x + 5 * dpr, y + 3 * dpr); octx.lineTo(x, y + 9 * dpr); octx.fill(); }
       }
-      octx.globalAlpha = 1;
     }
     // pudding splat over my screen (Pudding Splat): fades out in its last second
     if (st.sx > 0 && st.splat) {

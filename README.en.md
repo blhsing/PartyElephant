@@ -131,9 +131,10 @@ with accents dropped and camelCase or letters and digits starting a new word (Ad
 MM, Bot 12 → B1). No two players in a game share a tag; the seat number is used only when nothing printable is left.
 The floating labels above karts and characters in the games, on the TV and on the phones, show the full name in the
 player's colour by default. The **Player labels** setting can switch them to Badge + name, which shrinks to just the
-badge when players crowd together; in Glide Academy and Jingle Pop that badge also shows the lives left as a dial. In
-Jingle Rally and Jingle Pop the labels always carry the badge, because the minimap and the arena radar mark each kart
-with it; they fold to the badge alone only with Badge + name.
+badge when players crowd together; in Glide Academy and Jingle Pop that badge also shows the lives left as a dial. On
+the TV, Jingle Rally and Jingle Pop labels always carry the badge, because the minimap and the arena radar mark each kart
+with it; they fold to the badge alone only with Badge + name. The phones have no minimap or radar, so their Rally and
+Pop labels show the name alone.
 
 ![Lobby with 36 players](docs/media/en/tv-lobby.jpg)
 
@@ -271,7 +272,7 @@ a sky for the time of day and the roadside props. Jingle Pop's arena is textured
 house on the hill). In Jingle Rally the phone shows the TV's turbo plume in the colour of its source; in both games
 the items move as on the TV (the robin's and the owl's wings beat, the jack-in-the-box springs up and bobs, the
 Golden Bell swings, the prank present hops and wiggles) and the karts cast soft round shadows. In Jingle Pop it also shows status chips (shield, mirror, holly,
-invulnerable), a radar ring with the rivals' bearing and balloons, the closing-zone timer, and banners for item hits,
+invulnerable), the closing-zone timer, and banners for item hits,
 the blizzard and Santa's presents. When you are knocked
 out you keep playing as a gremlin. After the race the phone follows the winner's victory lap. On every graphics level
 but Basic each kart carries its player's real avatar, with hair, face and hat, posed holding the wheel. Low draws
