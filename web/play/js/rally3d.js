@@ -512,7 +512,7 @@ export function createRally3D(opts) {
   const draw = (m) => { bind(m); gl.drawElements(gl.TRIANGLES, m.count, m.type, 0); };
   const items = createRallyItems3D(gl, { drawAt, geoMesh, fit: full ? (key, t, yaw, pitch, s, o) => full.fit(key, t, yaw, pitch, s, o) : null });     // the race items and the kart effects (rallyitems3d.js)
 
-  const glow = new LampGlow(gl, model.obstacles);           // lamp posts, lanterns and headlights as glow sprites (night, and a sunset run's final lap)
+  const glow = new LampGlow(gl, model.obstacles);           // lamp posts, lanterns and headlights as glow sprites (night, and a sunset run's last quarter)
   const fogFar = [150, 190, 240][detail] ?? 190;
   const noCull = opts.noCull ?? (typeof location !== 'undefined' && /[?&]nocull\b/.test(location.search));
   const planes = new Float32Array(24), seen = { chunks: 0, tris: 0, verts: 0, els: 0, boxes: 0 };

@@ -650,10 +650,11 @@ forces plain day or night in the view, and `RallyOptions.Night` still decides wh
 mirrored track keeps its own 50/50. Pick: `JingleRally.PickVariant` (`JingleRally.Dusk.cs`), `Random(seed ^ 0x5DEECE6)`: mirror first, then
 day/sunset/night.
 
-**Sunset run.** The light follows the race: lap 1 is the afternoon, the middle laps golden hour (low warm sun, long shadows, orange and pink
-sky, warmer fog), the final lap night (dark sky, stars, track lamps, lanterns and kart headlights). The sim computes it from the leader's race
-distance (`DuskTarget`, piecewise and monotonic): with 3+ laps it rises to 0.35 over lap 1 (eased in), to 0.6 at the start of the final lap,
-then to 1 within 0.22 of a lap; 2 laps rise to 0.6 over lap 1. `DuskStep` follows the target at most 0.045 per second and never goes back,
+**Sunset run.** The light follows the race distance evenly, the same for 1 to 5 laps: the start is the afternoon, half distance golden hour
+(low warm sun, long shadows, orange and pink sky, warmer fog), and the last quarter night (dark sky, stars, track lamps, lanterns and kart
+headlights). The sim computes it from the leader's share of the race distance f = metres / (laps x lap length) (`DuskTarget`, smooth and
+monotonic): (f / 0.72)², i.e. about 0.12 at a quarter, 0.48 at half distance, the lamps from about 61 % and full night at 72 % (`DuskNightAt`);
+only f matters, never the lap. `DuskStep` follows the target at most 0.06 per second (the curve asks at most 2.8 per race duration, so this only bites on races under about 46 s and on a leader's jumps) and never goes back,
 so a leader who falls behind or respawns never turns the clock back. The lamps fade in between 0.72 and 0.92 (`LampLevel`); at 0.72 the sim
 emits `lightsOn` once (not in practice) and the hosts say a line. Wire: `dk` byte 0..255 on the TV frame (every frame) and the phone view
 (full messages, 20 ticks after a change of 2 or more, 3 ticks in every 60), sunset runs only.

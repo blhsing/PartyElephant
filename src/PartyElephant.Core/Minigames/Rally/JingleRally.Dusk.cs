@@ -1,8 +1,9 @@
 namespace PartyElephant.Core.Minigames;
 
 /// <summary>
-/// Time of day (setting <c>rallyTimeOfDay</c>) and the sunset run: the light follows the race. Lap 1 is the afternoon, the middle laps the golden
-/// hour, and early in the final lap the sun is gone and the lamps come on, so the last lap is a night race. The blend (<see cref="Dusk"/>, 0 = the
+/// Time of day (setting <c>rallyTimeOfDay</c>) and the sunset run: the light follows the race distance evenly, whatever the number of laps. The
+/// start is the afternoon, half distance the golden hour, and by about 72 % the sun is gone and the lamps are on, so the last quarter is a night
+/// race. The blend (<see cref="Dusk"/>, 0 = the
 /// afternoon, 0.5 = golden hour, 1 = night) is a pure function of the leader's progress, smoothed so it never runs backwards nor jumps (at most
 /// <see cref="DuskRate"/> a second). Renderers get it as a byte (<see cref="RallyFrame.Dk"/>, <see cref="RallyView.Dk"/>) and blend their palettes
 /// from it; the TV and the phones share the same key points (docs/RALLY.md "Time of day"). No effect on physics.
@@ -11,12 +12,11 @@ public partial class JingleRally
 {
     /// <summary>The lamps start to come on at this blend (event "lightsOn") and are fully on at <see cref="LightsFullAt"/>.</summary>
     public const float LightsOnAt = 0.72f, LightsFullAt = 0.92f;
-    /// <summary>The fastest the light changes, per second (the final lap's fall of night takes about 9 s).</summary>
-    public const float DuskRate = 0.045f;
-    /// <summary>Blend at the end of lap 1 (3 laps or more) and at the start of the final lap (golden hour fading).</summary>
-    public const float DuskLap1End = 0.35f, DuskFinalLapStart = 0.6f;
-    /// <summary>Share of the final lap over which the night falls.</summary>
-    public const float DuskNightfall = 0.22f;
+    /// <summary>The fastest the light changes, per second. The distance curve asks at most 2.8 per race duration, so this only holds the light
+    /// back in races shorter than about 46 s; otherwise it just smooths a leader's jump (a shortcut, a respawn ahead).</summary>
+    public const float DuskRate = 0.06f;
+    /// <summary>Share of the race distance at which the night is full (the blend reaches 1); the last quarter or so is a night race.</summary>
+    public const float DuskNightAt = 0.72f;
 
     private float _dusk;
     private int _dkWire, _dkChanged = -9999;
@@ -50,25 +50,15 @@ public partial class JingleRally
 
     /// <summary>
     /// The light the leader's progress asks for, 0..1 (<paramref name="leaderTot"/> = metres from the start line, <paramref name="lapLength"/> m a lap).
-    /// In laps x: lap 1 eases from 0 to <see cref="DuskLap1End"/> (still the afternoon at half distance), the middle laps rise to
-    /// <see cref="DuskFinalLapStart"/> (golden hour), and the first <see cref="DuskNightfall"/> of the final lap goes to 1 (night). A 2-lap race
-    /// eases straight to the golden hour in lap 1. Monotonic in the progress.
+    /// Only the leader's share of the race distance f = tot / (laps x lapLength) matters, so 1 to 5 laps get the same light at the same share:
+    /// the blend is (f / <see cref="DuskNightAt"/>)², i.e. 0 at the start, about 0.12 at a quarter (afternoon), about 0.48 at half distance
+    /// (golden hour), the lamps from about 61 % (<see cref="LightsOnAt"/>) and full night at 72 %. Smooth and monotonic in the progress.
     /// </summary>
     public static float DuskTarget(float leaderTot, float lapLength, int laps)
     {
         if (lapLength <= 0 || laps <= 0) return 0f;
-        float x = Math.Max(0f, leaderTot) / lapLength;
-        float fin = laps - 1;                               // start of the final lap, in laps
-        if (fin <= 0) fin = 0.6f;                           // a one-lap race: golden by 60 %, night soon after
-        if (x >= fin)
-            return Math.Min(1f, DuskFinalLapStart + (1f - DuskFinalLapStart) * (x - fin) / DuskNightfall);
-        if (fin <= 1f)
-        {
-            float t = x / fin;
-            return DuskFinalLapStart * t * t;
-        }
-        if (x <= 1f) return DuskLap1End * x * x;
-        return DuskLap1End + (DuskFinalLapStart - DuskLap1End) * (x - 1f) / (fin - 1f);
+        float t = Math.Clamp(leaderTot / (laps * lapLength) / DuskNightAt, 0f, 1f);
+        return t * t;
     }
 
     /// <summary>One smoothing step toward <paramref name="target"/>: never back, at most <see cref="DuskRate"/> x <paramref name="dt"/> forward.</summary>

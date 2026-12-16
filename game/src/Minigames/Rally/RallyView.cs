@@ -456,7 +456,7 @@ public partial class RallyView : MgView
                 // the race is decided: the victory lap starts (a quick return to the winner when its celebration was a while ago)
                 if (k is not null && !Practice) { _winId = k.Id; if (Age - _celebAt > 12) CelebStart(k); }
                 break;
-            case "lightsOn":          // a sunset run's lamps come on (the final lap is a night race)
+            case "lightsOn":          // a sunset run's lamps come on (the rest of the race is a night race)
                 Callout(I18n.T("mgScenes.rally.lightsOn"), Mg.Gold);
                 break;
             case "lastCall":
