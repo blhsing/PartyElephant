@@ -35,6 +35,39 @@ public readonly record struct GlideSwarm(int Id, int K, float Z, float Ag, float
 /// <summary>Motion descriptor; formulas in PROTOCOL "Minigame frames" (glide).</summary>
 public readonly record struct GlideMove(string P, float Ph, float W, float A, float B, float D, float Cx, float Cy);
 
+/// <summary>
+/// Phone view of Glide Academy (PROTOCOL "Phone views", sent as <c>view</c>): the whole TV scene, compact, for the online
+/// landscape view that redraws the TV screen on the phone (web/play/js/glide3d.js) and for the browser TV view (spectator).
+/// Refreshed every <see cref="GlideAcademy.ViewEveryTicks"/> ticks (~12 Hz): between refreshes the body is identical, so the
+/// server's unchanged-view skip sends it only that often. Integers: centimetres (positions, radii, speed in cm/s), hundredths
+/// (angles in centiradians, ages in centiseconds).
+/// </summary>
+/// <param name="T">Sim tick of this sample (the message's own <c>k</c> is the tick it was sent at).</param>
+/// <param name="Me">This phone's player id, or -1 for a spectator view.</param>
+/// <param name="R">Tunnel radius (cm).</param>
+/// <param name="V">Forward speed (cm/s).</param>
+/// <param name="Dz">Distance flown (cm), for scrolling the tunnel.</param>
+/// <param name="G">Gliders, 8 ints each: id, x, y, z (cm; z drifts back while falling), roll, pitch (centiradians), lives (0..3),
+/// state (0 flying, 1 blinking, 2 falling, 3 out).</param>
+/// <param name="Sw">Swarms in the tunnel (<see cref="GlideViewSwarm"/>).</param>
+/// <param name="Cam">Camera hint [cx, cy, spread] (cm): centre and spread of the flying flock, as the TV frames it (spread
+/// = farthest flying glider from the centre + 1.2 m, at least 1.6 m, at most R + 0.6 m).</param>
+/// <param name="Al">Gliders still flying.</param>
+/// <param name="Ev">Recent events of the whole flock (each stays 20 ticks, as in the TV frame), null when none.</param>
+/// <param name="Ro">Roster (full views only): the participants in the order of <paramref name="G"/>.</param>
+/// <param name="R0">Starting tunnel radius (cm), full views only.</param>
+public sealed record GlidePhoneView(int T, int Me, int R, int V, int Dz, int[] G, GlideViewSwarm[] Sw, int[] Cam, int Al,
+    FrameEvent[]? Ev, GlideViewPlayer[]? Ro = null, int? R0 = null);
+
+/// <summary>A swarm in the phone view: as <see cref="GlideSwarm"/> with integers (cm, centiseconds). <paramref name="G"/> /
+/// <paramref name="B"/> are flat [x, y, r, ...]; <paramref name="M"/>, <paramref name="G0"/>, <paramref name="B0"/> only for
+/// moving swarms (path telegraphs), null otherwise.</summary>
+public sealed record GlideViewSwarm(int Id, int K, int Z, int Ag, int Ta, int[] G, int[] B, GlideMove[]? M = null,
+    int[]? G0 = null, int[]? B0 = null);
+
+/// <summary>A participant of the view's roster: player id, slot (colour seat 0..35), name, avatar id, bot.</summary>
+public readonly record struct GlideViewPlayer(int Id, int Sl, string N, string A, bool B);
+
 /// <summary>Per-swarm record kept for tests and tuning.</summary>
 public sealed record GlideSwarmLog(int Id, int SpawnTick, float DifficultyTime, int Kind, string[] Patterns,
     int Attempts, bool Fallback);
@@ -607,6 +640,88 @@ public sealed class GlideAcademy : SimBase
         var a = new float[l.Count * 3];
         for (int k = 0; k < l.Count; k++) { a[k * 3] = R2(l[k].X); a[k * 3 + 1] = R2(l[k].Y); a[k * 3 + 2] = R2(l[k].Z); }
         return a;
+    }
+
+    // ---------- phone view (online landscape view, browser TV view) ----------
+
+    /// <summary>
+    /// Whether <see cref="PhoneView"/> sends anything (process-wide, default off): only the online service turns it on, so the party
+    /// laptop keeps its Glide phones as they are (the plain tilt controller, no 3D stream on the hotspot Wi-Fi).
+    /// </summary>
+    public static bool PhoneViewEnabled { get; set; }
+    /// <summary>Per-instance override of <see cref="PhoneViewEnabled"/> (tests, tools); null = follow the process-wide switch.</summary>
+    public bool? PhoneViews { get; set; }
+
+    /// <summary>The phone view is recomputed this often (5 ticks: 12 Hz); in between the same body is returned.</summary>
+    public const int ViewEveryTicks = 5;
+    private int _viewTick = -1, _viewR, _viewV, _viewDz;
+    private int[] _viewG = [];
+    private GlideViewSwarm[] _viewSw = [];
+    private int[] _viewCam = [];
+    private int _viewAl;
+    private FrameEvent[]? _viewEv;
+
+    private static int Cm(float v) => (int)MathF.Round(v * 100f);
+    private static int[] CmFlat(IReadOnlyList<Vector3> l)
+    {
+        var a = new int[l.Count * 3];
+        for (int k = 0; k < l.Count; k++) { a[k * 3] = Cm(l[k].X); a[k * 3 + 1] = Cm(l[k].Y); a[k * 3 + 2] = Cm(l[k].Z); }
+        return a;
+    }
+
+    /// <summary>Recomputes the shared part of the phone view at most once per <see cref="ViewEveryTicks"/> ticks.</summary>
+    private void RefreshView()
+    {
+        if (_viewTick >= 0 && TickNo >= _viewTick && TickNo - _viewTick < ViewEveryTicks && _viewG.Length == N * 8) return;
+        _viewTick = TickNo;
+        _viewR = Cm(_radius); _viewV = Cm(_speed); _viewDz = (int)MathF.Round(_dist * 100f);
+        var g = new int[N * 8];
+        int alive = 0;
+        Vector2 c = Vector2.Zero;
+        for (int i = 0; i < N; i++)
+        {
+            int s = _st[i] == St.Fall ? 2 : Gone[i] || _st[i] == St.Out ? 3 : _invuln[i] > 0 ? 1 : 0;
+            float roll = Math.Clamp(_vel[i].X / LatSpeed, -1, 1) * 0.7f, pitch = Math.Clamp(_vel[i].Y / LatSpeed, -1, 1) * 0.5f;
+            int o = i * 8;
+            g[o] = P[i].PlayerId; g[o + 1] = Cm(_pos[i].X); g[o + 2] = Cm(_pos[i].Y + _fallY[i]); g[o + 3] = Cm(_fallZ[i]);
+            g[o + 4] = Cm(roll); g[o + 5] = Cm(pitch); g[o + 6] = Math.Max(0, _lives[i]); g[o + 7] = s;
+            if (Flying(i)) { alive++; c += _pos[i]; }
+        }
+        if (alive > 0) c /= alive;
+        float spread = 1.6f;
+        for (int i = 0; i < N; i++) if (Flying(i)) spread = MathF.Max(spread, Vector2.Distance(_pos[i], c) + 1.2f);
+        spread = MathF.Min(spread, _radius + 0.6f);
+        var sw = new GlideViewSwarm[_swarms.Count];
+        for (int k = 0; k < _swarms.Count; k++)
+        {
+            var s = _swarms[k];
+            bool moving = s.Motions.Count > 0;
+            sw[k] = new GlideViewSwarm(s.Id, s.Kind, Cm(s.Z), Cm(s.Age * Dt), Cm(s.ArriveAge * Dt), CmFlat(s.Gaps), CmFlat(s.Balls),
+                moving ? s.Motions.Select(x => new GlideMove(GlideMotion.Name(x.P), R3(x.Ph), R3(x.W), R3(x.A), R3(x.B), R3(x.D),
+                    R2(x.C.X), R2(x.C.Y))).ToArray() : null,
+                moving && s.Kind == 0 ? CmFlat(s.BaseGaps) : null, moving && s.Kind != 0 ? CmFlat(s.BaseBalls) : null);
+        }
+        _viewG = g;
+        _viewSw = sw;
+        _viewCam = [Cm(c.X), Cm(c.Y), Cm(spread)];
+        _viewAl = alive;
+        var ev = RecentEvents();
+        _viewEv = ev.Length > 0 ? ev : null;
+    }
+
+    /// <summary>
+    /// The whole scene for the phone's landscape Glide view (<see cref="GlidePhoneView"/>; the TV frame, compact). A player id that is not
+    /// in this round (or -1) gets the spectator view (<c>Me</c> = -1) for the browser TV view. <paramref name="full"/> adds the roster.
+    /// Null unless the view is switched on (<see cref="PhoneViewEnabled"/>, <see cref="PhoneViews"/>).
+    /// </summary>
+    public override object? PhoneView(int playerId, bool full)
+    {
+        if (N == 0 || !(PhoneViews ?? PhoneViewEnabled)) return null;
+        RefreshView();
+        int me = Index.ContainsKey(playerId) ? playerId : -1;
+        GlideViewPlayer[]? ro = full ? P.Select(p => new GlideViewPlayer(p.PlayerId, p.Slot, p.Name, p.AvatarId, p.IsBot)).ToArray() : null;
+        return new GlidePhoneView(_viewTick, me, _viewR, _viewV, _viewDz, _viewG, _viewSw, _viewCam,
+            _viewAl, _viewEv, ro, full ? Cm(_r0) : null);
     }
 
     public override PhoneFeedback PhoneFeedback(int playerId)
