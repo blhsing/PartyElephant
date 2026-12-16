@@ -285,6 +285,11 @@
   "play.won": "你贏了！",
   "play.done": "全部完成！",
   "play.watchTv": "請看電視",
+  "td.wave": "第 {n}/{total} 回",
+  "td.twoTraps": "兩個陷阱！",
+  "td.oneSafe": "只剩一塊安全區！",
+  "td.loading": "舞台準備中…",
+  "td.you": "你",
 
   "mg.common.watch": "你出局了，看電視幫大家加油！",
   "mg.common.respawning": "馬上回到場上…",
