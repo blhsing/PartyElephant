@@ -5,7 +5,7 @@ import { loadAvatars, toast, watchNames } from './widgets.js';
 import { S, send, changed, onChange, inMinigame, isMe } from './store.js';
 import { play, haptic, flash, keepAwake, stopVibration, unlockAudio } from './fx.js';
 import { initPhotos, onPhotoChunk, onPhotoAck, resetPhotoTransfers } from './photos.js';
-import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen, openBrowserSheet } from './screens-join.js';
+import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen, openBrowserSheet, tmcScreen, setHelloBuilder } from './screens-join.js';
 import { makeHeader, makeOverlays, lobbyScreen, waitScreen, playScreen, resultsScreen, podiumScreen, openUplink, rankList, settingsIsOpen, tellSettings } from './screens-game.js';
 import { weScreen, giftGrid } from './screens-we.js';
 import { kartPickScreen } from './pickscreen.js';
@@ -30,13 +30,14 @@ function finishedScreen() {
   return scr;
 }
 const SCREENS = {
-  room: roomScreen, connect: connectScreen, handoff: handoffScreen, bye: byeScreen, join: joinScreen, lobby: lobbyScreen,
+  room: roomScreen, connect: connectScreen, tmc: tmcScreen, handoff: handoffScreen, bye: byeScreen, join: joinScreen, lobby: lobbyScreen,
   wait: waitScreen, play: playScreen, results: resultsScreen, pick: kartPickScreen, podium: () => podiumScreen(false), we: weScreen, finished: finishedScreen,
 };
 function pickScreen() {
   if (!S.room && !env.dev) return 'room';
   if (S.handoff) return 'handoff';
   if (S.bye) return 'bye';
+  if (S.tmcNeeded && !S.welcomed) return 'tmc'; // TMC mode: sign in before joining (tmcsignin.js)
   if (!S.welcomed) return 'connect';
   if (!S.registered || (S.editing && S.canEdit)) return 'join:' + (S.registered ? 'edit' : 'new');
   if (S.you && S.you.left && S.phase !== 'finished') return 'bye';
@@ -114,6 +115,7 @@ function onMessage(m) {
     case 'welcome':
       bootStatus('done');
       S.welcomed = true; S.playerId = m.playerId; S.bye = null;
+      S.tmcNeeded = false; S.tmc = !!m.tmc; // TMC mode: the name is the AD name (no name box)
       if (settingsIsOpen()) tellSettings(true, true); // a new connection: the open settings sheet says so again (the server cleared it on the drop)
       setNameRules(m.nameBudget, m.nameUnits);
       applyState(m);
@@ -162,6 +164,14 @@ function onMessage(m) {
       break;
     case 'toast': toast(t(m.key, m.args || {})); break;
     case 'uplinkReq': S.uplinkAsked = true; openUplink(); break;
+    // ---- TMC mode (docs/TMC_LAPTOP_MODE.md): never sent by a laptop with TMC sign-in off
+    case 'tmcNeeded':
+      bootStatus('done');
+      if (m.expired && prefs.tmcAuth) savePrefs({ tmcAuth: null });
+      S.tmcNeeded = true; S.tmcExpired = !!m.expired; S.welcomed = false;
+      break;
+    case 'tmcSignin': if (S.tmcPending) { const r = S.tmcPending; S.tmcPending = null; r(m); } return;
+    case 'tmcOff': S.tmcNeeded = false; if (S.tmcPending) { const r = S.tmcPending; S.tmcPending = null; r({ ok: false, error: 'off' }); } break; // the laptop lets this phone in as before
     case 'bye':
       // Stop here: reconnecting would say hello again, which rejoins a quitter / steals the player back from the other tab.
       S.bye = m.reason || 'quit'; S.editing = false; S.conn.close();
@@ -187,9 +197,11 @@ function hello() {
   const m = { t: 'hello', playerKey: prefs.playerKey, lang: getLang(), client: env.client, ua: env.ua.slice(0, 300), vibration: !!prefs.vibration };
   const cp = env.qs.get('cp');
   if (cp) m.cp = cp;
+  if (prefs.tmcAuth) m.auth = prefs.tmcAuth; // TMC mode: the laptop's sign-in token (ignored by a laptop with TMC sign-in off)
   return m;
 }
 function start() {
+  setHelloBuilder(hello);
   S.conn = connect(S.room || 'DEV', {
     hello,
     onMessage,
