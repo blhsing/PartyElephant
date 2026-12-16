@@ -99,9 +99,10 @@ for (const game of games) for (const S of SCREENS) for (const N of NAVS) {
   check(ready, `${tag}: the screen is up with a settings gear`);
   if (!ready) { await call('Target.closeTarget', { targetId }); continue; }
   // held sideways: the motion sensors say so (the right edge up: html.rot90). Without a reading the page could not tell it from an upright
-  // phone, and the "Turn your phone sideways" prompt (turnprompt.js; web/test/turn-prompt-test.mjs) would cover the screen
+  // phone, and the "Turn your phone sideways" prompt (turnprompt.js; web/test/turn-prompt-test.mjs) would cover the screen. The status is
+  // kept 'granted': the page's own probe (no real sensor events headless) would turn it to 'unavailable' and bring up the touch-steer card
   if (N.portrait) await ev(`(async () => { const { motion } = await import('/js/sensors.js'); motion.status = 'granted';
-    const feed = () => { const now = performance.now(); motion.raw.beta = 0; motion.raw.gamma = -90; motion.rawAt = now; motion.acc = [9.8, 0, 0]; motion.accAt = now; };
+    const feed = () => { const now = performance.now(); motion.status = 'granted'; motion.raw.beta = 0; motion.raw.gamma = -90; motion.rawAt = now; motion.acc = [9.8, 0, 0]; motion.accAt = now; };
     feed(); clearInterval(globalThis.__gt); globalThis.__gt = setInterval(feed, 30); })()`);
   // the drive screens open the rules sheet by themselves while motion is undecided: closed first
   await sleep(1200);

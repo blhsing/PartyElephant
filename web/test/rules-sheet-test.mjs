@@ -78,10 +78,11 @@ for (const game of games) for (const [phone, P] of Object.entries(PHONES)) {
   let open = false;
   for (let i = 0; i < 60 && !open; i++) { await sleep(200); open = await ev('!!(globalThis.__rules && __rules.ready && __rules.sheet())').catch(() => false); }
   // the locked phone is held sideways: its motion sensors say so (the right edge up). Without them the page could not tell it from an upright
-  // phone, and the "Turn your phone sideways" prompt (turnprompt.js; web/test/turn-prompt-test.mjs) would cover the screen
+  // phone, and the "Turn your phone sideways" prompt (turnprompt.js; web/test/turn-prompt-test.mjs) would cover the screen. The status is
+  // kept 'granted': the page's own probe (no real sensor events headless) would turn it to 'unavailable' and bring up the touch-steer card
   if (P.portrait && open) {
     await ev(`(async () => { const { motion } = await import('/js/sensors.js'); motion.status = 'granted';
-      const feed = () => { const now = performance.now(); motion.raw.beta = 0; motion.raw.gamma = -90; motion.rawAt = now; motion.acc = [9.8, 0, 0]; motion.accAt = now; };
+      const feed = () => { const now = performance.now(); motion.status = 'granted'; motion.raw.beta = 0; motion.raw.gamma = -90; motion.rawAt = now; motion.acc = [9.8, 0, 0]; motion.accAt = now; };
       feed(); clearInterval(globalThis.__gt); globalThis.__gt = setInterval(feed, 30); })()`);
     await sleep(500);
   }
