@@ -4,20 +4,28 @@
 <title>rally critters (phone)</title>
 <link rel="stylesheet" href="/css/app.css">
 <!-- Dev harness (web/test/models-serve.mjs): a Jingle Rally critter on the phone's 3D view (rally3d.js), without a game.
-     ?kind=reindeerCrossing|penguinParade|toySoldiers|snowmanRoller|elfThrower|yeti|pendulumGate  ?back=30 the kart this far before it (m)
+     ?kind=reindeerCrossing|penguinParade|toySoldiers|snowmanRoller|elfThrower|yeti|pendulumGate  ?back=30 the kart this far before it (m)  ?into=0.9 seconds into the active phase
      ?knock=B knock being B (a synthetic RallyCritKnock, ?ks=seconds since the hit, default 0.4)  ?models=full|light  ?w=&h= (CSS px)
-     It waits until the critter's beings are on the road (the cast loaded), renders a few frames and sets window.__ready. -->
+     ?gfx=high|standard|low the phone's own Graphics choice (localStorage pe.gfx, Resolution Native) instead of ?models (README shots: ?gfx=high&tex=1024)
+     The kart's driver is one of the TV's avatars (as in a game), not the simple stand-in driver.
+     It waits until the critter's beings are on the road (the cast loaded) and every model the view asked for (the avatar too) is in, renders a
+     few frames and sets window.__ready (window.__viewStats(): the models' level, loaded and queued counts). -->
 <style>html, body { margin: 0; background: #000; overflow: hidden; } .ra3d { width: 100%; height: 100%; display: block; }</style>
 <div id="stage"></div>
 <script type="module">
 const q = new URLSearchParams(location.search);
 const W = +q.get('w') || 860, H = +q.get('h') || 412;
+if (q.get('gfx')) { localStorage.setItem('pe.gfx', q.get('gfx')); localStorage.setItem('pe.res', 'native'); }
 const { TrackModel } = await import('/js/rallytrack.js');
 const { critterPhase } = await import('/js/rallycritters.js');
 const json = await (await fetch('/data/rally/santa-workshop-run.json')).json();
 const model = new TrackModel(json);
 const { createRally3D } = await import('/js/rally3d.js');
-const view = createRally3D({ model, models: q.get('models') || 'light' });
+// the drivers' avatars, as a game's avatarOf (rallyscreen.js): this phone's player (-1) and rivals by id
+const AVATARS = ['f-cute-03', 'm-cool-05', 'f-evil-02', 'm-cute-08', 'f-cool-11', 'm-evil-04'];
+const avatarOf = (id) => AVATARS[((id < 0 ? 0 : id) % AVATARS.length + AVATARS.length) % AVATARS.length];
+const view = createRally3D({ model, avatarOf, ...(q.get('gfx') ? {} : { models: q.get('models') || 'light' }) });
+globalThis.__viewStats = () => { const m = (view.stats && view.stats().models) || {}; return { mode: m.mode, level: m.level, tex: m.tex, loaded: m.loaded, queued: m.queued }; };
 const stage = document.getElementById('stage');
 stage.style.width = W + 'px'; stage.style.height = H + 'px'; view.el.style.width = W + 'px'; view.el.style.height = H + 'px';
 stage.append(view.el);
@@ -26,16 +34,25 @@ const e = model.elements.find((x) => x.critter && x.kind === kind);
 const c = e.critter;
 // a moment with the beings out on the road (or the bauble low), scanning the clock
 let t0 = 100;
-for (let t = 100; t < 160; t += 0.05) { const [ph, into] = critterPhase(c, t); if (ph === 2 && into > 0.9) { t0 = t; break; } }
+for (let t = 100; t < 160; t += 0.05) { const [ph, into] = critterPhase(c, t); if (ph === 2 && into > (+q.get('into') || 0.9)) { t0 = t; break; } }
 const back = +q.get('back') || 30, s = e.smid - back, p = model.positionAt(s, 0), psi = Math.atan2(p.tx, -p.tz);
-await new Promise((r) => setTimeout(r, 2500));            // the critter cast (rallycritters.mjs) loads in the background
 const kb = q.get('knock');
 const cr = kb == null ? null : [{ p: 0, e: e.index, b: +kb, dx: 1.6 * Math.cos(psi), dz: 1.6 * Math.sin(psi), dy: 0.3, ta: 1.2, th: psi, s: +(q.get('ks') || 0.4), bk: 0, v: 0 }];
-for (let f = 0; f < 20; f++) {
-  const tt = t0 + f / 30;
+const frame = (tt) => {
   const me = { x: p.x, y: p.y, z: p.z, psi, pitch: 0, vx: Math.sin(psi) * 20, vz: -Math.cos(psi) * 20, car: 0, tier: 0, boost: 0, s: 0, surf: 0, ce: 0, fx: 0 };
   view.render({ me, others: [], pj: null, myslot: 1, roll: 0, horizon: true, t: tt, eclock: tt, steer: 0, santa: { sleigh: null, gifts: [] }, ib: null, cr }, 1 / 30);
-  await new Promise((r) => requestAnimationFrame(r));
+  return new Promise((r) => requestAnimationFrame(r));
+};
+// the critter cast (rallycritters.mjs) loads in the background; the glb models (the kart, the avatar, the scenery) load as they are first drawn:
+// draw until nothing is queued any more (at least 2.5 s, at most 30 s), so no picture has a stand-in mesh
+const tStart = performance.now();
+for (;;) {
+  await frame(t0);
+  const st = globalThis.__viewStats(), ms = performance.now() - tStart;
+  if (ms > 2500 && (st.mode !== 'full' || st.queued === 0)) break;
+  if (ms > 30000) { console.warn('models still queued after 30 s', JSON.stringify(st)); break; }
+  await new Promise((r) => setTimeout(r, 100));
 }
+for (let f = 0; f < 20; f++) await frame(t0 + f / 30);
 window.__ready = true;
 </script>
