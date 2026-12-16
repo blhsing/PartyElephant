@@ -309,3 +309,4 @@ export function byeScreen() {
   return statusScreen('bye.' + why, parts);
 }
 export { slotMarker, slotOf };
+if (globalThis.__peBoot && globalThis.__peBoot.mod) globalThis.__peBoot.mod('screens-join.js'); // boot status line (index.html)

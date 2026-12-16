@@ -25,6 +25,9 @@ const QUEUE_MAX = 64;               // messages kept while no path is up
 const QUEUE_MAX_AGE_MS = 15000;
 
 let current = null;
+/** Socket events for the page's boot status line (index.html), until the player has joined. */
+function bootNote(kind, detail) { const b = globalThis.__peBoot; if (b && typeof b.ws === 'function') try { b.ws(kind, detail); } catch { } }
+if (globalThis.__peBoot && globalThis.__peBoot.mod) globalThis.__peBoot.mod('net/connection.js');
 
 /** Opens (and keeps open) the connection for `room`. Replaces a previous connect(). */
 export function connect(room, handlers, options = {}) {
@@ -259,7 +262,9 @@ class Connection {
   _openWs() {
     if (this._stopped || this._ws) return;
     let ws;
-    try { ws = new WebSocket(this._wsUrl()); } catch (e) { this._scheduleWs(); return; }
+    const url = this._wsUrl();
+    bootNote('open', url);
+    try { ws = new WebSocket(url); } catch (e) { bootNote('error', e && e.message); this._scheduleWs(); return; }
     this._ws = ws;
     this._wsReady = false;
     ws.onopen = () => {
@@ -277,6 +282,7 @@ class Connection {
     };
     ws.onclose = (ev) => {
       if (ws !== this._ws) return;
+      bootNote('close', ev.code + (ev.reason ? ' ' + ev.reason : ''));
       this._ws = null;
       this._wsReady = false;
       this._relayAttached = false;
@@ -295,7 +301,7 @@ class Connection {
       this._setState();
       this._scheduleWs(ev.code === 4404 || ev.code === 4503);
     };
-    ws.onerror = () => { };
+    ws.onerror = () => { bootNote('error'); };
   }
 
   _scheduleWs(slow) {

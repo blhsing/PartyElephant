@@ -700,3 +700,4 @@ export function makeOverlays(pauseEl, linkEl) {
   };
 }
 export { clamp };
+if (globalThis.__peBoot && globalThis.__peBoot.mod) globalThis.__peBoot.mod('screens-game.js'); // boot status line (index.html)

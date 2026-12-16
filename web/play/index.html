@@ -25,8 +25,106 @@
 <div id="flash" aria-hidden="true"></div>
 <div id="confetti" aria-hidden="true"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
-<div id="boot"><img src="img/pao.webp" alt="" width="120" height="120"><i></i></div>
+<div id="boot"><img src="img/pao.webp" alt="" width="120" height="120"><i></i><p id="bootst" role="status" aria-live="polite"></p></div>
 <noscript><p style="padding:24px;font:18px sans-serif">請開啟 JavaScript 才能遊玩。Please turn on JavaScript to play.</p></noscript>
-<script type="module" src="js/app.js"></script>
+<script>
+// Boot status (classic script on purpose: it runs even when a module fails to load or parse). Shows the current
+// boot stage under the spinner, catches load / JS / promise / socket errors, and after 8 s on one stage offers a
+// reload. Modules report through globalThis.__peBoot: mod(file), stage(key, detail), ws(kind, detail), fail(msg, where), done().
+(function () {
+  var zh = /^zh/i.test(navigator.language || '');
+  var TX = zh ? {
+    html: '頁面已載入', scripts: '載入程式中…', mod: '已載入 ', boot: '準備畫面中…', room: '請輸入房間代碼', connect: '連線到房間中…', joined: '已加入',
+    slow: '卡在這一步太久了', retry: '點一下重試', error: '發生錯誤', loadFail: '無法載入 ', wsClose: 'WebSocket 已關閉，代碼 ', wsError: 'WebSocket 錯誤', promise: '未處理的錯誤'
+  } : {
+    html: 'Page loaded', scripts: 'Loading scripts…', mod: 'Loaded ', boot: 'Getting ready…', room: 'Enter the room code', connect: 'Connecting to the room…', joined: 'Joined',
+    slow: 'Stuck on this step', retry: 'tap to retry', error: 'Error', loadFail: 'Could not load ', wsClose: 'WebSocket closed, code ', wsError: 'WebSocket error', promise: 'Unhandled error'
+  };
+  var SLOW_MS = 8000;
+  var IDLE = { room: 1, joined: 1 };          // stages that wait for the player, not for the page: no timeout
+  var B = { log: [], key: 'html', text: TX.html, detail: '', since: Date.now(), slow: false, err: null, ended: false, wsNote: '' };
+  window.__peBoot = B;
+  function note(s) { B.log.push(Math.round((window.performance && performance.now ? performance.now() : 0)) + ' ' + s); if (B.log.length > 60) B.log.shift(); }
+  function el() {
+    var p = document.getElementById('bootst');
+    if (!p) { p = document.createElement('p'); p.id = 'bootst'; p.setAttribute('role', 'status'); }
+    var host = document.getElementById('boot');
+    if (host) { if (p.parentNode !== host) host.appendChild(p); p.className = ''; }
+    else if (B.err || B.slow) { if (p.parentNode !== document.body && document.body) document.body.appendChild(p); p.className = 'bar'; }
+    else { if (p.parentNode) p.parentNode.removeChild(p); return null; }
+    return p;
+  }
+  function show() {
+    if (B.ended && !B.err) { var o = document.getElementById('bootst'); if (o && !document.getElementById('boot') && o.parentNode) o.parentNode.removeChild(o); return; }
+    var p = el();
+    if (!p) return;
+    var lines = [];
+    if (B.err) { lines.push(TX.error + ': ' + B.err.msg); if (B.err.where) lines.push(B.err.where); lines.push(TX.retry); }
+    else {
+      lines.push(B.text + (B.detail ? ' ' + B.detail : ''));
+      if (B.wsNote) lines.push(B.wsNote);
+      if (B.slow) lines.push(TX.slow + ' (' + Math.round((Date.now() - B.since) / 1000) + ' s) · ' + TX.retry);
+    }
+    p.textContent = lines.join('\n');
+    p.dataset.state = B.err ? 'error' : B.slow ? 'slow' : 'ok';
+    p.style.cursor = B.err || B.slow ? 'pointer' : '';
+  }
+  function setStage(key, text, detail) {
+    if (B.ended) return;
+    B.key = key; B.text = text; B.detail = detail || ''; B.since = Date.now(); B.slow = false;
+    if (key !== 'connect') B.wsNote = '';
+    note(key + (detail ? ' ' + detail : ''));
+    show();
+  }
+  B.stage = function (key, detail) { setStage(key, TX[key] || key, detail); };
+  B.mod = function (file) { setStage('mod', TX.mod + file); };
+  B.ws = function (kind, detail) {
+    note('ws ' + kind + ' ' + (detail == null ? '' : detail));
+    if (B.ended) return;
+    if (kind === 'open') { if (B.key !== 'connect') setStage('connect', TX.connect, detail); else { B.detail = detail || B.detail; show(); } }
+    else if (kind === 'close') { B.wsNote = TX.wsClose + detail; show(); }
+    else if (kind === 'error') { B.wsNote = TX.wsError; show(); }
+  };
+  B.fail = function (msg, where) {
+    note('fail ' + msg + ' ' + (where || ''));
+    if (B.ended || B.err) return;                // after joining, errors only go to the log (the game keeps running)
+    B.err = { msg: String(msg || TX.error).slice(0, 300), where: where || '' };
+    show();
+  };
+  B.done = function () { if (B.ended) return; note('joined'); B.key = 'joined'; B.ended = true; B.err = null; B.slow = false; show(); };
+  B.retry = function () { try { location.reload(); } catch (e) { } };
+  document.addEventListener('click', function (e) {
+    var p = document.getElementById('bootst');
+    if (p && (B.err || B.slow) && (e.target === p || (e.target && e.target.closest && e.target.closest('#boot')))) B.retry();
+  }, true);
+  window.addEventListener('error', function (e) {
+    var t = e && e.target;
+    if (t && t !== window && t.tagName) {          // a resource failed: only scripts and module preloads matter here
+      if (t.tagName === 'SCRIPT' || (t.tagName === 'LINK' && /preload/.test(t.rel || ''))) B.fail(TX.loadFail + (t.src || t.href || t.tagName), '');
+      return;
+    }
+    if (e && /ResizeObserver loop/.test(e.message || '')) return;   // harmless, and Safari reports it as an error
+    var where = e && e.filename ? String(e.filename).replace(/^.*\/play\//, '') + ':' + (e.lineno || 0) + ':' + (e.colno || 0) : '';
+    B.fail((e && (e.message || (e.error && String(e.error)))) || TX.error, where);
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e && e.reason, where = '';
+    if (r && r.stack) { var m = /([\w.\/-]+\.m?js):(\d+):(\d+)/.exec(String(r.stack)); if (m) where = m[1].replace(/^.*\/play\//, '') + ':' + m[2] + ':' + m[3]; }
+    B.fail(TX.promise + ': ' + (r && r.message ? (r.name ? r.name + ': ' : '') + r.message : String(r)), where);
+  });
+  setInterval(function () {
+    if (B.ended || B.err || IDLE[B.key] || B.slow) return;
+    if (Date.now() - B.since > SLOW_MS) { B.slow = true; note('slow ' + B.key); show(); }
+  }, 1000);
+  B.stage('html');
+  B.stage('scripts');
+})();
+</script>
+<style>
+#bootst { margin: 4px 0 0; max-width: 86vw; min-height: 2.6em; font: 12px/1.35 system-ui, -apple-system, sans-serif; color: rgba(58, 35, 72, .55); text-align: center; white-space: pre-line; overflow-wrap: anywhere; }
+#bootst[data-state="slow"], #bootst[data-state="error"] { color: #B3261E; font-size: 13px; }
+#bootst.bar { position: fixed; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); z-index: 120; max-width: none; min-height: 0; margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 246, 229, .96); box-shadow: 0 2px 10px rgba(0, 0, 0, .18); }
+</style>
+<script type="module" src="js/app.js" onerror="window.__peBoot && __peBoot.fail('Could not load js/app.js', '')"></script>
 </body>
 </html>

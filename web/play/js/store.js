@@ -98,3 +98,4 @@ export function demoRunning() {
 export function ranking() {
   return players().slice().sort((a, b) => (a.rank || 999) - (b.rank || 999) || a.joinSeq - b.joinSeq);
 }
+if (globalThis.__peBoot && globalThis.__peBoot.mod) globalThis.__peBoot.mod('store.js'); // boot status line (index.html)
