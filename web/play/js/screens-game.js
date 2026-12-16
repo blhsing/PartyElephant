@@ -6,6 +6,7 @@ import { S, send, changed, players, playerById, slotOf, tagOfSlot, ranking, isMe
 import { play, vibrate, applyVolumes, audioInfo, confetti, flash, loopSound, stopLoops, preloadSound } from './fx.js';
 import { motion, requestMotion, probeMotion, calibrate, sensorsUsable } from './sensors.js';
 import { createController, needsMotion } from './controllers.js';
+import { orientUi } from './controlleroverlay.js';
 import { openBrowserSheet, portalCard } from './screens-join.js';
 import { makeDrive } from './rallyscreen.js';
 import { makePop } from './popscreen.js';
@@ -438,12 +439,25 @@ export function playScreen() {
   const rulesBtn = btn({ icon: 'book', label: t('rules.short'), kind: 'cream', small: true, block: false, onclick: () => { rules = openRules(mg); } });
   const bottom = h('div.play-bottom', rulesBtn, h('div.ready-wrap', readyBtn, readyCount));
   // iOS only grants motion access inside a tap: when the rules sheet never asked (joined mid-game, sheet dismissed), offer the tap here
-  const motionBtn = btn({ icon: 'phone', label: t('motion.enable'), kind: 'gold', small: true, block: false, onclick: async () => { await requestMotion(); if (motion.status === 'granted') calibrate(); changed(); } });
+  const motionBtn = btn({ icon: 'phone', label: t('motion.enable'), kind: 'gold', small: true, block: false, cls: 'motionbtn', onclick: async () => { await requestMotion(); if (motion.status === 'granted') calibrate(); changed(); } });
   motionBtn.hidden = true;
-  const el = h('div.screen.play', { 'data-scheme': sc },
+  // landscape only (the header is hidden there): the settings gear at the end of the top bar
+  const gear = iconBtn('gear', () => openSettings(), t('settings.title'), 'play-gear');
+  const head = h('div.play-head',
     h('div.play-top', KART_GAMES.has(mg.id) ? badgeImg(mg.id, 44, 'mg-badge3d') : h('span.mg-badge.' + mg.id, icon({ sizzle: 'flame', glide: 'glider', trapdoor: 'trapdoor', bumper: 'bumper' }[mg.id] || 'star')),
       h('div.mg-title', h('b', mgName(mg)), h('span', roundLabel())), phaseTag),
-    hint, motionBtn, ctl.el, bottom, count, over);
+    hint, gear);
+  // Sizzle Cube is played like a pan held upright: in a landscape browser it asks for the phone upright (app.css), never a landscape layout
+  const upright = sc === 'panflick' && h('div.upright-card', h('div.upright-phone', icon('phone')), h('b', t('ctl.turnUpright')));
+  const root = h('div.play-root', { 'data-scheme': sc }, head, motionBtn, ctl.el, bottom, count, over, upright);
+  const el = h('div.screen.play.ctl-screen', { 'data-scheme': sc }, root);
+  // the stick and tilt games in landscape: the browser's own, or a phone held sideways with the orientation locked (the UI turns
+  // from gravity as the drive screens do); an upright phone keeps the portrait layout
+  const tilting = () => sc === 'tilt' && ctl.mode === 'tilt';   // Glide's tilt steers: no turning under it (only on Re-centre / calibrate)
+  const orient = ctl.setLandscape ? orientUi(root, { canTurn: () => !tilting(), onChange: (land) => { if (land !== ctl.landscape()) ctl.setLandscape(land); } }) : null;
+  const prevCalibrate = motion.onCalibrate;
+  if (orient) motion.onCalibrate = () => { if (prevCalibrate) prevCalibrate(); orient.repick(); };
+  if (orient && !needsMotion(sc)) probeMotion();   // Android: the sensors tell a phone held sideways (no prompt; iOS asks only in motion games)
   let rules = null, lastPhase = '', lastCount = null, lastState = '', lastHint = '', goTimer = null, lastReady = null;
 
   // Rules sheet: once per minigame id; motion games also whenever the sensors still need the player's tap (iOS asks
@@ -524,7 +538,14 @@ export function playScreen() {
       const part = players().filter((p) => p.playing && !p.left);
       readyCount.textContent = t('play.readyCount', { n: part.filter((p) => p.ready).length, of: part.length });
     },
-    destroy() { destroyed = true; ctl.destroy(); clearTimeout(goTimer); if (rules) rules.close(); if (mg.id === 'sizzle') stopLoops(); },
+    /** The landscape turn (tests). */
+    orient,
+    destroy() {
+      destroyed = true; ctl.destroy(); clearTimeout(goTimer);
+      if (orient) { orient.destroy(); motion.onCalibrate = prevCalibrate; }
+      if (rules) rules.close();
+      if (mg.id === 'sizzle') stopLoops();
+    },
   };
 }
 

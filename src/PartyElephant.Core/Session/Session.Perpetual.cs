@@ -272,12 +272,7 @@ public sealed partial class Session
                   ?? st.Players.Where(p => p.Filler && !InRound(p)).OrderByDescending(p => p.JoinSeq).FirstOrDefault()
                   ?? st.Players.Where(p => p.Filler).OrderByDescending(p => p.JoinSeq).FirstOrDefault();
         if (victim is null) return false;
-        if (InRound(victim))
-        {
-            if (!Pst.Dropped.Contains(victim.Id)) Pst.Dropped.Add(victim.Id);
-            st.Participants.Remove(victim.Id);
-            SafeEliminate(victim.Id);
-        }
+        if (InRound(victim)) RemoveFromPlay(victim); // practice: out of the list; a run: eliminated, dropped (unscored)
         RemovePlayer(victim, "seat");
         return LowestFreeSlot() >= 0;
     }
