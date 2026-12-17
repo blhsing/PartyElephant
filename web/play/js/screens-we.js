@@ -4,6 +4,7 @@ import { btn, icon, avatarTile, slotMarker, slotInfo, sheet, toast, toyTitle, ga
 import { S, send, changed, playerById, isMe, setBusy, slotOf } from './store.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { photoThumb, openViewer, openCapture, closeCapture, isCapturing } from './photos.js';
+import { priceTag, priceReceipt } from './price.js';
 
 const nameOf = (id) => { const p = playerById(id); return p ? p.name : '?'; };
 // avatar tile ringed in the player's slot colour, with the slot marker on larger tiles (same seat as on the TV)
@@ -59,10 +60,10 @@ export function giftGrid(w, pick) {
         if (pick && reason) { toast(t('we.lock.' + reason)); play('error', 0.5); return; }
         openViewer(g, (close) => [who(g.ownerId, 36), can
           ? btn({ label: t('we.steal'), icon: 'steal', kind: 'grape', small: true, block: false, onclick: () => { close(); confirmSteal(w, g); } })
-          : reason && myTurn ? h('span.lockline', icon('lock'), t('we.lock.' + reason)) : stealDots(w, g)]);
+          : reason && myTurn ? h('span.lockline', icon('lock'), t('we.lock.' + reason)) : stealDots(w, g)], priceReceipt(g));
       },
     },
-      photoThumb(g), h('span.gift-no', '#' + g.number),
+      h('div.photo-wrap', photoThumb(g), priceTag(g)), h('span.gift-no', '#' + g.number),
       mine && h('span.gift-mine', t('we.yours')),
       pick && reason ? h('span.gift-lock', icon('lock'), h('em', t('we.lockShort.' + reason)))
         : g.locked && w.turn !== 'done' && h('span.gift-locked', { title: t('we.lock.limit') }, icon('lock')),
@@ -180,7 +181,7 @@ export function weScreen() {
         const cur = order.querySelector('.cur'), strip = order.querySelector('.order-strip');
         if (cur && strip) strip.scrollLeft = Math.max(0, cur.offsetLeft - strip.clientWidth / 2 + cur.offsetWidth / 2);
       }
-      const g = JSON.stringify([(w.gifts || []).map((x) => [x.giftId, x.ownerId, x.stealCount, x.locked, x.photoVersion]), w.stealable, w.forbiddenGiftId, S.wePick, mine, w.turn, w.timesRobbed, w.stealLimit, getLang()]);
+      const g = JSON.stringify([(w.gifts || []).map((x) => [x.giftId, x.ownerId, x.stealCount, x.locked, x.photoVersion, x.priceStatus, x.priceHidden, x.price && [x.price.totalLow, x.price.totalHigh, x.price.unpriced, (x.price.items || []).length]]), w.stealable, w.forbiddenGiftId, S.wePick, mine, w.turn, w.timesRobbed, w.stealLimit, getLang()]);
       if (g !== gSig) {
         gSig = g;
         galleryHead.replaceChildren(h('h3', t('we.gallery')), h('span.count', t('we.galleryCount', { n: (w.gifts || []).length, wrapped: w.wrapped })));

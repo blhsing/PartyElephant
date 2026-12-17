@@ -199,7 +199,8 @@ export function openCapture(opts = {}) {
 export function closeCapture() { if (captureOpen) captureOpen.close(); }
 
 // ---------------------------------------------------------------- full-screen viewer with pinch zoom
-export function openViewer(gift, footer) {
+/** extra: an element shown above the footer (the AI price receipt), or null. */
+export function openViewer(gift, footer, extra = null) {
   const img = h('img.viewer-img', { alt: '', draggable: false });
   const stage = h('div.viewer-stage.loading', img);
   let scale = 1, tx = 0, ty = 0;
@@ -238,7 +239,7 @@ export function openViewer(gift, footer) {
   const close = () => { wrap.classList.add('out'); setTimeout(() => wrap.remove(), 160); };
   const wrap = h('div.viewer', stage,
     h('div.viewer-top', h('span.viewer-no', '#' + gift.number), h('span.viewer-tip', t('we.zoomTip')), btn({ icon: 'close', kind: 'cream', block: false, cls: 'round', onclick: close, aria: t('common.close') })),
-    footer && h('div.viewer-foot', footer(close)));
+    extra, footer && h('div.viewer-foot', footer(close)));
   document.getElementById('sheets').append(wrap);
   // Show the thumbnail at once, then swap in the full photo.
   getPhoto(gift.giftId, 'thumb', gift.photoVersion).then((u) => { if (u && !img.src) img.src = u; });

@@ -23,6 +23,10 @@
     "ribbon": "DEMO", "joinTitle": "Join now!", "join": "Wi-Fi \"{ssid}\"   password {password}", "stop": "Stop the demo", "joinNote": "Once someone joins, the lobby opens after this round"
   },
   "photo": { "crop": { "noModel": "Auto-crop model not found: gift photos stay as taken", "failed": "Auto-crop failed: gift photos stay as taken" } },
+  "price": {
+    "hide": "Hide price", "show": "Show price", "nowHidden": "Gift #{n}: price hidden", "nowShown": "Gift #{n}: price shown",
+    "offNote": "AI price check failed: prices are off for this game", "retry": "Retry AI prices", "retryFailed": "AI prices still unavailable"
+  },
   "crop": {
     "noCrop": "This photo has no auto-crop", "showOriginal": "Show original", "useCrop": "Use auto-crop", "cropped": "Auto-cropped", "nowCropped": "Gift #{n} now uses the auto-crop", "nowOriginal": "Gift #{n} now shows the original"
   },
@@ -40,7 +44,7 @@
     "game": "Game", "rally": "Jingle Rally", "rallyLaps": "Laps", "rallySplit": "Split screen for 1-4 players", "rallyTime": "Time of day", "rallyTimeRandom": "Random", "rallyTimeDay": "Day", "rallyTimeSunset": "Sunset run", "rallyTimeNight": "Night", "minigames": "Minigames", "rounds": "Rounds", "roundsPlayed": "{n} played",
     "timeLimit": "Time limit", "whenTimeUp": "When time is up", "limitAbort": "Abort the game", "limitFinish": "Let it finish",
     "whiteElephant": "White elephant", "weOn": "Gift exchange after the game", "stealLimit": "Steal limit", "stealScope": "Limit counts",
-    "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown",
+    "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown", "giftPrices": "AI price estimates",
     "display": "Language & display", "language": "Language", "fullscreen": "Full screen", "resolution": "Resolution", "resNative": "Native ({size})", "labelStyle": "Player labels", "labelName": "Name only", "labelBadge": "Badge + name", "page": { "game": "Game", "display": "Display & sound", "hosts": "Live hosts & party" },
     "music": "Music", "sfx": "Sound", "commentary": "Live commentary", "crowd": "Crowd noise", "duck": "Lower music and sound while hosts speak",
     "hotspot": "Wi-Fi hotspot", "hotspotName": "Hotspot name", "hotspotPassword": "Hotspot password", "applyHotspot": "Apply & restart hotspot",

@@ -87,7 +87,7 @@ public partial class FinishedScreen : PeScreen
     {
         var gifts = s.WhiteElephant?.Gifts ?? [];
         string sig = $"{s.GameId}|{gifts.Count}|{string.Join(',', gifts.Select(g => $"{g.GiftId}{g.OwnerId}{g.PhotoVersion}"))}|{I18n.Language}";
-        if (sig == _sig) return;
+        if (sig == _sig) { ApplyPrices(gifts); return; }
         _sig = sig;
         _sub.Text = s.EndedByTimeLimit ? T("finished.timeLimit") : T("finished.subtitle");
         bool hasGifts = gifts.Count > 0;
@@ -120,6 +120,7 @@ public partial class FinishedScreen : PeScreen
         Callable.From(Place).CallDeferred();
 
         Kit.Clear(_gifts);
+        _frameOf.Clear();
         if (!hasGifts) return;
         var slots = Players.Slots(s);
         int n = gifts.Count;
@@ -142,7 +143,18 @@ public partial class FinishedScreen : PeScreen
                 owner is null ? -1 : slots.GetValueOrDefault(owner.Id), g.StealCount, false);
             frame.Cropped = GiftCrop.Using(g);
             _gifts.AddChild(frame);
+            _frameOf[g.GiftId] = frame;
         }
+        ApplyPrices(gifts);
+    }
+
+    private readonly System.Collections.Generic.Dictionary<string, GiftFrame> _frameOf = new();
+
+    /// <summary>AI price tags (docs/GIFT_PRICE_PLAN.md): a late estimate pops onto its frame here too.</summary>
+    private void ApplyPrices(System.Collections.Generic.IReadOnlyList<GiftView> gifts)
+    {
+        foreach (var g in gifts)
+            if (_frameOf.TryGetValue(g.GiftId, out var f) && IsInstanceValid(f)) f.SetPrice(g.PriceStatus, g.Price);
     }
 
     public override void _Process(double delta)

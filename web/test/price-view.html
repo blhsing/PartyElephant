@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>white elephant gallery with AI gift prices (phone)</title>
+<!-- Dev harness (web/test/models-serve.mjs; pictured by web/test/price-shots.mjs): the real white elephant screen (screens-we.js) with four
+     gifts: a 3-item estimate, a single item, one still pricing (shimmer) and one with unpriced items; ?viewer=1 opens the first gift's
+     full-screen viewer with its receipt. Photos are drawn on a canvas (no server). ?lang=en|zh-TW
+     window.__price = { ready }. -->
+<link rel="stylesheet" href="/css/app.css">
+<body>
+<header id="hdr" class="hdr plain"></header>
+<main id="screen"></main>
+<div id="sheets"></div>
+<div id="flash" aria-hidden="true"></div>
+<div id="confetti" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module">
+globalThis.__peShots = true;
+const q = new URLSearchParams(location.search);
+const R = (globalThis.__price = { ready: false });
+const base = await import('/js/base.js');
+await base.loadI18n(); base.setLang(q.get('lang') || 'zh-TW');
+const { S } = await import('/js/store.js');
+const players = [
+  { id: 1, name: '小艾', avatarId: 'f-cute-03', slot: 0 }, { id: 2, name: '阿斌', avatarId: 'm-cool-02', slot: 1 },
+  { id: 3, name: '可可', avatarId: 'f-cool-01', slot: 2 }, { id: 4, name: '花花', avatarId: 'f-evil-02', slot: 3 },
+].map((p) => ({ ...p, joinSeq: p.id, playing: true, left: false, ready: false }));
+S.playerId = 1; S.registered = true; S.welcomed = true; S.phase = 'whiteElephant'; S.you = players[0]; S.link = 'direct';
+S.st = { phase: 'whiteElephant', round: 4, rounds: 4, players };
+const three = { items: [{ nameZh: '馬克杯', nameEn: 'Mug', quantity: 1, low: 350, high: 590 }, { nameZh: '濾掛咖啡 10 入', nameEn: 'Drip coffee, 10 bags', quantity: 1, low: 199, high: 299 }, { nameZh: '聖誕襪', nameEn: 'Christmas socks', quantity: 2, low: 120, high: 120 }], totalLow: 789, totalHigh: 1129, unpriced: 0, model: 'gpt-6-luna' };
+const one = { items: [{ nameZh: '保溫瓶', nameEn: 'Thermos bottle', quantity: 1, low: 800, high: 1200 }], totalLow: 800, totalHigh: 1200, unpriced: 0 };
+const part = { items: [{ nameZh: '香氛蠟燭', nameEn: 'Scented candle', quantity: 1, low: 450, high: 450 }, { nameZh: '手帕', nameEn: 'Handkerchief', quantity: 1, low: 150, high: 250 }], totalLow: 600, totalHigh: 700, unpriced: 1 };
+const gift = (n, owner, extra) => ({ giftId: 'g-' + n, number: n, ownerId: owner, unwrappedBy: owner, stealCount: 0, locked: false, photoVersion: 1, ownerHistory: [owner], cropped: false, crop: null, priceHidden: false, ...extra });
+S.we = {
+  order: [4, 3, 2, 1], queue: [], currentPlayerId: 3, turn: 'choosing', forbiddenGiftId: null, stealable: [], canUnwrap: true,
+  gifts: [gift(1, 1, { priceStatus: 'ready', price: three }), gift(2, 2, { priceStatus: 'ready', price: one }), gift(3, 4, { priceStatus: 'pending', price: null }), gift(4, 3, { priceStatus: 'ready', price: part })],
+  stealLimit: 2, stealLimitScope: 'perOwner', timesRobbed: {}, retakeGiftId: null, wrapped: 0, log: [], jumpInSeconds: 5, giftPrices: true,
+};
+// canvas "photos": a mug with socks, a bottle, a box, a candle
+function photo(n) {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 320;
+  const g = c.getContext('2d');
+  const bg = ['#e9dccb', '#d7e4ef', '#efe0e6', '#e4ead6'][n - 1];
+  g.fillStyle = bg; g.fillRect(0, 0, 320, 320);
+  g.fillStyle = 'rgba(0,0,0,.08)'; g.fillRect(0, 230, 320, 90);
+  const shape = [() => { g.fillStyle = '#c0392b'; g.fillRect(70, 110, 110, 120); g.beginPath(); g.lineWidth = 16; g.strokeStyle = '#c0392b'; g.arc(185, 170, 32, -1.2, 1.2); g.stroke(); g.fillStyle = '#2d7d46'; g.fillRect(205, 150, 60, 90); g.fillStyle = '#fff'; g.fillRect(205, 150, 60, 14); },
+    () => { g.fillStyle = '#4a6fa5'; g.fillRect(130, 60, 64, 190); g.fillStyle = '#2b3f5e'; g.fillRect(126, 40, 72, 28); },
+    () => { g.fillStyle = '#8e44ad'; g.fillRect(80, 110, 160, 130); g.fillStyle = '#f1c40f'; g.fillRect(150, 110, 20, 130); g.fillRect(80, 165, 160, 20); },
+    () => { g.fillStyle = '#f5e6c8'; g.fillRect(120, 120, 80, 120); g.fillStyle = '#e67e22'; g.beginPath(); g.ellipse(160, 100, 10, 22, 0, 0, 7); g.fill(); g.fillStyle = '#ecb3c6'; g.fillRect(215, 200, 70, 40); }][n - 1];
+  shape();
+  return c.toDataURL('image/jpeg', 0.9);
+}
+const fill = () => document.querySelectorAll('.photo').forEach((el, i) => {
+  if (el.querySelector('img')) return;
+  const n = Number((el.closest('.gift')?.querySelector('.gift-no')?.textContent || '#1').slice(1)) || 1;
+  el.classList.remove('loading', 'missing');
+  el.append(Object.assign(document.createElement('img'), { src: photo(n), alt: '' }));
+});
+const we = await import('/js/screens-we.js');
+const scr = we.weScreen();
+document.getElementById('screen').replaceChildren(scr.el);
+document.body.dataset.screen = 'we';
+scr.update();
+fill();
+if (q.get('viewer')) {
+  document.querySelector('.gifts .gift').click();
+  await new Promise((r) => setTimeout(r, 50));
+  const img = document.querySelector('.viewer-img');
+  img.src = photo(1); document.querySelector('.viewer-stage')?.classList.remove('loading');
+}
+setTimeout(() => { R.ready = true; }, 600);
+</script>
+</body>
+</html>

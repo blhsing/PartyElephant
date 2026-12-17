@@ -152,6 +152,31 @@ public sealed class ServerGiftPriceTests : IDisposable
         Assert.Equal("schema", NodeGiftPricer.Parse("{oops").Kind);
     }
 
+    /// <summary>Opt-in (PE_REAL_PRICE=1, this laptop only: portable Node, codex.exe and a Codex login): one real lookup of a
+    /// drawn red mug through NodeGiftPricer → price.mjs → codex exec. About 30 s.</summary>
+    [Fact]
+    public async Task Real_pricer_answers_through_node_and_codex_when_asked()
+    {
+        if (Environment.GetEnvironmentVariable("PE_REAL_PRICE") != "1") return;
+        var p = NodeGiftPricer.Locate(new ServerOptions(), Path.Combine(_dir, "work"), NullLogger.Instance);
+        Assert.Null(p.Check());
+        using var bmp = new SKBitmap(800, 800);
+        using (var c = new SKCanvas(bmp))
+        {
+            c.Clear(new SKColor(240, 236, 228));
+            using var paint = new SKPaint { Color = new SKColor(200, 40, 40), IsAntialias = true };
+            c.DrawRoundRect(new SKRect(250, 250, 520, 620), 30, 30, paint);
+            using var handle = new SKPaint { Color = new SKColor(200, 40, 40), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 40 };
+            c.DrawOval(new SKRect(470, 330, 640, 520), handle);
+        }
+        Directory.CreateDirectory(_dir);
+        var img = Path.Combine(_dir, "mug.jpg");
+        using (var data = SKImage.FromBitmap(bmp).Encode(SKEncodedImageFormat.Jpeg, 85)) File.WriteAllBytes(img, data.ToArray());
+        var r = await p.PriceAsync(img, "gpt-6-luna", "low", TimeSpan.FromSeconds(90), CancellationToken.None);
+        Assert.True(r.Ok, $"{r.Kind}: {r.Error}");
+        File.WriteAllText(Path.Combine(Path.GetTempPath(), "pe_real_price.json"), r.Log ?? "");
+    }
+
     // ------------------------------------------------------------------ the LAN server
 
     private (GameHost host, ServerFakeDisplay d, FakeGiftPricer f) AtWhiteElephant(string? problem = null, int players = 2)
