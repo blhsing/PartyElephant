@@ -141,6 +141,7 @@ if (webRoot is not null)
 }
 
 app.MapPartyElephantApi();
+app.MapProbe();   // the network probe at /_probe/ (Probe.cs; docs/AZURE_NETWORK_MEASUREMENTS.md)
 // Placeholder only while there is no phone page: routing runs before the static files, so an endpoint for "/" would
 // shadow index.html (UseDefaultFiles' rewrite comes too late once an endpoint has been picked).
 if (webRoot is null || !File.Exists(Path.Combine(webRoot, "index.html")))

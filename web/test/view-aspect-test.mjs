@@ -63,6 +63,13 @@ const MEASURE = `(async () => {
   const big = cs.slice().sort((a, b) => b.cw * b.ch - a.cw * a.ch)[0] || null;
   return { vw: innerWidth, vh: innerHeight, prompt: !!(p && !p.hidden), cs, big, persp: mPersp.last ?? null, html: document.documentElement.className };
 })()`;
+/** Until the views have drawn 3 more frames (a projection each) after a change: a heavy view draws a few frames a second under SwiftShader
+ *  (Pop: 4 to 7), and the aspect is only that of the newest frame drawn. Each frame sizes its canvas first, so none is drawn stale. */
+async function drawn(page, frames = 3, ms = 8000) {
+  const n0 = await page.ev("import('/js/gl3d.js').then((m) => m.mPersp.n || 0)");
+  for (const t0 = Date.now(); Date.now() - t0 < ms;) { if ((await page.ev("import('/js/gl3d.js').then((m) => m.mPersp.n || 0)")) >= n0 + frames) return true; await sleep(100); }
+  return false;
+}
 const aspectOk = (a, b, tol = 0.03) => a > 0 && b > 0 && Math.abs(a / b - 1) <= tol;
 
 async function landscapeChecks(page, tag, m) {
@@ -107,11 +114,13 @@ for (const v of views) {
       await sleep(80);
       await pose(0, -70);
     }
-    await sleep(1500);
+    await sleep(1000);
+    check(await drawn(page), `${tag}: the view draws on after the turn`);
     await landscapeChecks(page, tag, await page.ev(MEASURE));
     // the address bar slides away: a taller landscape viewport
     await turnViewport(844, 430);
-    await sleep(1000);
+    await sleep(300);
+    check(await drawn(page), `${tag}/no address bar: the view draws on`);
     await landscapeChecks(page, `${tag}/no address bar`, await page.ev(MEASURE));
     check(page.errors.length === 0, `${tag}: no page errors`, page.errors.slice(0, 2));
     await page.close();

@@ -41,19 +41,19 @@ test('a late packet does not drag the clock; a duplicate or older one is dropped
   const s = new BumperStream({ delayMs: 125 });
   s.push(parseBumperView(msg(0, [[1, 0, 0, 0, 0, 0, 0, 100, 0]])), 0);
   assert.equal(s.push(parseBumperView(msg(4, [[1, 0, 4, 0, 0, 0, 0, 100, 0]])), 400), true);   // 333 ms late
-  near(s.base, 0, 1e-9);
+  near(s.clock.base, 0, 1e-9);
   assert.equal(s.push(parseBumperView(msg(4, [[1, 0, 4, 0, 0, 0, 0, 100, 0]])), 410), false);
   assert.equal(s.push(parseBumperView(msg(2, [[1, 0, 2, 0, 0, 0, 0, 100, 0]])), 420), false);
 });
 test('a popped ball flies its parabola between the samples (the lerp alone would cut the top off)', () => {
-  const s = new BumperStream({ delayMs: 0 });
+  const s = new BumperStream({ delayMs: 0, adaptive: false });
   s.push(parseBumperView(msg(0, [[1, 4, 0, 50, 0, 0, 0, 100, 0]])), 0);
   s.push(parseBumperView(msg(4, [[1, 4, 0, 50, 0, 0, 0, 100, 0]])), 4000 / 60);
   const mid = s.at(2000 / 60).balls[0];
   near(mid.y, 0.5 + BALL_R + 0.5 * AIR_G * 0.25 * (4 / 60) ** 2, 1e-6);
 });
 test('a jump of more than 3 m snaps; a ball that comes back from out appears at once', () => {
-  const s = new BumperStream({ delayMs: 0 });
+  const s = new BumperStream({ delayMs: 0, adaptive: false });
   s.push(parseBumperView(msg(0, [[1, 0, 0, 0, 0, 0, 0, 100, 0], [2, 3]])), 0);
   s.push(parseBumperView(msg(4, [[1, 0, 500, 0, 0, 0, 0, 100, 0], [2, 0, 100, 0, 100, 0, 0, 100, 0]])), 4000 / 60);
   const r = s.at(2000 / 60);
@@ -67,7 +67,7 @@ test('the tick going back (practice -> the round) clears the buffer', () => {
   assert.equal(s.samples.length, 1); assert.equal(s.newest.k, 4);
 });
 test('the ice radius is interpolated and its shrink rate is measured', () => {
-  const s = new BumperStream({ delayMs: 0 });
+  const s = new BumperStream({ delayMs: 0, adaptive: false });
   s.push(parseBumperView({ ...msg(0, []), r: 9 }), 0);
   s.push(parseBumperView({ ...msg(60, []), r: 8 }), 1000);
   const r = s.at(500);

@@ -313,6 +313,47 @@ public class RallyItemsTests
         Assert.True(r.G.GetKart(r.Id(0)).Progress > r.G.GetKart(r.Id(1)).Progress + 20f);
     }
 
+    /// <summary>The same silent refusal as the robin's and the Switcheroo's: the Gift Swap and the Mistletoe with nobody within reach ahead
+    /// and the Snow Owl thrown by the leader stayed in the slot and nothing happened. They are always used now.</summary>
+    [Fact]
+    public void The_leaders_gift_swap_mistletoe_and_snow_owl_are_used_not_kept()
+    {
+        foreach (int item in new[] { RallyItems.GiftSwap, RallyItems.Mistletoe, RallyItems.SnowOwl })
+        {
+            var r = Line(200f, 40f, 30f);
+            r.Run(5);
+            Assert.Equal(1, r.G.GetKart(r.Id(0)).Place);
+            r.G.DebugGiveItem(r.Id(0), item);
+            r.G.DebugUseItem(r.Id(0));
+            r.Collect();
+            Assert.Contains(r.Events, e => e.K == "itemUse" && e.P == r.Id(0) && (int)(e.V ?? -1) == item);
+            Assert.Equal(-1, r.G.ItemsOf(r.Id(0)).Slot0);
+            Assert.Equal(1, r.G.GetKart(r.Id(0)).Place);                 // never a swap down the order
+            if (item == RallyItems.SnowOwl)
+            {
+                // it dives on the best placed rival instead (the kart in second)
+                r.Drive(6 * 60);
+                Assert.Contains(r.Events, e => e.K == "owlDive" && e.P == r.Id(1));
+                Assert.DoesNotContain(r.Events, e => e.K == "itemHit" && e.P == r.Id(0));
+            }
+            else
+            {
+                r.Run(1);
+                Assert.True(r.G.GetKart(r.Id(0)).Boosting, $"item {item}: a dash forward");
+                if (item == RallyItems.Mistletoe) Assert.Contains(r.Events, e => e.K == "slingshot" && e.P == r.Id(0));
+            }
+        }
+        // and a kart whose next rivals are all far ahead swaps nothing either: it dashes
+        var f = Line(40f, 260f);
+        f.Run(5);
+        f.G.DebugGiveItem(f.Id(0), RallyItems.GiftSwap);
+        f.G.DebugUseItem(f.Id(0));
+        f.Run(1);
+        Assert.Equal(-1, f.G.ItemsOf(f.Id(0)).Slot0);
+        Assert.DoesNotContain(f.Events, e => e.K == "swap");
+        Assert.True(f.G.GetKart(f.Id(0)).Boosting);
+    }
+
     [Fact]
     public void Mistletoe_pulls_the_kart_toward_the_one_ahead()
     {

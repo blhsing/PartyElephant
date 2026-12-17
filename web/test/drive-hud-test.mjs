@@ -65,6 +65,49 @@ const measure = `(() => {
   };
 })()`;
 
+// ---------------------------------------------------------------- finger taps on the swapped HUD (the cluster top left, in the brake half)
+// The user pressed the talent (大風吹) and saw nothing happen. On every phone above (landscape either way, the browser upright with the UI
+// turned 90 / -90 degrees): a tap on slot 1, slot 2 and the talent goes out as its button bit (C, E, D) in 3+ input samples
+// (ctl.sample(), as app.js inputLoop), never as the brake (B) of the zone under the cluster; the talent tap again with a thumb held on the
+// gas; and a talent that is recharging, or that the kart cannot use this moment (Rally: falling, s 3; Pop: falling, s 3), sends nothing and
+// shakes (.nope) instead.
+const BTN = { A: 1, B: 2, C: 4, D: 8, E: 16 };
+async function tapChecks(page, tag, m) {
+  await page.ev(`(() => { const ctl = __rules.screen.ctl; globalThis.__bits = []; clearInterval(globalThis.__bt); globalThis.__bt = setInterval(() => { try { __bits.push(ctl.sample().b | 0); } catch (e) { __bits.push(-1); } }, 16); })()`);
+  const tapAt = async (p, held = []) => {
+    await page.ev('__bits.length = 0');
+    await page.touch('touchStart', [...held, { x: p.x, y: p.y, id: 7 }]); await sleep(50);
+    await page.touch('touchEnd', [{ x: p.x, y: p.y, id: 7 }]); await sleep(300);
+    return page.ev('__bits.slice()');
+  };
+  const count = (bits, bit) => bits.filter((b) => b > 0 && (b & bit)).length;
+  for (const [name, r, bit] of [['slot 1', m.slots[0], BTN.C], ['slot 2', m.slots[1], BTN.E], ['the talent', m.tal, BTN.D]]) {
+    const bits = await tapAt(r);
+    check(count(bits, bit) >= 3, `${tag}: a tap on ${name} goes out in 3+ input samples (${count(bits, bit)}; bits ${[...new Set(bits)].join(',')})`);
+    check(count(bits, BTN.B) === 0, `${tag}: a tap on ${name} is never the brake (bits ${[...new Set(bits)].join(',')})`);
+  }
+  // with the right thumb on the gas (the gas zone's centre, when nothing lies over it there)
+  const gas = await page.ev(`(() => { const z = document.querySelector('.ra-zone.right'), r = z.getBoundingClientRect(); const x = (r.left + r.right) / 2, y = r.top + (r.bottom - r.top) * 0.75;
+    const e = document.elementFromPoint(x, y); return { x, y, ok: !!(e && e.closest('.ra-zone.right')) }; })()`);
+  if (gas.ok) {
+    await page.touch('touchStart', [{ x: gas.x, y: gas.y, id: 2 }]); await sleep(120);
+    const bits = await tapAt(m.tal, [{ x: gas.x, y: gas.y, id: 2 }]);
+    await page.touch('touchEnd', [{ x: gas.x, y: gas.y, id: 2 }]); await sleep(100);
+    check(count(bits, BTN.D) >= 3 && bits.slice(0, 8).every((b) => b & BTN.A), `${tag}: the talent tap with a thumb on the gas goes out, the gas stays held (bits ${[...new Set(bits)].join(',')})`);
+  }
+  // not ready: recharging, then charged but the kart falling: nothing goes out, the button shakes
+  for (const [why, set] of [['recharging', 'me.tc = 20'], ['the kart falling', 'me.tc = 0; me.s = 3']]) {
+    await page.ev(`(() => { const me = globalThis.__me; ${set}; })()`);
+    await sleep(250);
+    await page.ev(`(() => { globalThis.__nope = false; const t = document.querySelector('.dr-talent'); if (!t.__nopeWatch) { t.__nopeWatch = true; t.addEventListener('animationstart', (e) => { if (e.animationName === 'dr-nope') globalThis.__nope = true; }); } })()`);
+    const bits = await tapAt(m.tal);
+    const st = await page.ev(`({ nope: globalThis.__nope, cooling: document.querySelector('.dr-talent').classList.contains('cooling') })`);
+    check(count(bits, BTN.D) === 0, `${tag}: a talent tap while ${why} sends nothing (bits ${[...new Set(bits)].join(',')})`);
+    check(st.cooling && st.nope, `${tag}: the talent is dimmed while ${why} and a tap shakes it (cooling ${st.cooling}, shake ${st.nope})`);
+  }
+  await page.ev('(() => { const me = globalThis.__me; me.tc = 0; me.s = 0; clearInterval(globalThis.__bt); })()');
+}
+
 for (const game of ['rally', 'pop']) {
   for (const ph of [...LAND, 'navLeft']) {
     if (only && !only.includes(ph)) continue;
@@ -98,6 +141,7 @@ for (const game of ['rally', 'pop']) {
       // the middle strip the banner and the practice buttons may fill (the banner grows up to its width)
       check(!overlap(m.topmid, m.cluster) && !overlap(m.topmid, m.gear) && m.right.every(([, r]) => !overlap(m.topmid, r)), `${tag}: the banner strip (${fmt(m.topmid)}) clear of the item cluster (${fmt(m.cluster)}), the gear and the right column`);
       for (const r of m.mid) check(!overlap(r, m.cluster) && !overlap(r, m.gear), `${tag}: the banner / practice buttons (${fmt(r)}) clear of the item cluster (${fmt(m.cluster)}) and the gear`);
+      if (m.slots.every(Boolean) && m.tal) await tapChecks(page, tag, m);
       check(page.errors.length === 0, `${tag}: no page errors (${page.errors.slice(0, 2).join(' | ')})`);
       await page.close();
     }

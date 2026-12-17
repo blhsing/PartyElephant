@@ -87,6 +87,8 @@ internal sealed class PerpetualChurn
     private int _quietUntil = -1;
     /// <summary>Players taken out of the running minigame (by id) in this round: must not be scored.</summary>
     private readonly HashSet<int> _droppedThisRound = [];
+    /// <summary>Players whose phone went away outside the lobby, and the tick: out of the round (late) once away for the reconnect grace.</summary>
+    private readonly Dictionary<int, long> _awaySince = [];
     private readonly List<RoundRecord> _rotationRounds = [];
 
     public bool Calm { get; init; }
@@ -126,6 +128,7 @@ internal sealed class PerpetualChurn
             _s.Tick();
             _tick++;
             _s.DrainEvents();
+            CheckReconnectGrace();
             Check(phaseBefore, humansBefore);
         }
     }
@@ -206,6 +209,7 @@ internal sealed class PerpetualChurn
     private void Connect(Phone ph)
     {
         // A phone that is new or was pruned registers again with its name and avatar; one still known just reconnects.
+        bool withinGrace = ph.PlayerId is { } was && _awaySince.ContainsKey(was);   // a reload: back before the reconnect grace ran out
         var r = _s.Hello(ph.Key, ph.Name, "av-" + ph.Key);
         if (r.Player is null)
         {
@@ -215,12 +219,14 @@ internal sealed class PerpetualChurn
         Assert.DoesNotContain(RejectReason.NameTaken, r.Rejects);
         ph.PlayerId = r.Player.Id;
         ph.Online = true;
+        _awaySince.Remove(r.Player.Id);                    // back within the grace: the same player races on
         Joins++;
         if (_s.Phase is not Phase.Lobby && r.Player.Registered)
         {
-            // a join or rejoin waits for the next minigame
+            // a join or rejoin waits for the next minigame (not a phone back within the reconnect grace: it never left its round)
             bool inRunning = Session.IsRoundRunning(_s.Phase) && _s.State.Participants.Contains(r.Player.Id) && !_droppedThisRound.Contains(r.Player.Id);
-            Assert.True(r.Player.Late || inRunning, $"joined player {r.Player.Id} not late in {_s.Phase}");
+            Assert.True(r.Player.Late || inRunning || withinGrace, $"joined player {r.Player.Id} not late in {_s.Phase}");
+            if (withinGrace) Assert.False(r.Player.Late, $"player {r.Player.Id} back within the grace is late");
         }
     }
 
@@ -230,10 +236,28 @@ internal sealed class PerpetualChurn
         ph.SettingsUntil = -1;
         if (ph.PlayerId is { } id && _s.Player(id) is { } p)
         {
-            NoteDrop(id);
             _s.SetConnected(id, false);
             Assert.False(_s.Paused && _s.PauseReasons().Any(x => x.PlayerId == id), "a dropped phone still holds the game");
-            if (Session.IsRoundRunning(_s.Phase) && p.Registered) Assert.True(p.Late);
+            // out of the round only after the reconnect grace (a page reload comes back within it: CheckReconnectGrace)
+            if (_s.Phase != Phase.Lobby && p.Registered && !p.Late) _awaySince[id] = _tick;
+        }
+    }
+
+    /// <summary>A phone away mid-round is dropped from the round exactly when the reconnect grace runs out, never before.</summary>
+    private void CheckReconnectGrace()
+    {
+        long grace = SessionOptions.Ticks(_s.Perpetual!.IdleGraceSeconds);
+        foreach (var (id, since) in _awaySince.ToList())
+        {
+            bool dropped = _s.State.Perpetual!.Dropped.Contains(id);
+            if (dropped)
+            {
+                Assert.True(_tick - since >= grace, $"player {id} dropped {(_tick - since) / (double)Hz:F2} s after going away (grace {grace / Hz} s)");
+                if (_s.Player(id) is { } p) Assert.True(p.Late);
+                NoteDrop(id);
+                _awaySince.Remove(id);
+            }
+            else if (_tick - since > grace + 1) _awaySince.Remove(id);    // the round ended first (pruned at the boundary)
         }
     }
 
@@ -311,6 +335,7 @@ internal sealed class PerpetualChurn
             if (st.Perpetual!.Rotation != _lastRotation) { _lastRotation = st.Perpetual.Rotation; _skipped = false; _rotationRounds.Clear(); }
             _lastRound = st.RoundIndex;
             _droppedThisRound.Clear();
+            _awaySince.Clear();
             if (s.Phase is Phase.Pick or Phase.Practice && st.PhaseElapsed == 0)
             {
                 Assert.DoesNotContain(s.Players, p => p.Registered && (p.Left || (!p.IsBot && !p.Connected)));

@@ -855,6 +855,8 @@ html.drive-on body { background: #CFE6FF; }
 .dr-talent[hidden] { display: none; }
 .dr-tal-in { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 2.5px solid var(--ink); background: var(--tc, var(--pink)); box-shadow: inset 0 -4px 0 rgba(58, 35, 72, .2); font-style: normal; }
 .dr-talent.cooling .dr-tal-in { filter: grayscale(.9); opacity: .55; } .dr-talent.cooling .po-itemname { opacity: .55; }
+.dr-talent.nope .dr-tal-in { animation: dr-nope 320ms ease-out; }   /* tapped while not ready: a short "no" shake (drivepad.js makeItemCluster) */
+@keyframes dr-nope { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5px); } 45% { transform: translateX(4px); } 70% { transform: translateX(-2px); } }
 .dr-talent .po-ic { width: 26px; height: 26px; border-width: 2px; } .dr-talent .po-ic .ic { width: 16px; height: 16px; }
 .dr-talent .ic3d { width: 31px; height: 31px; }
 .ra-count { position: absolute; inset: 0; display: none; place-items: center; font-size: 150px; font-weight: 700; color: var(--gold); -webkit-text-stroke: 12px var(--ink); paint-order: stroke fill; text-shadow: 0 8px 0 var(--ink); line-height: 1; pointer-events: none; }

@@ -16,6 +16,11 @@
   <ItemGroup>
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
+  <!-- The network probe's page (Probe.cs, /_probe/). -->
+  <ItemGroup>
+    <EmbeddedResource Include="probe.html" LogicalName="PartyElephant.Cloud.probe.html" />
+    <Content Remove="probe.html" />
+  </ItemGroup>
   <!-- PartyElephant.Online: the tunnel's HTTP transport (framing and buffers both ends share), the intranet bridge's protocol
        (Online/Bridge/BridgeProtocol.cs) and the admin health probe interface; the online game itself once it is hosted here. -->
   <ItemGroup>
