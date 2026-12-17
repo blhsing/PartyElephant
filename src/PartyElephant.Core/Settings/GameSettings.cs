@@ -35,6 +35,14 @@ public sealed record GameSettings
     public StealLimitScope StealLimitScope { get; init; } = StealLimitScope.PerOwner;
     /// <summary>White elephant jump-in countdown before each fresh turn, in seconds (0 = off).</summary>
     public int JumpInSeconds { get; init; } = 5;
+    /// <summary>White elephant: AI price estimates of the unwrapped gifts on the TV and the phones (on by default; docs/GIFT_PRICE_PLAN.md).</summary>
+    public bool GiftPrices { get; init; } = true;
+    /// <summary>Codex model of the price lookups (this laptop's preference).</summary>
+    public string GiftPriceModel { get; init; } = DefaultGiftPriceModel;
+    /// <summary>Reasoning effort of the price lookups: minimal, low, medium, high.</summary>
+    public string GiftPriceEffort { get; init; } = DefaultGiftPriceEffort;
+    public const string DefaultGiftPriceModel = "gpt-6-luna";
+    public const string DefaultGiftPriceEffort = "low";
     /// <summary>Total number of players bots fill up to (off when null; at most 36). PLAN §3 "Bots".</summary>
     public int? TotalPlayers { get; init; }
     /// <summary>Global bot skill (each bot may override it).</summary>
@@ -142,6 +150,8 @@ public sealed record GameSettings
         RequireTmcAuth = machine.RequireTmcAuth,
         TmcAuthSeeded = machine.TmcAuthSeeded,
         OnlineServiceUrl = machine.OnlineServiceUrl,
+        GiftPriceModel = machine.GiftPriceModel,
+        GiftPriceEffort = machine.GiftPriceEffort,
         Display = new Dictionary<string, string>(machine.Display ?? []),
     };
 
@@ -163,6 +173,9 @@ public sealed record GameSettings
             TimeLimitMinutes = TimeLimitMinutes is { } t ? Math.Clamp(t, 1, 24 * 60) : null,
             StealLimit = Math.Clamp(StealLimit, 0, MaxStealLimit),
             JumpInSeconds = Math.Clamp(JumpInSeconds, 0, 60),
+            GiftPriceModel = string.IsNullOrWhiteSpace(GiftPriceModel) || GiftPriceModel.Trim().Length > 64 || GiftPriceModel.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_'))
+                ? DefaultGiftPriceModel : GiftPriceModel.Trim(),
+            GiftPriceEffort = GiftPriceEffort is "minimal" or "low" or "medium" or "high" ? GiftPriceEffort : DefaultGiftPriceEffort,
             TotalPlayers = TotalPlayers is { } tp ? Math.Clamp(tp, 1, 36) : null,
             BotSkill = Enum.IsDefined(BotSkill) ? BotSkill : BotSkill.Normal,
             Language = Language is "en" ? "en" : "zh-TW",

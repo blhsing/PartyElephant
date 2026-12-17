@@ -84,8 +84,12 @@ public sealed partial class Session
     {
         var we = State.WhiteElephant;
         if (we is null) return null;
+        bool prices = GiftPricesActive;
         var gifts = we.Gifts.Select(g => new GiftView(
-            g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, IsGiftLocked(g), g.PhotoVersion, g.OwnerHistory.ToArray(), g.Cropped, g.Crop)).ToList();
+            g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, IsGiftLocked(g), g.PhotoVersion, g.OwnerHistory.ToArray(), g.Cropped, g.Crop,
+            PriceStatus: prices ? g.PriceStatus : PriceStatus.None,
+            Price: prices && !g.PriceHidden ? g.Price : null,
+            PriceHidden: g.PriceHidden)).ToList();
         string? forbidden = we.Current is { } c && we.TakenFrom.TryGetValue(c, out var f) ? f : null;
         int wrapped = we.Order.Count(id => Player(id) is { Left: false } && !HoldsGift(id));
         bool window = State.Phase == Phase.WhiteElephant && we.Turn == WeTurnState.JumpWindow;
@@ -109,7 +113,9 @@ public sealed partial class Session
             JumpSecondsLeft: window ? we.JumpTicks / (double)SessionOptions.TickRate : null,
             JumpEligible: window && we.NextInLine is { } nx ? JumpEligible(nx) : [],
             JumpedBy: we.JumpedBy,
-            JumpedOver: we.JumpedOver);
+            JumpedOver: we.JumpedOver,
+            GiftPrices: prices,
+            PriceOff: State.Settings.GiftPrices ? we.PriceOff : null);
     }
 
     /// <summary>History record of this game (complete once the phase is Finished).</summary>
@@ -126,7 +132,8 @@ public sealed partial class Session
                 p.Left, p.Kicked, p.IsBot, p.JoinedAt, rp);
         }).ToList();
         var gifts = (st.WhiteElephant?.Gifts ?? []).Select(g =>
-            new HistoryGift(g.Id, g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, g.OwnerHistory.ToArray(), g.Cropped, g.Crop)).ToList();
+            new HistoryGift(g.Id, g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, g.OwnerHistory.ToArray(), g.Cropped, g.Crop,
+                g.Price, g.PriceHidden)).ToList();
         return new HistoryRecord(
             st.GameId, st.StartedAt ?? st.CreatedAt, st.FinishedAt ?? _opt.Clock(), st.Settings,
             st.Rounds.OrderBy(r => r.Index).Select(r => r.MinigameId).ToArray(),

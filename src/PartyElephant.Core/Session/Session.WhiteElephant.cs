@@ -207,6 +207,9 @@ public sealed partial class Session
             rg.PhotoVersion++;
             rg.Crop = null;      // a new photo: auto-crop runs again
             rg.Cropped = false;
+            rg.PriceShot++;      // a new photo: the old price lookup is void (its late result is ignored)
+            rg.Price = null;
+            rg.PriceStatus = PriceStatus.None;
             we.RetakeGiftId = null;
             Emit("photoAdded", new { giftId = rg.Id, retake = true, rg.PhotoVersion, fromPlayerId });
             return new PhotoAcceptance(rg.Id, true, rg.PhotoVersion);
@@ -239,6 +242,73 @@ public sealed partial class Session
         g.PhotoVersion++; // the served image changed
         Emit("giftCropped", new { giftId, cropped = true, auto = true, crop, g.PhotoVersion });
         return true;
+    }
+
+    // ---------------------------------------------------------------- gift prices (docs/GIFT_PRICE_PLAN.md)
+
+    /// <summary>Prices are shown and looked up now: the setting is on and the self-test has not turned them off.</summary>
+    public bool GiftPricesActive => State.Settings.GiftPrices && State.WhiteElephant?.PriceOff is null;
+
+    private GiftState? FindGift(string giftId) => State.WhiteElephant?.Gifts.FirstOrDefault(x => x.Id == giftId);
+
+    /// <summary>Server: a lookup for this photo take was queued (the "pricing…" shimmer). False when the take changed.</summary>
+    public bool MarkGiftPricePending(string giftId, int shot)
+    {
+        var g = FindGift(giftId);
+        if (g is null || g.PriceShot != shot) return false;
+        g.PriceStatus = PriceStatus.Pending;
+        g.Price = null;
+        Emit("giftPriceStatus", new { giftId, status = g.PriceStatus });
+        return true;
+    }
+
+    /// <summary>
+    /// Server: the lookup of photo take <paramref name="shot"/> finished (any phase, also after a steal or after the
+    /// exchange). <paramref name="price"/> null = nothing recognised (no tag). Ignored (false) when the photo was retaken
+    /// since or the gift is not in this game (the server then writes it into the history record).
+    /// </summary>
+    public bool SetGiftPrice(string giftId, int shot, GiftPrice? price)
+    {
+        var g = FindGift(giftId);
+        if (g is null || g.PriceShot != shot) return false;
+        g.Price = price;
+        g.PriceStatus = PriceStatus.Ready;
+        Emit("giftPriced", new { giftId, priced = price is not null, items = price?.Items.Count ?? 0 });
+        return true;
+    }
+
+    /// <summary>Server: the lookup of this take failed; the shimmer fades and nothing is shown.</summary>
+    public bool FailGiftPrice(string giftId, int shot)
+    {
+        var g = FindGift(giftId);
+        if (g is null || g.PriceShot != shot || g.PriceStatus == PriceStatus.Ready) return false;
+        g.PriceStatus = PriceStatus.Failed;
+        Emit("giftPriceStatus", new { giftId, status = g.PriceStatus });
+        return true;
+    }
+
+    /// <summary>Host only: hide (or show again) one gift's price on the TV, the phones and in the history.</summary>
+    public bool HideGiftPrice(string giftId, bool hide)
+    {
+        var g = FindGift(giftId);
+        if (g is null) return false;
+        if (g.PriceHidden == hide) return true;
+        g.PriceHidden = hide;
+        State.WhiteElephant!.Log.Add(new WeLogEntry(hide ? "priceHide" : "priceShow", 0, giftId, null));
+        Emit("giftPriceHidden", new { giftId, hidden = hide });
+        return true;
+    }
+
+    /// <summary>Server: turn prices off for this game (the self-test failed; reason "selfTest"), or back on (null).
+    /// Queued and running lookups lose their shimmer when turned off.</summary>
+    public void SetGiftPricesOff(string? reason)
+    {
+        var we = State.WhiteElephant;
+        if (we is null || we.PriceOff == reason) return;
+        we.PriceOff = reason;
+        if (reason is not null)
+            foreach (var g in we.Gifts.Where(g => g.PriceStatus == PriceStatus.Pending)) g.PriceStatus = PriceStatus.None;
+        Emit("giftPricesOff", new { reason });
     }
 
     /// <summary>Host only: show the auto-crop or the original. Recorded in the exchange log and history.</summary>

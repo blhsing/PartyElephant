@@ -66,7 +66,13 @@ public sealed record GiftView(
     /// <summary>The auto-crop is shown (photo URLs serve the cropped variant).</summary>
     bool Cropped = false,
     /// <summary>Auto-crop rectangle on the original (null: none / no clear object); the host can toggle when set.</summary>
-    CropRect? Crop = null);
+    CropRect? Crop = null,
+    /// <summary>AI price estimate state (None when prices are off).</summary>
+    PriceStatus PriceStatus = PriceStatus.None,
+    /// <summary>The estimate to show (null: none yet, nothing recognised, hidden by the host, or prices off).</summary>
+    GiftPrice? Price = null,
+    /// <summary>The host hid this gift's price.</summary>
+    bool PriceHidden = false);
 
 public sealed record WhiteElephantView(
     IReadOnlyList<int> Order,
@@ -96,7 +102,11 @@ public sealed record WhiteElephantView(
     IReadOnlyList<int> JumpEligible,
     /// <summary>Who jumped in for the current turn, and over whom.</summary>
     int? JumpedBy,
-    int? JumpedOver);
+    int? JumpedOver,
+    /// <summary>Gift prices are shown and looked up (the setting is on and the start-up check passed).</summary>
+    bool GiftPrices = false,
+    /// <summary>Host-only note: prices are off for this game although the setting is on ("selfTest": the check failed).</summary>
+    string? PriceOff = null);
 
 public sealed record SessionView(
     /// <summary>Increments on every state change.</summary>
@@ -145,7 +155,10 @@ public sealed record HistoryGift(
     string GiftId, string PhotoId, int Number, int? FinalOwnerId, int UnwrappedBy, int StealCount,
     IReadOnlyList<int> OwnerHistory,
     bool Cropped = false,
-    CropRect? Crop = null);
+    CropRect? Crop = null,
+    /// <summary>AI price estimate (null: none or nothing recognised); a late result is written in after the game.</summary>
+    GiftPrice? Price = null,
+    bool PriceHidden = false);
 
 /// <summary>One finished game (history\&lt;gameId&gt;.json).</summary>
 public sealed record HistoryRecord(

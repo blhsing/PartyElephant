@@ -181,6 +181,10 @@ public sealed partial class GameHost
                 Reply(ok, error: ok ? null : "noCrop");
                 break;
             }
+            // Host only: {giftId, hide, gameId?}: hide or show one gift's AI price (current game live, else its history file).
+            case "giftPriceHide": Reply(HideGiftPrice(Str(m, "giftId"), Bool(m, "hide") ?? true, Str(m, "gameId"))); break;
+            // Host only: retry gift prices after the start-up check failed (and re-run failed lookups).
+            case "giftPriceRetry": Reply(RetryPrices(), error: Session.State.WhiteElephant is null ? "noExchange" : null); break;
             case "weCancelTurn": Reply(s.WeCancelTurn()); break;
             case "weSkipCountdown": Reply(s.WeSkipCountdown()); break;
             case "newGame": s.NewGame(); Reply(true); break;
@@ -264,6 +268,7 @@ public sealed partial class GameHost
         if (acc is null) return false;
         _photos.Write(acc.GiftId, prepared);
         Cropper?.Enqueue(acc.GiftId, acc.PhotoVersion);
+        QueuePrice(acc.GiftId);
         return true;
     }
 

@@ -29,7 +29,8 @@
 // Post-check (the model never computes the total): an item is dropped if confidence < 0.5, lowTwd < 10,
 // highTwd > 30000 or highTwd < lowTwd. No rounding, widening or capping of the kept prices.
 //
-// Environment overrides: CODEX_EXE (path to codex.exe), CODEX_HOME (login; default ~/.codex).
+// Environment overrides: CODEX_EXE (path to codex.exe), CODEX_HOME (login; default ~/.codex), GIFT_PRICE_WORK (the
+// empty working folder; default .local/gift-price/work beside the repo).
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -114,7 +115,8 @@ export async function priceGift({ image, model = "gpt-6-luna", effort = "low", t
   const fail = (kind, error) => ({ ok: false, kind, error: String(error).slice(0, 2000), ...base, ms: Date.now() - t0, startMs, turnMs, usage, raw });
   if (!image || !fs.existsSync(image)) return fail("exec", `image not found: ${image}`);
 
-  const work = path.join(repo, ".local", "gift-price", "work");
+  // GIFT_PRICE_WORK: a writable folder (the installed app passes one under %LOCALAPPDATA%\PartyElephant)
+  const work = process.env.GIFT_PRICE_WORK || path.join(repo, ".local", "gift-price", "work");
   fs.mkdirSync(work, { recursive: true });
   const args = [
     "exec", "--json", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
