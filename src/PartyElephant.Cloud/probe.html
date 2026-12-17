@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Party Elephant network probe</title>
+<style>
+  :root { color-scheme: dark; --bg: #14161c; --card: #1f232c; --fg: #f2f2f2; --dim: #a0a6b4; --good: #3ccf7a; --warn: #f2b33d; --bad: #f2555a; --acc: #5aa9ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 12px; }
+  p.lead { color: var(--dim); margin: 0 0 14px; }
+  fieldset { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+  legend { font-weight: 600; margin-bottom: 8px; }
+  label.net { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 12px; padding: 14px 16px; font-size: 19px; }
+  label.net input { width: 22px; height: 22px; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 12px; padding: 16px; width: 100%; font-size: 20px; color: #fff; background: var(--acc); }
+  button:disabled { opacity: .45; }
+  button.second { background: #3a4150; margin-top: 10px; }
+  .opt { display: flex; gap: 10px; align-items: center; color: var(--dim); margin: 10px 2px 14px; font-size: 15px; }
+  #status { margin: 16px 0 8px; font-size: 18px; min-height: 1.4em; }
+  progress { width: 100%; height: 10px; }
+  .card { background: var(--card); border-radius: 14px; padding: 14px 16px; margin: 12px 0; }
+  .card h2 { font-size: 16px; color: var(--dim); margin: 0 0 6px; text-transform: uppercase; letter-spacing: .05em; }
+  .verdict { font-size: 26px; font-weight: 800; margin: 2px 0 10px; }
+  .good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .k { color: var(--dim); font-size: 14px; }
+  .v { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .v small { font-size: 15px; font-weight: 600; color: var(--dim); }
+  #sent { color: var(--dim); font-size: 15px; margin-top: 8px; }
+  textarea { position: absolute; left: -9999px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Party Elephant network probe</h1>
+  <p class="lead">Tests the connection from this phone to the Azure server for 30 seconds. Keep this page open and the screen on until it finishes.</p>
+  <fieldset id="nets">
+    <legend>Which network is this phone on?</legend>
+    <label class="net"><input type="radio" name="net" value="Mobile data"> Mobile data</label>
+    <label class="net"><input type="radio" name="net" value="Home Wi-Fi"> Home Wi-Fi</label>
+    <label class="net"><input type="radio" name="net" value="Other"> Other</label>
+  </fieldset>
+  <label class="opt"><input type="checkbox" id="alsoHttp"> Also run the HTTP test after a working WebSocket</label>
+  <button id="go" disabled>Pick a network first</button>
+  <div id="status"></div>
+  <progress id="prog" max="1" value="0" hidden></progress>
+  <div id="out"></div>
+  <button id="copy" class="second" hidden>Copy results</button>
+  <div id="sent"></div>
+</main>
+<script>
+"use strict";
+const DURATION_MS = 30000, RATE_HZ = 20, STALL_MS = 300, NO_ECHO_MS = 5000, HTTP_TIMEOUT_MS = 5000, HTTP_MAX_IN_FLIGHT = 4;
+const $ = (id) => document.getElementById(id);
+const base = new URL(".", location.href);           // .../_probe/
+let network = null, last = null;
+
+for (const r of document.querySelectorAll("input[name=net]"))
+  r.addEventListener("change", () => { network = r.value; $("go").disabled = false; $("go").textContent = "Start the 30-second test"; });
+$("go").addEventListener("click", run);
+$("copy").addEventListener("click", copy);
+
+function status(t) { $("status").textContent = t; }
+function pct(sorted, p) { return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : null; }
+function r1(x) { return x == null ? null : Math.round(x); }
+
+// The pings' outcome: round trips, losses and stalls (a run of round trips over 300 ms, or a lost ping, is one stall).
+function summarise(samples, sent, extra) {
+  const rtts = samples.filter((s) => s.rtt != null).map((s) => s.rtt);
+  const sorted = [...rtts].sort((a, b) => a - b);
+  let stalls = 0, inStall = false, worst = 0;
+  for (const s of samples) {
+    const slow = s.rtt == null || s.rtt > STALL_MS;
+    if (slow && !inStall) stalls++;
+    inStall = slow;
+    if (s.rtt != null) worst = Math.max(worst, s.rtt);
+  }
+  return Object.assign({
+    sent, received: rtts.length, lost: sent - rtts.length,
+    minMs: r1(sorted[0]), p50Ms: r1(pct(sorted, 0.5)), p90Ms: r1(pct(sorted, 0.9)), p99Ms: r1(pct(sorted, 0.99)), maxMs: r1(worst || null),
+    stallsOver300ms: stalls, slowPings: samples.filter((s) => s.rtt != null && s.rtt > STALL_MS).length,
+  }, extra);
+}
+
+function wsTest(onProgress) {
+  return new Promise((resolve) => {
+    const url = new URL("ws", base); url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    const t0 = performance.now();
+    let ws, opened = false, openAt = 0, timer = null, sent = 0, done = false, closeInfo = null, firstEchoAt = null;
+    const samples = new Map();   // seq -> {at, rtt}
+    const finish = (extra) => {
+      if (done) return; done = true;
+      clearInterval(timer);
+      try { ws.close(1000); } catch (e) {}
+      const list = [...samples.values()];
+      resolve(summarise(list, sent, Object.assign({ transport: "websocket", upgrade: opened, connectMs: opened ? r1(openAt - t0) : null,
+        firstEchoMs: firstEchoAt == null ? null : r1(firstEchoAt - openAt), close: closeInfo }, extra)));
+    };
+    try { ws = new WebSocket(url.href); } catch (e) { resolve({ transport: "websocket", upgrade: false, error: String(e) }); return; }
+    const connectGuard = setTimeout(() => { if (!opened) finish({ error: "no upgrade within 10 s" }); }, 10000);
+    ws.onopen = () => {
+      opened = true; openAt = performance.now(); clearTimeout(connectGuard);
+      timer = setInterval(() => {
+        const now = performance.now();
+        if (now - openAt >= DURATION_MS) { clearInterval(timer); setTimeout(() => finish({}), 2000); return; }
+        if (firstEchoAt == null && now - openAt > NO_ECHO_MS) { finish({ error: "upgrade accepted but no echo within 5 s" }); return; }
+        const seq = sent++;
+        samples.set(seq, { at: now, rtt: null });
+        ws.send(JSON.stringify({ s: seq, t: now }));
+        onProgress((now - openAt) / DURATION_MS);
+      }, 1000 / RATE_HZ);
+    };
+    ws.onmessage = (ev) => {
+      const now = performance.now();
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      const s = samples.get(m.s);
+      if (s && s.rtt == null) { s.rtt = now - s.at; if (firstEchoAt == null) firstEchoAt = now; }
+    };
+    ws.onclose = (ev) => {
+      closeInfo = { code: ev.code, reason: ev.reason || undefined, afterMs: r1(performance.now() - (opened ? openAt : t0)) };
+      if (!done) finish(opened ? { error: "closed early" } : { error: "upgrade refused or blocked" });
+    };
+  });
+}
+
+function httpTest(onProgress) {
+  return new Promise((resolve) => {
+    const url = new URL("http", base).href;
+    const t0 = performance.now();
+    const samples = []; let sent = 0, skipped = 0, inFlight = 0, firstMs = null, errors = 0, lastError = null;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      if (now - t0 >= DURATION_MS) { clearInterval(timer); waitDone(); return; }
+      onProgress((now - t0) / DURATION_MS);
+      if (inFlight >= HTTP_MAX_IN_FLIGHT) { skipped++; return; }
+      const seq = sent++, sample = { at: now, rtt: null };
+      samples.push(sample); inFlight++;
+      const ac = new AbortController(); const to = setTimeout(() => ac.abort(), HTTP_TIMEOUT_MS);
+      fetch(url, { method: "POST", body: JSON.stringify({ s: seq, t: now }), cache: "no-store", signal: ac.signal, headers: { "Content-Type": "text/plain" } })
+        .then((r) => r.text().then(() => { if (!r.ok) throw new Error("HTTP " + r.status); }))
+        .then(() => { sample.rtt = performance.now() - sample.at; if (firstMs == null) firstMs = sample.rtt; })
+        .catch((e) => { errors++; lastError = String(e && e.message || e); })
+        .finally(() => { clearTimeout(to); inFlight--; });
+    }, 1000 / RATE_HZ);
+    function waitDone() {
+      const until = performance.now() + HTTP_TIMEOUT_MS + 500;
+      const w = setInterval(() => {
+        if (inFlight === 0 || performance.now() > until) {
+          clearInterval(w);
+          resolve(summarise(samples, sent, { transport: "http", firstRequestMs: r1(firstMs), skippedBusy: skipped, errors, lastError }));
+        }
+      }, 100);
+    }
+  });
+}
+
+function verdict(r) {
+  if (!r || !r.received) return ["bad", "Not working"];
+  if (r.p50Ms <= 120 && r.p90Ms <= 200 && r.stallsOver300ms <= 1) return ["good", "Good for the game"];
+  if (r.p50Ms <= 200 && r.stallsOver300ms <= 4) return ["warn", "Playable, with hiccups"];
+  return ["bad", "Too slow for the game"];
+}
+
+function card(title, r) {
+  const [cls, text] = verdict(r);
+  const v = (x) => x == null ? "–" : x;
+  const rows = r.received ? `
+    <div class="grid">
+      <div><div class="k">Typical (p50)</div><div class="v">${v(r.p50Ms)}<small> ms</small></div></div>
+      <div><div class="k">Bad case (p90)</div><div class="v">${v(r.p90Ms)}<small> ms</small></div></div>
+      <div><div class="k">Worst</div><div class="v">${v(r.maxMs)}<small> ms</small></div></div>
+      <div><div class="k">Stalls over 300 ms</div><div class="v">${r.stallsOver300ms}</div></div>
+      <div><div class="k">${r.transport === "websocket" ? "Connect" : "First request"}</div><div class="v">${v(r.transport === "websocket" ? r.connectMs : r.firstRequestMs)}<small> ms</small></div></div>
+      <div><div class="k">Lost</div><div class="v">${r.lost}<small> / ${r.sent}</small></div></div>
+    </div>` : "";
+  const note = r.transport === "websocket"
+    ? `<div class="k" style="margin-top:8px">WebSocket upgrade: <b>${r.upgrade ? "succeeded" : "FAILED"}</b>${r.error ? " – " + r.error : ""}${r.close && r.error ? ` (close code ${r.close.code})` : ""}</div>`
+    : (r.error || r.lastError ? `<div class="k" style="margin-top:8px">${r.errors || 0} errors${r.lastError ? " – " + r.lastError : ""}</div>` : "");
+  return `<div class="card"><h2>${title}</h2><div class="verdict ${cls}">${text}</div>${rows}${note}</div>`;
+}
+
+async function run() {
+  $("go").disabled = true; $("copy").hidden = true; $("out").innerHTML = ""; $("sent").textContent = "";
+  for (const i of document.querySelectorAll("input")) i.disabled = true;
+  const prog = $("prog"); prog.hidden = false; prog.value = 0;
+  const startedAt = new Date().toISOString();
+  status("WebSocket test running…");
+  const ws = await wsTest((p) => prog.value = Math.min(1, p));
+  $("out").innerHTML = card("WebSocket", ws);
+  let http = null;
+  if (!ws.upgrade || !ws.received || ws.error || $("alsoHttp").checked) {
+    status(ws.upgrade && ws.received && !ws.error ? "HTTP test running…" : "WebSocket did not work: HTTP test running…");
+    prog.value = 0;
+    http = await httpTest((p) => prog.value = Math.min(1, p));
+    $("out").innerHTML += card("HTTP (fallback)", http);
+  }
+  prog.hidden = true;
+  const c = navigator.connection;
+  last = { network, startedAt, results: { websocket: ws, http,
+    page: { secure: location.protocol === "https:", effectiveType: c && c.effectiveType || null, downlinkMbps: c && c.downlink || null, rttHintMs: c && c.rtt || null } } };
+  status("Done. Thank you!");
+  $("copy").hidden = false;
+  for (const i of document.querySelectorAll("input")) i.disabled = false;
+  $("go").disabled = false; $("go").textContent = "Run again";
+  try {
+    const r = await fetch(new URL("report", base).href, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(last), cache: "no-store" });
+    $("sent").textContent = r.ok ? "Results sent (anonymous)." : "Could not send the results (HTTP " + r.status + "); please use Copy results.";
+  } catch (e) { $("sent").textContent = "Could not send the results; please use Copy results."; }
+}
+
+function copy() {
+  const text = "Party Elephant probe " + JSON.stringify(Object.assign({ ua: navigator.userAgent }, last), null, 1);
+  const ok = () => { $("copy").textContent = "Copied"; setTimeout(() => $("copy").textContent = "Copy results", 2000); };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, () => fallback(text, ok));
+  else fallback(text, ok);
+}
+function fallback(text, ok) {
+  const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+  try { document.execCommand("copy"); ok(); } catch (e) { alert(text); }
+  ta.remove();
+}
+</script>
+</body>
+</html>
