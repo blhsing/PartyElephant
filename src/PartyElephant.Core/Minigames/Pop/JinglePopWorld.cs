@@ -313,6 +313,45 @@ public partial class JinglePop
 
     /// <summary>How far in from the rim (m) a gremlin comes back.</summary>
     public const float GremlinRimInset = 6f;
+    /// <summary>A gremlin comes back facing the arena, along a lane clear of the solids and props by <see cref="LaneClear"/>: it
+    /// drives off at once (auto gas), and straight at the centre it hit the carousel tree head-on and stalled there (<see cref="GremlinStall"/>).
+    /// The lane runs past the centre by <see cref="LaneBeyond"/> m and turns from it by <see cref="LaneTurn"/> steps to either side, at most
+    /// <see cref="LaneTurns"/> of them (raised ground does not end a lane: ramps lead up it).</summary>
+    public const float LaneBeyond = 12f, LaneClear = GremlinRadius + 1f, LaneTurn = 0.15f;
+    public const int LaneTurns = 8;
+
+    /// <summary>The heading a gremlin placed at (x, z) drives off on: toward the centre, turned to the nearest lane clear of
+    /// the solids (a spinning one by the whole ring it sweeps) and of the props; the longest clear lane when none is clear all the way.</summary>
+    private float LaneHeading(float x, float z, float y)
+    {
+        float h0 = MathF.Atan2(-x, z), best = h0, bestRun = -1f, len = MathF.Sqrt(x * x + z * z) + LaneBeyond;
+        for (int t = 0; t <= 2 * LaneTurns; t++)
+        {
+            float h = h0 + (t + 1) / 2 * LaneTurn * (t % 2 == 1 ? 1f : -1f), fx = MathF.Sin(h), fz = -MathF.Cos(h);
+            float run = len;
+            for (float s = 1f; s <= len; s += 1f)
+                if (!LaneClearAt(x + fx * s, z + fz * s, y)) { run = s; break; }
+            if (run >= len) return h;
+            if (run > bestRun) { bestRun = run; best = h; }
+        }
+        return best;
+    }
+
+    private bool LaneClearAt(float x, float z, float y)
+    {
+        for (int n = 0; n < _m.Solids.Length; n++)
+        {
+            var s = _m.Solids[n];
+            if (_dyn.SolidGone[n] || y + PopScenery.KartTop < s.Y0 || y > s.Y1) continue;
+            if (s.Spin != 0f)
+            {   // it comes round: the ring it sweeps
+                float rs = MathF.Sqrt(s.X * s.X + s.Z * s.Z), reach = (s.Shape == "rect" ? MathF.Sqrt(s.Hx * s.Hx + s.Hz * s.Hz) : s.R) + LaneClear;
+                if (MathF.Abs(MathF.Sqrt(x * x + z * z) - rs) < reach) return false;
+            }
+            else if (PopGeom.Contains(s, x, z, LaneClear)) return false;
+        }
+        return !_m.Scenery.Blocked(x, z, y, LaneClear, propsOnly: true);
+    }
 
     private void PlaceAtRim(int i, Kart k)
     {
@@ -334,9 +373,11 @@ public partial class JinglePop
             float ang = ang0 + MathF.Tau * t / 72f;
             x = MathF.Sin(ang) * rim; z = -MathF.Cos(ang) * rim;
             var g = _m.GroundAt(x, z, _m.Data.SpawnY + 0.5f, _dyn);
-            found = g.Has && MathF.Abs(g.Y - _m.Data.SpawnY) < 0.7f && !_m.Scenery.Blocked(x, z, g.Y, 2f);
+            found = g.Has && MathF.Abs(g.Y - _m.Data.SpawnY) < 0.7f && SpotClear(x, z, g.Y, GremlinRadius + SpawnMargin);
         }
-        k.X = x; k.Z = z; k.Y = _m.Data.SpawnY; k.Psi = MathF.Atan2(-x, z);
+        // still nothing (the ring covered end to end): the nearest clear spot
+        if (!found && NearestClear(x, z, _m.Data.SpawnY, GremlinRadius + SpawnMargin, out float nx, out float nz)) { x = nx; z = nz; }
+        k.X = x; k.Z = z; k.Y = _m.Data.SpawnY; k.Psi = LaneHeading(x, z, _m.Data.SpawnY); k.StallTicks = 0;
         k.Vx = k.Vz = k.Vy = 0; k.Om = 0; k.Grounded = true; k.VyG = 0; k.Drifting = false; k.B.Reset(); k.BoostTicks = 0; k.RamTicks = 0; k.SpinTicks = 0; k.Strip.Clear(); k.Invuln = 0; k.GhostTicks = 0;
         var gg = _m.GroundAt(x, z, _m.Data.SpawnY + 0.7f, _dyn); if (gg.Has) k.Y = gg.Y;
     }

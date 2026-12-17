@@ -169,12 +169,13 @@ public sealed class PopScenery
     }
 
     /// <summary>True when a kart placed at (x, z) with its ground at <paramref name="y"/> would be inside an item, or closer than <paramref name="margin"/>
-    /// to one that stops it (spawns, respawns and gremlins are placed only where this is false). Solids are left to the caller: their pose moves.</summary>
-    public bool Blocked(float x, float z, float y, float margin)
+    /// to one that stops it (spawns, respawns and gremlins are placed only where this is false). Solids are left to the caller: their pose moves.
+    /// <paramref name="propsOnly"/>: the landmarks and props alone (no raised ground).</summary>
+    public bool Blocked(float x, float z, float y, float margin, bool propsOnly = false)
     {
         foreach (var it in Items)
         {
-            if (it.Solid >= 0) continue;
+            if (it.Solid >= 0 || (propsOnly && it.Ground)) continue;
             float dx = x - it.X, dz = z - it.Z, reach = it.Bound + margin;
             if (dx * dx + dz * dz > reach * reach) continue;
             float cx = it.X, cz = it.Z;
