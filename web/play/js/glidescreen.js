@@ -89,6 +89,12 @@ export function makeGlide3D(mg, helpers = {}) {
     feedback: (fb) => overlay.feedback(fb),
     /** Every `in` packet app.js sends: the own glider flies on it at once (own-avatar prediction). */
     onSent(seq, pkt) { own.input(seq, pkt); },
+    /** Extra fields of every `in` (app.js): what the screen drew last frame, the swarm tick `gk` and the own glider `gx`, `gy` (cm);
+     *  the server judges this player's hits on that picture (GlideAcademy.ReportView, PROTOCOL "Own-avatar prediction"). */
+    report() {
+      const d = view && view.drawnOwn ? view.drawnOwn() : null;
+      return d ? { gk: Math.round(d.k * 100) / 100, gx: Math.round(d.x * 100), gy: Math.round(d.y * 100) } : null;
+    },
     /** The server's `view` messages (app.js): straight to the 3D view (and the own glider's reconciliation). */
     driveView(m) {
       own.view(m, performance.now());

@@ -151,6 +151,80 @@ public sealed class GlideAcademy : SimBase
     private int[] _warnedSwarm = [];
     private bool[] _botDaze = [];
 
+    // ---------- judged on the phone's own picture (online own-glider prediction) ----------
+    // The online phone flies its own glider at once on its tilt and draws the swarms on that glider's clock; the sim runs the player's
+    // packets a round trip later, with jitter, and not at all while the link stalls, so the two positions differ (tens of cm, metres
+    // in a stall). A phone that reports what it draws (ReportView: the drawn swarm tick and its drawn glider, with every `in`) is
+    // judged on that picture: a hit only when the phone showed contact. Docs: PROTOCOL "Own-avatar prediction", Glide.
+    /// <summary>A player whose phone reported within this many ticks (10 s: through a stall) is judged on its picture (else at once on the sim's position).</summary>
+    public const int ReportFreshTicks = 600;
+    /// <summary>Longest wait for the picture of a judged tick (a stalled link): then the sim's own position decides.</summary>
+    public const int ReportWaitTicks = 240;
+    /// <summary>A drawn position further out than the tunnel wall plus this (m) is not believed (garbage): the sim's position decides.</summary>
+    public const float ReportWallSlack = 0.5f;
+
+    private sealed class PendingHit { public int T, SwarmId, Kind; public Vector3[] Gaps = [], Balls = []; public Vector2 Srv; }
+    private List<(float T, Vector2 P)>[] _reports = [];
+    private List<PendingHit>[] _pending = [];
+    private int[] _reportAt = [], _invulnUntil = [];
+
+    /// <summary>
+    /// What a player's phone drew: its own glider at (<paramref name="x"/>, <paramref name="y"/>) (m, sim axes) while it drew the swarms
+    /// at sim tick <paramref name="tick"/> (fractional). Ignored for bots and unknown ids; older ticks than the last report are dropped.
+    /// </summary>
+    public void ReportView(int playerId, float tick, float x, float y)
+    {
+        if (!Index.TryGetValue(playerId, out int i) || P[i].IsBot || !float.IsFinite(tick) || !float.IsFinite(x) || !float.IsFinite(y)) return;
+        var l = _reports[i];
+        if (l.Count > 0 && tick <= l[^1].T)
+        {
+            if (tick > l[^1].T - 600) return;               // out of order, or the clock eased back a little
+            l.Clear();                                       // the phone's clock started over
+        }
+        l.Add((tick, new Vector2(x, y)));
+        if (l.Count > 400) l.RemoveRange(0, l.Count - 400);
+        _reportAt[i] = TickNo;
+    }
+
+    private bool Reporting(int i) => TickNo - _reportAt[i] <= ReportFreshTicks;
+
+    /// <summary>The drawn glider at tick <paramref name="t"/> (interpolated between reports); null and <paramref name="waiting"/>
+    /// while no report at or after it has come; null when the reports start after it.</summary>
+    private Vector2? Drawn(int i, int t, out bool waiting)
+    {
+        var l = _reports[i];
+        waiting = l.Count == 0 || l[^1].T < t;
+        if (waiting || l[0].T > t) return null;
+        int k = l.Count - 1;
+        while (k > 0 && l[k - 1].T >= t) k--;
+        if (k == 0) return l[0].P;
+        var (ta, pa) = l[k - 1]; var (tb, pb) = l[k];
+        if (tb - ta > 6) return pb;                          // the picture jumped past t (a clock re-sync): the first frame after it
+        float u = tb > ta ? (t - ta) / (tb - ta) : 1f;
+        return Vector2.Lerp(pa, pb, Math.Clamp(u, 0f, 1f));
+    }
+
+    /// <summary>Judges the waiting hits whose picture has come (or waited long enough), in order.</summary>
+    private void JudgePending()
+    {
+        for (int i = 0; i < N; i++)
+        {
+            var pl = _pending[i];
+            while (pl.Count > 0)
+            {
+                if (!Flying(i)) { pl.Clear(); break; }
+                var p = pl[0];
+                Vector2? d = Drawn(i, p.T, out bool waiting);
+                if (waiting && TickNo - p.T < ReportWaitTicks) break;
+                pl.RemoveAt(0);
+                if (p.T < _invulnUntil[i]) continue;
+                Vector2 at = d is { } v && v.Length() <= RadiusAtTick(p.T) - BodyRadius + ReportWallSlack ? v : p.Srv;
+                long ob = HitBy(p.Kind, p.SwarmId, p.Gaps, p.Balls, at);
+                if (ob >= 0) ApplyHit(i, ob);
+            }
+        }
+    }
+
     public int AliveCount { get { int a = 0; for (int i = 0; i < N; i++) if (Flying(i)) a++; return a; } }
 
     protected override void OnStart()
@@ -162,6 +236,10 @@ public sealed class GlideAcademy : SimBase
         _botTarget = new Vector2[N]; _botTargetTick = new int[N];
         _warnedSwarm = new int[N];
         _botDaze = new bool[N];
+        _reports = Enumerable.Range(0, N).Select(_ => new List<(float, Vector2)>()).ToArray();
+        _pending = Enumerable.Range(0, N).Select(_ => new List<PendingHit>()).ToArray();
+        _reportAt = Enumerable.Repeat(int.MinValue / 2, N).ToArray();
+        _invulnUntil = new int[N];
         _swarms.Clear();
         _log.Clear();
         _nextSwarmId = 1;
@@ -249,6 +327,7 @@ public sealed class GlideAcademy : SimBase
             if (!s.Resolved && s.Age >= s.ArriveAge) { s.Resolved = true; Resolve(s); }
         }
         _swarms.RemoveAll(s => s.Z < -6f);
+        JudgePending();
 
         // falling / respawn
         for (int i = 0; i < N; i++)
@@ -263,7 +342,7 @@ public sealed class GlideAcademy : SimBase
             }
             if (Practice && _stTicks[i] >= RespawnTicks)
             {
-                _st[i] = St.Fly; _stTicks[i] = 0; _lives[i] = StartLives; _invuln[i] = InvulnTicks;
+                _st[i] = St.Fly; _stTicks[i] = 0; _lives[i] = StartLives; _invuln[i] = InvulnTicks; _invulnUntil[i] = TickNo + InvulnTicks;
                 _pos[i] = _botHome[i]; _vel[i] = Vector2.Zero; _fallY[i] = 0; _fallZ[i] = 0;
                 Emit("spawn", i);
             }
@@ -564,19 +643,21 @@ public sealed class GlideAcademy : SimBase
     // ---------- hits ----------
 
     /// <summary>Obstacle hitting a glider at this position, or -1. Ids: wall = swarm·100, ball k = swarm·100 + 1 + k.</summary>
-    private static long HitBy(Swarm s, Vector3[] gaps, Vector3[] balls, Vector2 p)
+    private static long HitBy(Swarm s, Vector3[] gaps, Vector3[] balls, Vector2 p) => HitBy(s.Kind, s.Id, gaps, balls, p);
+
+    private static long HitBy(int kind, int id, Vector3[] gaps, Vector3[] balls, Vector2 p)
     {
-        if (s.Kind == 0)
+        if (kind == 0)
         {
             bool inGap = false;
             foreach (var g in gaps)
                 if (Vector2.Distance(p, new Vector2(g.X, g.Y)) <= g.Z - GapForgive) { inGap = true; break; }
-            if (!inGap) return s.Id * 100L;
+            if (!inGap) return id * 100L;
         }
         for (int k = 0; k < balls.Length; k++)
         {
             var b = balls[k];
-            if (Vector2.Distance(p, new Vector2(b.X, b.Y)) < b.Z + HitRadius) return s.Id * 100L + 1 + k;
+            if (Vector2.Distance(p, new Vector2(b.X, b.Y)) < b.Z + HitRadius) return id * 100L + 1 + k;
         }
         return -1;
     }
@@ -586,23 +667,34 @@ public sealed class GlideAcademy : SimBase
         for (int i = 0; i < N; i++)
         {
             if (!Flying(i) || _invuln[i] > 0) continue;
+            if (Reporting(i))
+            {
+                // judged on the phone's picture of this tick (JudgePending, this tick or once it has come)
+                _pending[i].Add(new PendingHit { T = TickNo, SwarmId = s.Id, Kind = s.Kind, Gaps = (Vector3[])s.Gaps.Clone(), Balls = (Vector3[])s.Balls.Clone(), Srv = _pos[i] });
+                continue;
+            }
             long ob = HitBy(s, s.Gaps, s.Balls, _pos[i]);
-            if (ob < 0) continue;
-            if (Invincible) { _invuln[i] = InvulnTicks; Emit("hit", i); continue; }
-            _lives[i]--;
-            if (_lives[i] <= 0)
-            {
-                _st[i] = St.Fall; _stTicks[i] = 0; _fallY[i] = 0; _fallZ[i] = 0;
-                MarkOut(i, ob);
-                Emit("out", i);
-                Haptic(i, Haptics.Out);
-            }
-            else
-            {
-                _invuln[i] = InvulnTicks;
-                Emit("hit", i);
-                Haptic(i, Haptics.Hit);
-            }
+            if (ob >= 0) ApplyHit(i, ob);
+        }
+    }
+
+    private void ApplyHit(int i, long ob)
+    {
+        _invulnUntil[i] = TickNo + InvulnTicks;
+        if (Invincible) { _invuln[i] = InvulnTicks; Emit("hit", i); return; }
+        _lives[i]--;
+        if (_lives[i] <= 0)
+        {
+            _st[i] = St.Fall; _stTicks[i] = 0; _fallY[i] = 0; _fallZ[i] = 0;
+            MarkOut(i, ob);
+            Emit("out", i);
+            Haptic(i, Haptics.Out);
+        }
+        else
+        {
+            _invuln[i] = InvulnTicks;
+            Emit("hit", i);
+            Haptic(i, Haptics.Hit);
         }
     }
 
