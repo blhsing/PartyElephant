@@ -7,6 +7,9 @@ public sealed class CloudOptions
     /// <summary>When set, a laptop must send it in the X-PE-Host-Key header to open a room.</summary>
     public string? HostKey { get; set; }
     public string PathBase { get; set; } = "/PartyElephant";
+    /// <summary>Who serves Party Elephant Online (<c>/online/ws</c>, <c>/api/online/*</c>, <c>/admin/*</c>): <c>tunnel</c> (the service
+    /// on aiservices, through the internet tunnel) or <c>local</c> (this app, in-process). Set by <c>Online:Mode</c>.</summary>
+    public string OnlineMode { get; set; } = CloudApp.TunnelMode;
     public string[] IceServers { get; set; } = ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"];
 
     public int MaxRooms { get; set; } = 500;

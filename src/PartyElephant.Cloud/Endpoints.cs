@@ -14,11 +14,12 @@ public static class Endpoints
     {
         app.Map("/api/host", HostAsync);
         app.Map("/api/play", PlayAsync);
-        app.MapGet("/api/health", (RoomRegistry rooms) => Results.Json(new
+        app.MapGet("/api/health", (RoomRegistry rooms, CloudOptions opt) => Results.Json(new
         {
             ok = true,
             app = "PartyElephant.Cloud",
             version = typeof(Endpoints).Assembly.GetName().Version?.ToString(),
+            online = opt.OnlineMode,
             rooms = rooms.RoomCount,
             phones = rooms.PhoneCount,
         }));

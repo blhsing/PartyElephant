@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\PartyElephant.Online\PartyElephant.Online.csproj" />
+    <!-- the Azure app hosting the game in-process (Online:Mode=local): CloudHostTests, and the whole suite with PE_ONLINE_TEST_HOST=cloud -->
+    <ProjectReference Include="..\..\src\PartyElephant.Cloud\PartyElephant.Cloud.csproj" />
   </ItemGroup>
 
 </Project>
