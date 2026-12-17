@@ -491,7 +491,7 @@ public sealed class OnlineHosts : IOnlineHosts
         string tts = !Settings.VoiceEnabled ? "off" : !Clips.ServiceUsable ? "down" : Clips.LastOk switch { true => "up", false => "failing", null => "unknown" };
         string writer = !Settings.WriterEnabled ? "off" : !_opt.WriterConfigured && !_writerMade ? "not configured"
             : _channels.Values.Any(c => c.WriterFailures > 0) ? "failing" : "on";
-        return new HostsHealth(Settings.VoiceEnabled, Settings.WriterEnabled, Settings.Langs, tts, !string.IsNullOrEmpty(_opt.TtsKey),
+        return new HostsHealth(Settings.VoiceEnabled, Settings.WriterEnabled, Settings.Langs, tts, !string.IsNullOrEmpty(_opt.TtsKey) || _opt.TtsKeyOnBridge,
             Clips.Cache.Count, Clips.Cache.TotalBytes, Clips.Rendered, Clips.Failed, Clips.PrefetchWaiting, writer, _said, _skipped,
             Clips.LastOk == false ? _renderer.LastError : null);
     }
