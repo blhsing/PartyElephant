@@ -96,7 +96,7 @@ export class KartSim {
     } else { this.drifting = false; this.driftCharge = 0; this.driftTier = 0; }
     this.boostTicks = ticksOf(me.bo || 0); if (this.boostTicks > 0 && this.boostStr === 0) this.boostStr = 0.85; if (this.boostTicks === 0) this.boostStr = 0;
     if (me.gc != null) this.giftCount = me.gc;
-    this.state = (me.s >= 3 && me.s <= 6) || me.tb ? 'lost' : 'racing';
+    this.state = (me.s >= 3 && me.s <= 6) || me.tb ? 'lost' : 'racing'; this.lostDrop = false;
     if (this.state !== 'racing') { this.stripMult = 1; this.stripTicks = 0; }
     this.seg = -1; this.tp = this.m.project(this.x, this.z, -1, this.y); this.seg = this.tp.seg;
     if (me.st != null && this.state === 'racing') this.syncStrip(me.st);
@@ -297,7 +297,7 @@ export class KartSim {
         } else { this.vyG = (gy - this.y) / dt; this.y = gy; }
       } else {
         // driven past the land beside the verge: out of bounds, the server picks the kart up and puts it back (JingleRally.OutOfBoundsReset)
-        if (m.outOfBounds(tp2) && !this._otherGroundNear(m, t)) { this._fall(); return; }
+        if (m.outOfBounds(tp2) && !this._otherGroundNear(m, t)) { this._fall(true); return; }
         this.grounded = false; this.vy = this.vyG * car.jumpLift; this.airTicks = 0; this.trickCharge = 0;
         if (this.drifting) this._endDrift(false);
       }
@@ -316,7 +316,7 @@ export class KartSim {
       }
       if (!landed) {
         // came down beyond the land beside the verge: out of bounds
-        if (!hasG && this.vy <= 0 && !groundBelow && m.outOfBounds(tp2) && this.y <= m.groundHeight(tp2) && !this._anotherPieceBelow(m, t)) { this._fall(); return; }
+        if (!hasG && this.vy <= 0 && !groundBelow && m.outOfBounds(tp2) && this.y <= m.groundHeight(tp2) && !this._anotherPieceBelow(m, t)) { this._fall(true); return; }
         if ((this.y < m.baseHeight(tp2) - 5 && !groundBelow && !this._anotherPieceBelow(m, t)) || this.airTicks > 6 * HZ) { this._fall(); return; }
       }
       // tunnel roof: a jump under a ceiling bumps the roof
@@ -361,7 +361,7 @@ export class KartSim {
   }
 
   /** The kart rolls over: the server owns it until it is back on its wheels (view `tb`). */
-  _tumble() { this.state = 'lost'; this.drifting = false; this.driftCharge = 0; this.driftTier = 0; this.events.push('flip'); }
+  _tumble() { this.state = 'lost'; this.lostDrop = false; this.drifting = false; this.driftCharge = 0; this.driftTier = 0; this.events.push('flip'); }
 
   /** Banked bends matter a little: turning into a road that rises on the outside gives more lateral grip. */
   _bankFactor(tp) {
@@ -624,7 +624,9 @@ export class KartSim {
     if (this.body.land(this._ground, this.x, this.y, this.z, this.psi, Math.max(0, impact + this.vyG))) this._tumble();
   }
 
-  _fall() { this.state = 'lost'; this.drifting = false; this.boostTicks = 0; this.trickCharge = 0; this.stripMult = 1; this.stripTicks = 0; this.events.push('fell'); }
+  /** Fell (the server owns the kart until it is back). `oob`: out of bounds, the elf picks it up where it is (no fall to show); otherwise it drops
+   *  (Predictor shows the drop until the server's fall arrives). */
+  _fall(oob = false) { this.state = 'lost'; this.lostDrop = !oob; this.drifting = false; this.boostTicks = 0; this.trickCharge = 0; this.stripMult = 1; this.stripTicks = 0; this.events.push('fell'); }
 
   /** The strip effect code (0 none, 1 boost strip, 2 slow strip; afterglow included), as the view's `st`. */
   stripCode() { return stripCode(this); }
