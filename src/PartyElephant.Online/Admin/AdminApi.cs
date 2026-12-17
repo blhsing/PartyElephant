@@ -145,7 +145,7 @@ public static class AdminApi
             try { checks[p.Name] = await p.CheckAsync(ct); }
             catch (Exception ex) { checks[p.Name] = HealthCheck.Down(ex.GetType().Name); }
         }
-        checks.TryAdd("tunnel", HealthCheck.Disabled("not configured"));
+        checks.TryAdd("tunnel", HealthCheck.Disabled("not used: the game runs on this server (the intranet link is the bridge line)"));
 
         bool loopOk;
         var sw = Stopwatch.StartNew();

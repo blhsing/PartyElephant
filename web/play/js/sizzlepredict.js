@@ -29,6 +29,7 @@ export const COUNTER_Y = -0.04;
 const RIM_SAMPLES = 5;
 // ---- SizzleCube ----
 export const NOISE_FLICK = 0.6, FLIP_MIN = 1.2, FLAT_DOT = 0.94, REST_SPEED = 0.35, REST_SPIN = 2.5, HIT_SPEED = 1.2;
+export const HOLD_FLICK_TICKS = 30;
 export const STATE_SCALE = 10000, STATE_HEAD = 13, STATE_FULL = STATE_HEAD + 25;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -346,24 +347,26 @@ export class PanSim {
   constructor() {
     this.ph = new SizzlePhysics();
     this.st = ST_PLAY; this.restTicks = 0; this.resting = true; this.airborne = false; this.dropping = false;
-    this.landImpact = 0; this.hitTick = -1000; this.tick = 0; this.down = 3;
+    this.landImpact = 0; this.hitTick = -1000; this.tick = 0; this.down = 3; this.flickSerial = 0; this.heldF = 0; this.heldTicks = 0;
   }
   copyFrom(o) {
     this.ph.copyFrom(o.ph);
     this.st = o.st; this.restTicks = o.restTicks; this.resting = o.resting; this.airborne = o.airborne; this.dropping = o.dropping;
-    this.landImpact = o.landImpact; this.hitTick = o.hitTick; this.tick = o.tick; this.down = o.down;
+    this.landImpact = o.landImpact; this.hitTick = o.hitTick; this.tick = o.tick; this.down = o.down; this.flickSerial = o.flickSerial; this.heldF = o.heldF; this.heldTicks = o.heldTicks;
     return this;
   }
   /** Loads the server's `ph` (and the view's state code `s`). */
-  load(ph, s) {
+  load(ph, s, hf = null) {
+    this.heldF = Array.isArray(hf) ? hf[0] / 100 : 0; this.heldTicks = Array.isArray(hf) ? hf[1] | 0 : 0;
     const x = this.ph.importState(ph);
+    this.flickSerial = (x >> 16) & 255;
     this.restTicks = x & 255; this.resting = !!(x & 256); this.airborne = !!(x & 512); this.dropping = !!(x & 1024);
     this.st = s === 5 ? ST_QUIT : (x & 4096) || s === 4 ? ST_DONE : (x & 2048) || s === 3 ? ST_LOST : ST_PLAY;
     this.landImpact = 0;
     this.down = faceToward(this.ph.Q, scale(this.ph.panUp, -1))[0];
   }
   /** SizzleCube.RestBits of this pan (`ph[12]`). */
-  restBits() { return Math.min(3, this.restTicks) | (this.resting ? 256 : 0) | (this.airborne ? 512 : 0) | (this.dropping ? 1024 : 0) | (this.st === ST_LOST ? 2048 : 0) | (this.st === ST_DONE ? 4096 : 0); }
+  restBits() { return Math.min(3, this.restTicks) | (this.resting ? 256 : 0) | (this.airborne ? 512 : 0) | (this.dropping ? 1024 : 0) | (this.st === ST_LOST ? 2048 : 0) | (this.st === ST_DONE ? 4096 : 0) | (this.flickSerial << 16); }
   /** The view's state code `s` (SizzleCube.PanSnapshot, without the cook levels: 0 for cooking or flip now). */
   code() { return this.st === ST_QUIT ? 5 : this.st === ST_DONE ? 4 : this.st === ST_LOST ? 3 : this.resting ? 0 : 2; }
   /**
@@ -377,8 +380,18 @@ export class PanSim {
     const ph = this.ph;
     ph.setTilt(tx, ty);
     const f = inp.f;
-    if (this.st === ST_PLAY && inp.seq !== prevSeq && Number.isFinite(f) && f >= NOISE_FLICK && ph.toss(f, tx, ty)) {
-      if (events) events.push({ k: f < FLIP_MIN ? 'hop' : 'flip', v: Math.min(f, FLICK_MAX) });
+    // a numbered flick (`b` 1..255, repeated until acknowledged) counts once per number; an unnumbered one on its own packet (SizzleCube)
+    const serial = (inp.b | 0) & 255;
+    const fresh = serial ? serial !== this.flickSerial : inp.seq !== prevSeq;
+    if (serial) this.flickSerial = serial;
+    // a numbered flick that comes while a toss runs waits for it to end (SizzleCube.HoldFlickTicks)
+    let g = 0;
+    if (this.st === ST_PLAY && fresh && Number.isFinite(f) && f >= NOISE_FLICK) {
+      if (serial && ph.tossing) { this.heldF = f; this.heldTicks = HOLD_FLICK_TICKS; } else g = f;
+    } else if (this.heldTicks > 0 && this.st === ST_PLAY && !ph.tossing) { g = this.heldF; this.heldTicks = 0; }
+    else if (this.heldTicks > 0 && --this.heldTicks === 0) this.heldF = 0;
+    if (g > 0 && ph.toss(g, tx, ty)) {
+      if (events) events.push({ k: g < FLIP_MIN ? 'hop' : 'flip', v: Math.min(g, FLICK_MAX) });
     }
     ph.Impact = 0;
     ph.step(DT);
@@ -480,7 +493,9 @@ export const PREDICTED_EVENTS = new Set(['flip', 'hop', 'hit', 'land']);
 const AN_CAP = 30;              // SizzleCube.AnCap
 const HISTORY = 240;            // ticks of sent input kept (4 s: more than any round trip worth predicting over)
 const BLEND_TAU_MS = 55;        // visual error decays as exp(-t / tau): ~90 % gone after 130 ms
-const SNAP_POS = 0.4, SNAP_ROT = 1.2, SNAP_PAN = 0.25;    // a miss larger than this (units: 12 cm / rad) snaps; smaller ones blend
+// Corrections blend (a cube the server tossed later, or landed on another face, rolls there in ~150 ms); only a miss beyond any toss
+// (a reload, a long pause: 30 cm) snaps, besides the discrete events (lost, a new cube, all done)
+const SNAP_POS = 1.0, SNAP_ROT = Infinity, SNAP_PAN = 0.6;
 
 /**
  * The player's own pan, run on the phone. Feed it the packets the phone sends (`sent({seq, tx, ty, f}, nowMs)`), let it run up to now
@@ -500,9 +515,9 @@ export class SizzlePredictor {
     this.stats = { n: 0, sum: 0, max: 0, snaps: 0, unaligned: 0, errs: [], replay: 0 };
     this.serverS = 0;
   }
-  reset() { this.have = false; this.hist.length = 0; this.pending.length = 0; this.acc = 0; this.off = { p: [0, 0, 0], q: [0, 0, 0, 1], pa: [0, 0, 0, 0, 0] }; this.events.length = 0; }
+  reset() { this.lastK = null; this.have = false; this.hist.length = 0; this.pending.length = 0; this.acc = 0; this.off = { p: [0, 0, 0], q: [0, 0, 0, 1], pa: [0, 0, 0, 0, 0] }; this.events.length = 0; }
   /** A packet the phone sent (PROTOCOL `in`): ticks from now on run on it, as the server's ticks will once it arrives. */
-  sent(pkt, nowMs) { this.pending.push({ at: nowMs, seq: pkt.seq, tx: +pkt.tx || 0, ty: +pkt.ty || 0, f: +pkt.f || 0 }); if (this.pending.length > 64) this.pending.shift(); }
+  sent(pkt, nowMs) { this.pending.push({ at: nowMs, seq: pkt.seq, tx: +pkt.tx || 0, ty: +pkt.ty || 0, f: +pkt.f || 0, b: pkt.b | 0 }); if (this.pending.length > 64) this.pending.shift(); }
   /** Paused (the server does not tick): no ticks run; on resume the next sample re-aligns. */
   setFrozen(f, nowMs = 0) { f = !!f; if (f === this.frozen) return; this.frozen = f; this.lastNow = nowMs; this.acc = 0; }
 
@@ -520,12 +535,13 @@ export class SizzlePredictor {
       const tickAt = nowMs - this.acc;
       while (this.pending.length && this.pending[0].at <= tickAt) this.cur = this.pending.shift();
       const inp = this.cur;
-      this.hist.push({ seq: inp.seq, tx: inp.tx, ty: inp.ty, f: inp.f });
+      this.hist.push({ seq: inp.seq, tx: inp.tx, ty: inp.ty, f: inp.f, b: inp.b | 0 });
       if (this.hist.length > HISTORY) this.hist.shift();
       if (!this.have) continue;                 // remembered before the first sample too: its `ak` is a packet sent a round trip ago
       const ev = [];
       this.sim.step(inp, this.prevSeq, ev);
       this.prevSeq = inp.seq;
+      if (ev.some((e) => e.k === 'flip' || e.k === 'hop')) this.hist[this.hist.length - 1].toss = this.sim.flickSerial || -1;   // our toss began on this tick
       for (const e of ev) this.events.push(e);
     }
     return n;
@@ -535,10 +551,15 @@ export class SizzlePredictor {
   /** A server sample `sz` (with ph / ak / an) arrived at nowMs. Returns {err, snap} or null when it carried no prediction data. */
   onServer(m, nowMs = 0) {
     if (!m || !Array.isArray(m.ph) || m.ph.length < STATE_HEAD || typeof m.ak !== 'number') { this.serverS = m && typeof m.s === 'number' ? m.s : this.serverS; return null; }
+    // a sample older than one already used (a late packet of a burst) never overrides the prediction; a big step back is a new game
+    if (typeof m.k === 'number') {
+      if (this.lastK != null && m.k <= this.lastK && m.k > this.lastK - 30) { this.stats.stale = (this.stats.stale || 0) + 1; return null; }
+      this.lastK = m.k;
+    }
     const prevS = this.serverS;
     this.serverS = m.s | 0;
     const s = this.scratch;
-    s.load(m.ph, m.s | 0);
+    s.load(m.ph, m.s | 0, m.hf);
     s.tick = this.sim.tick;
     // the ticks the phone ran after the server's state: the first local tick on packet `ak`, plus the ticks the server already ran it for
     const ranFor = Math.max(1, m.an | 0);
@@ -552,6 +573,13 @@ export class SizzlePredictor {
       if (start < 0) start = this.hist.length;
       if (first < 0) this.stats.unaligned++;
     } else start = Math.min(this.hist.length, first + ranFor);
+    // A toss the server runs for a numbered flick we tossed too: anchor on the toss instead. After a server stall the burst of packets
+    // runs on the catch-up ticks with the newest one, so by `ak` / `an` the server's toss would look as if it had begun up to a stall
+    // later than ours, and the replay would pull the cube back down its arc (or back onto the pan it had already landed in).
+    if (s.ph.tossing && s.flickSerial) {
+      const ti = this.hist.findIndex((h) => h.toss === s.flickSerial);
+      if (ti >= 0) { start = Math.min(this.hist.length, ti + Math.round(s.ph.TossT * HZ)); this.stats.anchored = (this.stats.anchored || 0) + 1; }
+    }
     let prev = m.ak;
     for (let i = start; i < this.hist.length; i++) { const h = this.hist[i]; s.step(h, prev, null); prev = h.seq; }
     this.stats.replay = this.hist.length - start;
@@ -566,8 +594,7 @@ export class SizzlePredictor {
     const perr = Math.max(...pa0.map((v, i) => Math.abs(v - pa1[i])));
     const st = this.stats;
     st.n++; st.sum += err; if (err > st.max) st.max = err; st.errs.push(err); if (st.errs.length > 600) st.errs.shift();
-    const discrete = a.Lost !== b.Lost || this.sim.st !== s.st || (prevS === 3) !== (this.serverS === 3)
-      || (this.sim.resting && s.resting && this.sim.down !== s.down);
+    const discrete = a.Lost !== b.Lost || this.sim.st !== s.st || (prevS === 3) !== (this.serverS === 3);
     const snap = discrete || err > SNAP_POS || rerr > SNAP_ROT || perr > SNAP_PAN;
     if (snap) { this.off = { p: [0, 0, 0], q: [0, 0, 0, 1], pa: [0, 0, 0, 0, 0] }; st.snaps++; const why = discrete ? (a.Lost !== b.Lost ? 'lost' : this.sim.st !== s.st ? 'state' : (prevS === 3) !== (this.serverS === 3) ? 'newcube' : 'face') : err > SNAP_POS ? 'pos' : rerr > SNAP_ROT ? 'rot' : 'pan'; st.why = st.why || {}; st.why[why] = (st.why[why] || 0) + 1; }
     else {

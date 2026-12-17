@@ -199,6 +199,9 @@ public sealed class BridgeProxy
                 await ForwardAsync(ctx, _ttsBase, "v1/audio/speech", _ttsKey, true, BridgeProtocol.MaxTtsRequest, BridgeProtocol.MaxTtsAnswer,
                     _options.TtsTimeoutSeconds, _ttsGate, "tts");
                 return;
+            case BridgeProtocol.TtsHealth when HttpMethods.IsGet(method):
+                await ForwardAsync(ctx, _ttsBase, "health", null, false, 0, BridgeProtocol.MaxDirectoryAnswer, 10, null, "tts");
+                return;
             case BridgeProtocol.Ping when HttpMethods.IsGet(method):
                 await ctx.Response.WriteAsJsonAsync(new { ok = true, directory = _directoryKey is not null, tts = _ttsKey is not null, lastError = _lastError, tv = _relay.Summary() });
                 return;

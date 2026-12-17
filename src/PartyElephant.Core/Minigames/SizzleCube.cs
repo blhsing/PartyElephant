@@ -49,8 +49,10 @@ public readonly record struct SizzlePan(int Id, int Sl, int S, int F, int[] Q, i
 /// <see cref="SizzleCube.WatchMax"/>, refreshed every <see cref="SizzleCube.WatchTicks"/> ticks (so the view changes ~10×/s and the hosts'
 /// "unchanged view" rule sends it about that often). Each: [id, s, f, nd, oi %, leader 0/1, q×4, p×3, pa×5, c×6] as in <see cref="SizzlePan"/>.</param>
 /// <param name="Wn">How many players are still cooking (with <paramref name="W"/>).</param>
+/// <param name="Hf">A numbered flick waiting for the running toss to end: [strength × 100, ticks left] (own-pan prediction).</param>
 public sealed record SizzleView(int S, int F, int[] Q, int[] P, int[] Pa, int[] C, int Nd, int Oi,
-    SizzleViewEvent[]? Ev, float[]? Geo, int? Ak = null, int? An = null, int[]? Ph = null, int? Fp = null, int[][]? W = null, int? Wn = null);
+    SizzleViewEvent[]? Ev, float[]? Geo, int? Ak = null, int? An = null, int[]? Ph = null, int? Fp = null, int[][]? W = null, int? Wn = null,
+    int[]? Hf = null);
 
 /// <summary>A frame event of one player: tick, kind, optional strength.</summary>
 public readonly record struct SizzleViewEvent(int T, string K, float? V);
@@ -106,6 +108,8 @@ public sealed class SizzleCube : SimBase
         public int HintTick = -1000;
         public SizzlePan? DoneSnap;                     // the pan as it was when all six faces were done (the finished phone's frozen own view)
         public int[]? LastPh;                           // the physics state last put in a view (Steady)
+        public int FlickSerial;                         // the phone's flick number last seen (input `b`, 1..255; 0 = an old phone)
+        public float HeldFlick; public int HeldTicks;   // a numbered flick waiting for the running toss to end
         // bot
         public int BotFlickAt = -1, BotStuck;
         public float BotTiltX, BotTiltY, BotAimX, BotAimY, BotFlick;
@@ -177,11 +181,27 @@ public sealed class SizzleCube : SimBase
             p.StTicks++;
             var ph = p.Ph;
             ph.SetTilt(p.Tx, p.Ty);
-            if (p.St == St.Play && IsNewPacket(i, inp) && float.IsFinite(inp.Flick) && inp.Flick >= NoiseFlick
-                && ph.Toss(inp.Flick, p.Tx, p.Ty))
+            // A phone numbers its flicks (`b`, 1..255) and repeats the number and the strength in every packet until a view acknowledges
+            // one of them: the newest-packet-wins input path (a server stall delivers a burst of which one packet runs) cannot drop a flick,
+            // and a flick counts once. Without a number (bots, an old phone): a flick counts on the packet that brings it.
+            int serial = (int)((uint)inp.Buttons & 255u);
+            bool freshFlick = serial != 0 ? serial != p.FlickSerial : IsNewPacket(i, inp);
+            if (serial != 0) p.FlickSerial = serial;
+            // A numbered flick that comes while the pan's previous toss still runs here waits for it to end (HoldFlickTicks at most): after
+            // a stall the server runs the queued time and the burst of packets at once, so a flick the phone made after its toss had ended
+            // can reach a toss that is still running here; dropped, the phone would have to take back the toss it showed.
+            float flick = 0;
+            if (p.St == St.Play && freshFlick && float.IsFinite(inp.Flick) && inp.Flick >= NoiseFlick)
             {
-                bool weak = inp.Flick < FlipMin;
-                Emit(weak ? "hop" : "flip", i, R2(MathF.Min(inp.Flick, SizzlePhysics.FlickMax)));
+                if (serial != 0 && ph.Tossing) { p.HeldFlick = inp.Flick; p.HeldTicks = HoldFlickTicks; }
+                else flick = inp.Flick;
+            }
+            else if (p.HeldTicks > 0 && p.St == St.Play && !ph.Tossing) { flick = p.HeldFlick; p.HeldTicks = 0; }
+            else if (p.HeldTicks > 0 && --p.HeldTicks == 0) p.HeldFlick = 0;
+            if (flick > 0 && ph.Toss(flick, p.Tx, p.Ty))
+            {
+                bool weak = flick < FlipMin;
+                Emit(weak ? "hop" : "flip", i, R2(MathF.Min(flick, SizzlePhysics.FlickMax)));
                 if (p.Resting) p.TossDown = p.Down;
                 p.TossTilted = MathF.Sqrt(p.Tx * p.Tx + p.Ty * p.Ty) > TiltOut;
                 p.Oil = MathF.Min(1, p.Oil + 0.25f);
@@ -386,12 +406,16 @@ public sealed class SizzleCube : SimBase
         if (finished)
             return v with { Fp = FinishPlace(i) is > 0 and var fp ? fp : null, W = _watchView, Wn = _watchView is null ? null : _cooking };
         if (Gone[i] || P[i].IsBot) return v;
-        return v with { Ak = AppliedSeq(i), An = Math.Min(AppliedRun(i), AnCap), Ph = Steady(p, p.Ph.ExportState(RestBits(p))) };
+        return v with { Ak = AppliedSeq(i), An = Math.Min(AppliedRun(i), AnCap), Ph = Steady(p, p.Ph.ExportState(RestBits(p))),
+            Hf = p.HeldTicks > 0 ? [(int)MathF.Round(p.HeldFlick * 100), p.HeldTicks] : null };
     }
 
     /// <summary><see cref="SizzleView.An"/> stops counting here (half a second on one packet: the phone sends one every 66 ms at least, so it
     /// is not sending and has nothing to replay); an idle pan's view then stays the same and is not resent.</summary>
     public const int AnCap = 30;
+
+    /// <summary>How long a numbered flick waits for a running toss to end (ticks).</summary>
+    public const int HoldFlickTicks = 30;
 
     /// <summary>A still cube creeps by a few 0.0001 (solver residue): while it stays within that of the state last sent, the same state
     /// goes again, so a resting pan's view stays unchanged and the hosts do not resend it.</summary>
@@ -407,11 +431,12 @@ public sealed class SizzleCube : SimBase
     }
 
     /// <summary>The sim's rest bookkeeping for the phone's predictor (<c>ph[12]</c>): ticks at rest (≤ 3: only 0..3 matter), then flags 256 resting,
-    /// 512 airborne since the last rest, 1024 a new cube dropping in, 2048 lost (flying off), 4096 all done.</summary>
+    /// 512 airborne since the last rest, 1024 a new cube dropping in, 2048 lost (flying off), 4096 all done; the last flick number seen × 65536
+    /// (the phone's own view only).</summary>
     public static int RestBits(int restTicks, bool resting, bool airborne, bool dropping, bool lost = false, bool done = false) =>
         Math.Min(3, Math.Max(0, restTicks)) | (resting ? 256 : 0) | (airborne ? 512 : 0) | (dropping ? 1024 : 0) | (lost ? 2048 : 0) | (done ? 4096 : 0);
 
-    private static int RestBits(Pan p) => RestBits(p.RestTicks, p.Resting, p.Airborne, p.Dropping, p.St == St.Lost, p.St == St.Done);
+    private static int RestBits(Pan p) => RestBits(p.RestTicks, p.Resting, p.Airborne, p.Dropping, p.St == St.Lost, p.St == St.Done) | (p.FlickSerial << 16);
 
     // ---- the split-screen watch view of finished players ----
     public const int WatchMax = 6;          // pans sent to a finished phone (it shows 2..6 by orientation and graphics level)

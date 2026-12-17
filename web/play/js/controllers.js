@@ -95,6 +95,14 @@ function panController() {
   const v3d = attach3D(pad, el);
   // ---- the split-screen watch view once this player's run is over (finished or out): the own 3D view gives its GPU context back
   let watch = null, watchDead = false, watchStarted = false, fp = 0, ownS = 0;
+  // Numbered flicks (SizzleCube: input `b` = the flick's number 1..255): the number and the strength ride every packet until a view
+  // acknowledges one of them (`ak` ≥ its first packet), so the newest-packet-wins input path cannot drop a flick in a burst after a server
+  // stall, and it counts once. Without acknowledgements (an old server) it rides 4 packets as before.
+  let fl = null, flSerial = 0, acks = false;
+  // the own pan's numbers for tests and the field (window.__peSizzle, like window.__peRally): flicks made, tosses the server confirmed
+  // (its `flip` / `hop` events), the predictor's corrections
+  const probe = { flicks: 0, serverTosses: 0, seenEv: new Set() };
+  globalThis.__peSizzle = { stats: () => ({ flicks: probe.flicks, serverTosses: probe.serverTosses, pending: fl ? fl.serial : 0, predictor: v3d.view && v3d.view.predictor ? { ...v3d.view.predictor.errorStats(), anchored: v3d.view.predictor.stats.anchored || 0, stale: v3d.view.predictor.stats.stale || 0 } : null }) };
   function startWatch() {
     watchStarted = true;   // once: the module loads while more views arrive
     el.classList.add('watching');
@@ -155,7 +163,10 @@ function panController() {
       if (v3d.view) v3d.view.setFrozen(!!(S.st && (S.st.paused || S.st.resumeIn != null)));   // the server does not tick: neither does the own-pan predictor
       pan.style.setProperty('--rx', (clamp(-tilt.y, -1, 1) * 30).toFixed(1) + 'deg');
       pan.style.setProperty('--ry', (clamp(tilt.x, -1, 1) * 30).toFixed(1) + 'deg');
-      return { sx: 0, sy: 0, b: 0, tx: tilt.x, ty: tilt.y, f: takeFlick() };
+      const g = takeFlick(), nowMs = performance.now();
+      if (g > 0) { probe.flicks++; flSerial = flSerial % 255 + 1; fl = { g, serial: flSerial, first: 0, sends: 0, at: nowMs }; }
+      if (fl && nowMs - fl.at > 3000) fl = null;          // never acknowledged (the round ended, the link died): let it go
+      return { sx: 0, sy: 0, b: fl ? fl.serial : 0, tx: tilt.x, ty: tilt.y, f: fl ? fl.g : 0, fh: false };
     },
     feedback(fb) {
       const s = fb.state || '';
@@ -181,12 +192,17 @@ function panController() {
     view(m) {
       if (m && typeof m.fp === 'number') fp = m.fp;
       if (m && typeof m.s === 'number') ownS = m.s;
+      for (const e of (m && m.ev) || []) if ((e.k === 'flip' || e.k === 'hop') && !probe.seenEv.has(e.t)) { probe.seenEv.add(e.t); probe.serverTosses++; }
+      if (m && typeof m.ak === 'number') { acks = true; if (fl && fl.first && m.ak >= fl.first) fl = null; }
       if (m && Array.isArray(m.w) && m.w.length && !watchStarted) startWatch();
       if (watch) { watch.feed(m); return; }
       v3d.feed && v3d.feed(m);
     },
     /** The packet the phone just sent (app.js input loop, as for the other games' own-avatar prediction): the own-pan predictor runs on it. */
-    onSent(seq, pkt) { if (!watch && v3d.sent) v3d.sent(pkt); },
+    onSent(seq, pkt) {
+      if (fl && pkt.b === fl.serial) { if (!fl.first) fl.first = seq; if (++fl.sends >= 4 && !acks) fl = null; }
+      if (!watch && v3d.sent) v3d.sent(pkt);
+    },
     /** The watch view when it runs (tests, screenshots). */
     get watch() { return watch; },
     get watching() { return !!watch; },

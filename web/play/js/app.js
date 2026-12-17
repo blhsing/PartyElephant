@@ -254,8 +254,9 @@ function inputLoop(now) {
   const c = cur.ctl.sample(); // also animates the controller (pan tilt, glider marker)
   if (S.st && S.st.paused) return;
   if (S.link !== 'direct' && S.link !== 'relay') return;
-  if (c.f > 0) { flickValue = c.f; flickHold = 4; } // repeat a flick over a few packets: input packets may be dropped
-  const f = flickHold > 0 ? flickValue : 0;
+  // repeat a flick over a few packets: input packets may be dropped (fh: false = the controller repeats it itself, Sizzle's numbered flicks)
+  if (c.f > 0 && c.fh !== false) { flickValue = c.f; flickHold = 4; }
+  const f = c.fh === false ? c.f : flickHold > 0 ? flickValue : 0;
   const r = (v) => Math.round(v * 1000) / 1000;
   const body = `${r(c.sx)},${r(c.sy)},${c.b},${r(c.tx)},${r(c.ty)},${f}`;
   // Only an UNCHANGED packet may be skipped (idle keep-alive, 15/s). A changed one — a stick release, a small tilt

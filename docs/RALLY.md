@@ -279,6 +279,11 @@ Code: `Core/Minigames/Rally/JingleRally.Items.cs` (`RallyItems` table, boxes, us
   (item bits, apart from the talent bits in `fx`: 1 shield, 2 bell, 4 star, 8 frost, 16 splat, 32 tow, 64 immune, 128 dizzy, 1024 launched, 2048 item boost, orbit count in bits
   8 and 9), `it` (slot-1 item), `tg` (tow target). Phone `me.it` = [item, charges, roulette ticks] x 2, `ix`, `sx` (splat s), `wn`
   (warning: 1 robin, 2 owl, 4 star or bell near), `tg`; `near[].ix/tg`; `pj` within 90 m; `ib`.
+- **Boxes on the phone** (`rallyboxes.js BoxPredict`, December 2026; "gift boxes don't disappear after my kart touches them" online):
+  the server's `ib` comes a round trip after the shown kart drove through a box, and the online link stalls for up to ~0.9 s now and then,
+  while a taken box is back after 1 s, so the box often stayed in place. The phone takes a box the moment the shown kart touches it (the
+  sim's footprint test) and keeps it gone until the server has shown it down and then up again; a take the server never confirms comes back
+  after 1.6 s. Test: `web/test/online-boxes-test.mjs` (the real online service, 75 ms round trip and stalls).
 - **Bots** use an item after a patience of (9 + 5 trait) s times their reaction (Easy 2.2, Normal 1.3, Hard and Expert 0.9) or earlier when
   it fits: throws with a target in range, boosts on a straight, traps with a rival close behind (never before a jump), the shield when
   something is incoming. 8 bots in 90 s: about 58 pickups, 57 uses, 38 hits. A bot with a free slot lines up for the next row of boxes

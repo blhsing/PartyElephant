@@ -27,6 +27,8 @@ public static class BridgeProtocol
     public const string DirectoryHealth = "/bridge/directory/health";
     /// <summary>POST: Qwen3-TTS <c>/v1/audio/speech</c> (the agent adds <c>Authorization: Bearer {Tts:Key}</c>).</summary>
     public const string TtsSpeech = "/bridge/tts/speech";
+    /// <summary>GET: Qwen3-TTS <c>/health</c> (no credentials; the admin health line's live check).</summary>
+    public const string TtsHealth = "/bridge/tts/health";
     /// <summary>GET: the agent's state (the Azure health line's round trip).</summary>
     public const string Ping = "/bridge/ping";
     /// <summary>WebSocket (HTTP/2): the TV relay's wishes, agent → Azure: <c>{"langs":["zh-TW","en"]}</c> on change and every 15 s.</summary>
@@ -54,6 +56,7 @@ public static class BridgeProtocol
             "directory" when post && path.EndsWith("/directory/v1/verify", StringComparison.OrdinalIgnoreCase) => DirectoryVerify,
             "directory" when get && path.EndsWith("/directory/v1/health", StringComparison.OrdinalIgnoreCase) => DirectoryHealth,
             "tts" when post && path.EndsWith("/v1/audio/speech", StringComparison.OrdinalIgnoreCase) => TtsSpeech,
+            "tts" when get && path.EndsWith("/health", StringComparison.OrdinalIgnoreCase) => TtsHealth,
             _ => null,
         };
     }

@@ -25,6 +25,9 @@ public sealed record HostsOptions
 
     public string TtsUrl { get; init; } = DefaultTtsUrl;
     public string? TtsKey { get; init; }
+    /// <summary>The speech key is added by the intranet bridge's aiservices end (Azure: <c>Bridge:Enabled</c> or <c>Bridge:Key</c>), so no
+    /// <see cref="TtsKey"/> here is expected; the admin health then reports the key as held by the bridge, not missing.</summary>
+    public bool TtsKeyOnBridge { get; init; }
     public string CacheDir { get; init; } = "speech";
     public long CacheMaxBytes { get; init; } = 2L << 30;
     public string VoicesPath { get; init; } = "";
@@ -64,6 +67,7 @@ public sealed record HostsOptions
         {
             TtsUrl = S("Tts:Url") ?? DefaultTtsUrl,
             TtsKey = S("Tts:Key"),
+            TtsKeyOnBridge = string.Equals(S("Bridge:Enabled"), "true", StringComparison.OrdinalIgnoreCase) || S("Bridge:Key") is not null,
             CacheDir = S("Hosts:CacheDir") ?? Path.Combine(dataDir, "speech"),
             CacheMaxBytes = (long)(D("Hosts:CacheMaxMb", 2048) * 1024 * 1024),
             VoicesPath = S("Hosts:VoicesPath") ?? Path.Combine(appDir, "data", "voices.json"),
