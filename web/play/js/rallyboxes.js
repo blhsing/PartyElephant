@@ -76,3 +76,62 @@ export function boxAngles(spot, spin) {
   const c = Math.atan2(c0[1], N[1]);
   return { yaw: -a, pitch: b, roll: c };
 }
+
+// ---------------------------------------------------------------- the own kart's take, predicted
+/** The sim's touch (JingleRally.TouchBoxes, KartTouch.Footprint): the box's centre within this many metres of the kart's footprint rectangle,
+ *  and within BOX_TOUCH_DY of the kart's height. */
+export const BOX_TOUCH_R = 0.5, BOX_TOUCH_DY = 2.2;
+/** A box the own kart took on the phone and the server never showed down within this long (ms: a round trip plus the longest stall of the
+ *  online link, 200-860 ms seen on Azure) is put back: the server did not count the touch. */
+export const BOX_CONFIRM_MS = 1600;
+
+/** Whether a kart at x, y, z heading psi with footprint `shape` ({ hl, hw }: half length and width, kartbody.js) touches box spot `b`. */
+export function kartTouchesBox(shape, x, y, z, psi, b) {
+  if (Math.abs(y - b.y) > BOX_TOUCH_DY) return false;
+  const fx = Math.sin(psi), fz = -Math.cos(psi), dx = b.x - x, dz = b.z - z;
+  const along = dx * fx + dz * fz, side = -dx * fz + dz * fx;
+  const ca = along - Math.max(-shape.hl, Math.min(shape.hl, along)), cs = side - Math.max(-shape.hw, Math.min(shape.hw, side));
+  return ca * ca + cs * cs <= BOX_TOUCH_R * BOX_TOUCH_R;
+}
+
+/**
+ * The boxes as the phone shows them: the server's `ib` plus the own kart's takes, predicted. The server's word comes a round trip after the
+ * shown kart drove through a box (and the online link stalls for up to a second now and then), while a taken box is back after 1 s
+ * (JingleRally.BoxRespawnTicks): on the phone a touched box often stayed in place, or vanished long after the kart had gone. Now the box
+ * goes the moment the shown kart touches it and stays gone until the server has shown it down and then up again (its respawn); a take the
+ * server never confirms (the kart missed it there) comes back after BOX_CONFIRM_MS.
+ */
+export class BoxPredict {
+  constructor() { this.ib = null; this.taken = new Map(); this.words = null; }
+  /** Every view's `ib` (null = every box up). */
+  server(ib) {
+    this.ib = ib;
+    for (const [i, t] of this.taken) {
+      if (boxDown(ib, i)) t.seen = true;
+      else if (t.seen) this.taken.delete(i);           // the server's respawn
+    }
+    this.words = null;
+  }
+  /** The shown kart this frame (KartSim: x, y, z, psi, body.shape) against the boxes near it; `spots` from itemBoxSpots. */
+  touch(spots, k, nowMs) {
+    for (const [i, t] of this.taken) if (!t.seen && nowMs - t.at > BOX_CONFIRM_MS) { this.taken.delete(i); this.words = null; }
+    const shape = k.body && k.body.shape;
+    if (!shape) return;
+    for (const b of spots) {
+      if (Math.abs(b.x - k.x) > 4 || Math.abs(b.z - k.z) > 4) continue;
+      if (this.down(b.i) || !kartTouchesBox(shape, k.x, k.y, k.z, k.psi, b)) continue;
+      this.taken.set(b.i, { at: nowMs, seen: false });
+      this.words = null;
+    }
+  }
+  down(i) { return this.taken.has(i) || boxDown(this.ib, i); }
+  /** The `ib` words to draw: the server's with the predicted takes set. */
+  shown() {
+    if (!this.taken.size) return this.ib;
+    if (this.words) return this.words;
+    const w = this.ib ? this.ib.slice() : [];
+    for (const i of this.taken.keys()) { const n = (i / 30) | 0; while (w.length <= n) w.push(0); w[n] |= 1 << (i % 30); }
+    return (this.words = w);
+  }
+  reset() { this.ib = null; this.taken.clear(); this.words = null; }
+}

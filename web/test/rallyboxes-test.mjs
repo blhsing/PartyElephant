@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { TrackModel } from '../play/js/rallytrack.js';
 import { parseView } from '../play/js/rallydrive.js';
-import { itemBoxSpots, boxDown, boxScale, boxAngles, BOX_TAKE, BOX_POP } from '../play/js/rallyboxes.js';
+import { itemBoxSpots, boxDown, boxScale, boxAngles, BOX_TAKE, BOX_POP, BoxPredict, kartTouchesBox, BOX_CONFIRM_MS } from '../play/js/rallyboxes.js';
+import { KartSim } from '../play/js/rallykart.js';
 import { mTRS, qAxis, qMul } from '../play/js/gl3d.js';
 
 let passed = 0, failed = 0;
@@ -75,6 +76,51 @@ test('angles: the box stands on the road normal', () => {
     }
   }
 });
+
+// the own kart's take, predicted (BoxPredict): the box goes when the shown kart touches it, stays gone until the server showed it down
+// and up again (its respawn), and comes back when the server never counts the take
+{
+  const json = JSON.parse(fs.readFileSync(new URL('../play/data/rally/santa-workshop-run.json', import.meta.url), 'utf8'));
+  const model = new TrackModel(json), spots = itemBoxSpots(model), b = spots[0];
+  const kartAt = (x, z) => { const k = new KartSim(model, 0); k.load({ x, y: b.y, z, h: 0, vx: 0, vy: 0, vz: 0, om: 0, gr: 1, s: 0, car: 0 }); return k; };
+  const word = (i) => { const w = []; w[(i / 30) | 0] = 1 << (i % 30); for (let j = 0; j < w.length; j++) w[j] = w[j] | 0; return w; };
+  test('the touch: the box centre within 0.5 m of the footprint (as KartTouch.Footprint), not 2.2 m above or below', () => {
+    const shape = kartAt(b.x, b.z).body.shape;
+    assert.ok(kartTouchesBox(shape, b.x, b.y, b.z, 0, b));
+    assert.ok(kartTouchesBox(shape, b.x - shape.hw - 0.45, b.y, b.z, 0, b));
+    assert.ok(!kartTouchesBox(shape, b.x - shape.hw - 0.6, b.y, b.z, 0, b));
+    assert.ok(!kartTouchesBox(shape, b.x, b.y + 2.3, b.z, 0, b));
+  });
+  test('a touched box goes at once and stays gone through in-flight views until the server shows it down, then up (its respawn)', () => {
+    const p = new BoxPredict();
+    p.server(null);
+    p.touch(spots, kartAt(b.x + 20, b.z), 0);
+    assert.equal(boxDown(p.shown(), b.i), false, 'not touched yet');
+    p.touch(spots, kartAt(b.x, b.z), 100);
+    assert.equal(boxDown(p.shown(), b.i), true, 'gone the frame the kart touches it');
+    p.server(null); p.server(null);                       // views from before the server's take
+    assert.equal(boxDown(p.shown(), b.i), true);
+    p.touch(spots, kartAt(b.x + 30, b.z), 100 + BOX_CONFIRM_MS - 10);
+    p.server(word(b.i));                                  // the server's take (late, after a stall)
+    p.touch(spots, kartAt(b.x + 30, b.z), 100 + BOX_CONFIRM_MS + 500);
+    assert.equal(boxDown(p.shown(), b.i), true, 'confirmed: no time limit any more');
+    p.server(null);                                       // the server's respawn
+    assert.equal(boxDown(p.shown(), b.i), false, 'back with the server');
+  });
+  test('a take the server never counts comes back after BOX_CONFIRM_MS; a box already down is not taken again', () => {
+    const p = new BoxPredict();
+    p.touch(spots, kartAt(b.x, b.z), 0);
+    p.touch(spots, kartAt(b.x + 30, b.z), BOX_CONFIRM_MS - 1);
+    assert.equal(boxDown(p.shown(), b.i), true);
+    p.touch(spots, kartAt(b.x + 30, b.z), BOX_CONFIRM_MS + 1);
+    assert.equal(boxDown(p.shown(), b.i), false);
+    const q = new BoxPredict();
+    q.server(word(b.i));                                  // another kart took it
+    q.touch(spots, kartAt(b.x, b.z), 0);
+    assert.equal(q.taken.size, 0);
+    assert.equal(boxDown(q.shown(), b.i), true);
+  });
+}
 
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

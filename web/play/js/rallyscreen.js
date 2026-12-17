@@ -27,6 +27,7 @@ import { slotLook, itemEvents, splatBlobs, drawSplat, FX, WN, ITEM_IDS } from '.
 import { talentKey } from './popdrive.js';
 import { icon3d, preload, TALENT_IDS, TALENT_COLOR, iconKey, CHIP_ICON } from './icons3d.js';      // items and talents: the Blender renders shared with the TV
 import { createSpeedLines } from './rallyspeedlines.js';
+import { itemBoxSpots, BoxPredict } from './rallyboxes.js';
 import { BoostSource } from './boostfx.js';
 
 const DATA = (id) => new URL('../data/rally/' + id + '.json', import.meta.url).href;
@@ -58,6 +59,7 @@ export function makeDrive(mg, helpers = {}) {
     sens: prefs.rallySens ?? 1, auto: !!prefs.rallyAuto,
     lastPlace: 0, lastLap: 0, finishedShown: false, flashLap: 0, viewCount: 0, serverMe: null,
     santa: new SantaState(), santaAt: -1e9, giftAt: -1e9, knocks: new KnockStream(), boostSrc: new BoostSource(),
+    boxes: new BoxPredict(), boxSpots: null,     // the item boxes as shown: the server's ib plus the own kart's takes, predicted (rallyboxes.js)
   };
   // ------------------------------------------------------------ DOM
   const stage = h('div.ra-stage');
@@ -200,6 +202,7 @@ export function makeDrive(mg, helpers = {}) {
         if (!env.qs.has('nobump')) st.predictor.rivals = st.others;
         st.predictor.identity((st.full || full).sd ?? 0, S.playerId);      // the newest full view's seed (the same road may have come again)
         st.predictor.setLoose(st.model.loose);
+        st.boxSpots = itemBoxSpots(st.model); st.boxes.reset();
         makeRenderer().finally(() => { if (st.model === model) st.hold = false; });
         if (st.pending) { const m = st.pending; st.pending = null; ctl.driveView(m); }
         changed();
@@ -212,7 +215,7 @@ export function makeDrive(mg, helpers = {}) {
     st.hold = true;
     const old = st.renderer; st.renderer = null; if (old) old.destroy();
     st.model = null; st.predictor = null; st.modelKey = null; st.pending = null; st.serverMe = null;
-    st.others = new OthersStream(); st.knocks = new KnockStream(); st.santa = new SantaState();
+    st.others = new OthersStream(); st.knocks = new KnockStream(); st.santa = new SantaState(); st.boxSpots = null; st.boxes.reset();
   }
   async function makeRenderer() {
     const model = st.model;
@@ -306,7 +309,7 @@ export function makeDrive(mg, helpers = {}) {
       if (!st.full && S.st && S.st.minigame) { /* first message was missed: ask nothing, the server resends on reconnect */ }
       st.serverMe = v.me;
       st.cel = v.cel != null && v.cel >= 0 ? v.cel : -1; st.win = v.w != null ? v.w : -1;
-      st.ib = v.ib; st.pj = v.pj; st.cr = v.cr; st.knocks.feed(v.cr, v.k, now);
+      st.ib = v.ib; st.boxes.server(v.ib); st.pj = v.pj; st.cr = v.cr; st.knocks.feed(v.cr, v.k, now);
       st.model.loose.apply(v.loose, now);      // the loose props where the server has them (rallyloose.js)
       itemFeedback(v.me, st.prevMe, now); st.prevMe = v.me;
       st.others.feed(v, now);
@@ -508,6 +511,8 @@ export function makeDrive(mg, helpers = {}) {
       pr.advance(now, padForPredictor);
       // the boost source of my kart (boostfx.js): what fired it this frame, for the plume's colours
       if (pr.have) { const kk = pr.kart, b = st.boostSrc.frame(pr.events, kk.drifting ? kk.driftTier : 0, kk.surface === SURF.boost, kk.boostTicks > 0, now / 1000); if (b.fired != null) st.bfire = b.fired; st.bsrc = b.src; }
+      // the own kart through an item box: it goes at once on this phone (the server's word is a round trip away, the box back after 1 s)
+      if (pr.have && !pr.serverOwned && st.boxSpots && !env.qs.has('noboxpredict')) st.boxes.touch(st.boxSpots, pr.kart, now);
       if (pr.events.length) { if (pr.events.includes('santaGift')) { st.giftAt = now; play('ready', 0.8); } pr.events.length = 0; }
     }
     if (!st.t0) st.t0 = now;
@@ -557,7 +562,7 @@ export function makeDrive(mg, helpers = {}) {
     st.ownSlot = myslot;
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk, ib: st.ib, pj: st.pj, cr: st.knocks.at(now) }, dt);
+    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk, ib: st.boxes.shown(), pj: st.pj, cr: st.knocks.at(now) }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();
