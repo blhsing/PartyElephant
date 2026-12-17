@@ -6,7 +6,7 @@ namespace PartyElephant.Online.Hosting;
 
 /// <summary>
 /// The admin's rotation settings (contract: <c>GET/PUT /api/online/admin/settings</c>
-/// <c>{minPlayers, practiceCapSeconds, podiumSeconds, minigames, rallyLaps, writerEnabled, voiceEnabled}</c>), kept in
+/// <c>{minPlayers, practiceCapSeconds, podiumSeconds, minigames, rallyLaps, writerEnabled, voiceEnabled, banterQuietSeconds, banterGapSeconds, lobbyChatGapSeconds}</c>), kept in
 /// <c>online-settings.json</c>.
 /// </summary>
 public sealed record OnlineSettings
@@ -22,6 +22,16 @@ public sealed record OnlineSettings
     public bool VoiceEnabled { get; init; } = true;
     /// <summary>The hosts' commentary languages (<c>zh-TW</c>, <c>en</c>; each a pair of hosts and its own speech); null = zh-TW.</summary>
     public string[]? HostLanguages { get; init; }
+    /// <summary>The hosts' banter caps (<see cref="Hosts.HostsSettings"/>): during a round banter only after this many quiet seconds
+    /// (no notable event), at most one exchange per <see cref="BanterGapSeconds"/>; lobby and practice chatter at most once per
+    /// <see cref="LobbyChatGapSeconds"/>. 0 = that cap off.</summary>
+    public double BanterQuietSeconds { get; init; } = Hosts.HostsSettings.DefaultBanterQuiet;
+    public double BanterGapSeconds { get; init; } = Hosts.HostsSettings.DefaultBanterGap;
+    public double LobbyChatGapSeconds { get; init; } = Hosts.HostsSettings.DefaultLobbyChatGap;
+
+    /// <summary>The hosts' settings: the admin switches and the banter caps.</summary>
+    public Hosts.HostsSettings HostsSettings() => new(VoiceEnabled, WriterEnabled, HostLanguages,
+        BanterQuietSeconds, BanterGapSeconds, LobbyChatGapSeconds);
 
     public PerpetualOptions ToPerpetual() => new()
     {
@@ -32,6 +42,8 @@ public sealed record OnlineSettings
         FillSkill = BotSkill.Easy,
         Minigames = Minigames,
     };
+
+    private static double Clamp(double v, double lo, double hi, double fallback) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : fallback;
 
     /// <summary>Values clamped like Core clamps them (the perpetual part) and the rally laps to 1..9.</summary>
     public OnlineSettings Normalized(IReadOnlyCollection<string> known, int maxPlayers)
@@ -45,6 +57,9 @@ public sealed record OnlineSettings
             IdleGraceSeconds = p.IdleGraceSeconds,
             Minigames = p.Minigames?.ToArray(),
             RallyLaps = Math.Clamp(RallyLaps, 1, 9),
+            BanterQuietSeconds = Clamp(BanterQuietSeconds, 0, 120, Hosts.HostsSettings.DefaultBanterQuiet),
+            BanterGapSeconds = Clamp(BanterGapSeconds, 0, 600, Hosts.HostsSettings.DefaultBanterGap),
+            LobbyChatGapSeconds = Clamp(LobbyChatGapSeconds, 0, 600, Hosts.HostsSettings.DefaultLobbyChatGap),
             HostLanguages = HostLanguages?.Where(l => l is "zh-TW" or "en").Distinct().ToArray() is { Length: > 0 } langs ? langs : null,
         };
     }

@@ -614,6 +614,54 @@
                   <p id="err-voice" class="field-error"></p>
                 </div>
 
+                <div class="field number-field">
+                  <div class="field-copy">
+                    <label for="set-banter-quiet" data-i18n="settings.banterQuiet">Quiet before banter</label>
+                    <p id="hint-banter-quiet" class="field-hint" data-i18n="settings.banterQuietHint">
+                      During a game the hosts chat or joke only after this long without a notable event. 0 = no wait. Default 15 seconds.
+                    </p>
+                  </div>
+                  <div class="number-control">
+                    <input id="set-banter-quiet" name="banterQuietSeconds" type="number"
+                           inputmode="numeric" min="0" max="120" step="1" value="15"
+                           required aria-describedby="hint-banter-quiet err-banter-quiet">
+                    <span class="input-unit" data-i18n="unit.secondsShort">s</span>
+                  </div>
+                  <p id="err-banter-quiet" class="field-error"></p>
+                </div>
+
+                <div class="field number-field">
+                  <div class="field-copy">
+                    <label for="set-banter-gap" data-i18n="settings.banterGap">Banter spacing in games</label>
+                    <p id="hint-banter-gap" class="field-hint" data-i18n="settings.banterGapHint">
+                      At most one banter exchange per this many seconds of play. 0 = no limit. Default 55 seconds.
+                    </p>
+                  </div>
+                  <div class="number-control">
+                    <input id="set-banter-gap" name="banterGapSeconds" type="number"
+                           inputmode="numeric" min="0" max="600" step="1" value="55"
+                           required aria-describedby="hint-banter-gap err-banter-gap">
+                    <span class="input-unit" data-i18n="unit.secondsShort">s</span>
+                  </div>
+                  <p id="err-banter-gap" class="field-error"></p>
+                </div>
+
+                <div class="field number-field">
+                  <div class="field-copy">
+                    <label for="set-lobby-chat" data-i18n="settings.lobbyChatGap">Lobby chatter spacing</label>
+                    <p id="hint-lobby-chat" class="field-hint" data-i18n="settings.lobbyChatGapHint">
+                      In the lobby and practice, chatter (jokes, trivia, records) at most once per this many seconds. 0 = no limit. Default 45 seconds.
+                    </p>
+                  </div>
+                  <div class="number-control">
+                    <input id="set-lobby-chat" name="lobbyChatGapSeconds" type="number"
+                           inputmode="numeric" min="0" max="600" step="1" value="45"
+                           required aria-describedby="hint-lobby-chat err-lobby-chat">
+                    <span class="input-unit" data-i18n="unit.secondsShort">s</span>
+                  </div>
+                  <p id="err-lobby-chat" class="field-error"></p>
+                </div>
+
                 <div class="field switch-field writer-field">
                   <div class="field-copy">
                     <div class="field-title">

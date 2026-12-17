@@ -28,7 +28,9 @@ internal sealed class HostsChannel
     public int Epoch { get; set; }
 
     public double LastTriviaAt { get; set; } = double.NegativeInfinity;
-    public int TriviaIndex { get; set; }
+    /// <summary>The trivia said while people have been online (never twice), and the reply used last.</summary>
+    public HashSet<string> TriviaUsed { get; } = new(StringComparer.Ordinal);
+    public int LastTriviaReply { get; set; } = -1;
 
     private sealed class Line
     {
@@ -37,6 +39,7 @@ internal sealed class HostsChannel
         public required HostSeat Seat;
         public bool Banter;
         public bool Cut;
+        public string? Source;
         public Task<ClipRef?>? Pending;
         public double Deadline;
         public string? FallbackKey;
@@ -58,11 +61,14 @@ internal sealed class HostsChannel
     public bool Speaking => _cur is not null;
     public bool SpeakingBanter => _cur is { Banter: true };
 
+    /// <summary>The line being said is chatter (banter, the writer's, trivia), not a call or a line of the show: a major call may cut it.</summary>
+    public bool SpeakingChatter => _cur is { Source: HostsLineSource.Banter or HostsLineSource.WriterBanter or HostsLineSource.Evergreen };
+
     /// <summary>The live render the current line waits for, if any (tests settle it before the next tick).</summary>
     internal Task? PendingRender => _cur?.Pending;
 
     /// <summary>Starts a line. Whatever was sounding is cut (reported as heard up to now); a line still rendering is abandoned.</summary>
-    public void Start(SpeechRequest req, double now, OnlineHosts ctx)
+    public void Start(SpeechRequest req, double now, OnlineHosts ctx, string? source = null)
     {
         bool cut = false;
         if (_cur is { } old)
@@ -73,7 +79,7 @@ internal sealed class HostsChannel
         string text = req.Text;
         if (req.Interrupt && !string.IsNullOrEmpty(req.InterruptPhrase)) text = req.InterruptPhrase + (Lang == "en" ? " " : "") + text;
         var job = ctx.Job(this, req.Seat, req.Delivery, text);
-        var line = new Line { Request = req, Text = text, Seat = req.Seat, Banter = !req.IsPlayByPlay, Cut = cut };
+        var line = new Line { Request = req, Text = text, Seat = req.Seat, Banter = !req.IsPlayByPlay, Cut = cut, Source = source ?? SourceOf(req.Kind) };
         if (job is null) { ctx.Skipped(); return; }
         if (ctx.Clips.TryCached(job.Key) is { } hit) { _cur = line; Play(line, hit, text, now, ctx); return; }
 
@@ -120,8 +126,17 @@ internal sealed class HostsChannel
         l.Start = now;
         l.Seconds = clip.Ms / 1000.0;
         var voice = l.Seat == HostSeat.PlayByPlay ? ctx.PlayByPlay : ctx.Colour;   // its label names the host on the TV view's caption
-        ctx.Emit(new HostsSay(Lang, l.Seat == HostSeat.PlayByPlay ? "pbp" : "col", clip.Id, text, clip.Ms, l.Cut, voice.Label(Lang)));
+        ctx.Emit(new HostsSay(Lang, l.Seat == HostSeat.PlayByPlay ? "pbp" : "col", clip.Id, text, clip.Ms, l.Cut, voice.Label(Lang), l.Source));
     }
+
+    private static string SourceOf(LineKind k) => k switch
+    {
+        LineKind.Call => HostsLineSource.Call,
+        LineKind.Reaction => HostsLineSource.Reaction,
+        LineKind.Summary => HostsLineSource.Summary,
+        LineKind.Banter => HostsLineSource.Banter,
+        _ => HostsLineSource.Standings,
+    };
 
     private void Heard(Line l, double seconds)
     {

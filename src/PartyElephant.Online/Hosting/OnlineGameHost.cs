@@ -57,7 +57,7 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
         Session = CreateInitialSession();
         HookSession(Session);
         _hosts.Attach(this);
-        _hosts.Configure(Settings.VoiceEnabled, Settings.WriterEnabled, Settings.HostLanguages);
+        _hosts.Configure(Settings.HostsSettings());
         lifetime?.ApplicationStopping.Register(() => CloseAllConnections("shutdown"));
         _ = Task.Run(StoreWorker);
     }
@@ -365,7 +365,7 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
             if (session.Settings.RallyLaps != s.RallyLaps) session.ChangeSettings(session.Settings with { RallyLaps = s.RallyLaps });
             return true;
         });
-        _hosts.Configure(s.VoiceEnabled, s.WriterEnabled, s.HostLanguages);
+        _hosts.Configure(s.HostsSettings());
         return s;
     }
 
