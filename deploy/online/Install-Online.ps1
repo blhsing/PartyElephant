@@ -169,9 +169,27 @@ try {
             Remove-Item -LiteralPath $newDir -Recurse -Force
             throw "The package has no PartyElephant.Online.exe; the running service was not touched."
         }
+        # The service restarts itself on failure (sc failure, below); an unclean exit while stopping would start a fresh copy from
+        # app\ and lock the folder. Pause the recovery actions during the swap; they are set again below.
+        if ($service) { & sc.exe failure $name reset= 86400 actions= '""' | Out-Null }
         Stop-Online
         if (Test-Path -LiteralPath $oldDir) { Remove-Item -LiteralPath $oldDir -Recurse -Force }
-        if (Test-Path -LiteralPath $appDir) { Rename-Item -LiteralPath $appDir -NewName 'app.old' }
+        # Wait until nothing runs from app\ (our own PartyElephant.Online.exe only, by PID), then swap, retrying a locked folder.
+        $swapped = $false
+        for ($try = 0; $try -lt 20 -and -not $swapped; $try++) {
+            Get-CimInstance Win32_Process -Filter "Name='PartyElephant.Online.exe'" |
+                Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($appDir + '\', [StringComparison]::OrdinalIgnoreCase) } |
+                ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+            try {
+                if (Test-Path -LiteralPath $appDir) { Rename-Item -LiteralPath $appDir -NewName 'app.old' -ErrorAction Stop }
+                $swapped = $true
+            } catch { Start-Sleep -Seconds 3 }
+        }
+        if (-not $swapped) {
+            Remove-Item -LiteralPath $newDir -Recurse -Force -ErrorAction SilentlyContinue
+            Start-Service -Name $name -ErrorAction SilentlyContinue
+            throw "app\ stayed locked for 60 s; the old version was started again and nothing was changed."
+        }
         Rename-Item -LiteralPath $newDir -NewName 'app'
         Remove-Item -LiteralPath $oldDir -Recurse -Force -ErrorAction SilentlyContinue
         $exe = Join-Path $appDir 'PartyElephant.Online.exe'
@@ -184,6 +202,8 @@ try {
             & sc.exe failureflag $name 1 | Out-Null
         } else {
             & sc.exe config $name binPath= "`"$exe`"" start= auto obj= $account | Out-Null
+            # the recovery actions paused for the swap (above)
+            & sc.exe failure $name reset= 86400 actions= restart/5000/restart/5000/restart/30000 | Out-Null
         }
         # Service environment (REG_MULTI_SZ): loopback address, data folder, production settings.
         $environment = @("ASPNETCORE_URLS=http://127.0.0.1:$Port", "PE_ONLINE_DATA=$data", 'DOTNET_ENVIRONMENT=Production', 'ASPNETCORE_ENVIRONMENT=Production')
