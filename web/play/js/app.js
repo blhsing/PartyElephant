@@ -13,6 +13,7 @@ import { kartPickScreen } from './pickscreen.js';
 // Party Elephant Online (no room code and the online service answers): js/online/. Laptop mode never calls into it.
 import { initOnline, onlineGate, onlineScreenKey, onlineConnectOptions, onlineHello, onlineMessage, onlineLinkState } from './online/online.js';
 import { signinScreen, olobbyScreen, opodiumScreen, tvScreen } from './online/screens.js';
+import { startPageVersionCheck, checkPageVersion, paint as paintUpdate } from './pageversion.js';
 
 const $ = (id) => document.getElementById(id);
 /** The boot status line (index.html's classic script; absent in tests): stage(key, detail), fail(msg, where), done(). */
@@ -85,6 +86,7 @@ function render() {
   try { cur.update(); } catch (e) { console.error(e); }
   header.update();
   overlays.update();
+  paintUpdate(); // the "new version, tap to reload" pill (pageversion.js) waits outside a round
   keepAwake(S.registered && !S.bye && (inMinigame() || S.phase === 'pick' || (S.phase === 'whiteElephant' && S.we && S.we.turn !== 'done')));
 }
 
@@ -233,7 +235,7 @@ function start() {
       const was = S.link;
       S.link = state; S.linkDetail = detail || {};
       if (S.online) onlineLinkState(state, S.linkDetail);
-      if ((state === 'direct' || state === 'relay') && was !== state) { visSent = null; reportVisibility(); }
+      if ((state === 'direct' || state === 'relay') && was !== state) { visSent = null; reportVisibility(); if (was === 'offline' || was === 'connecting') checkPageVersion(); }
       if (state === 'offline' || state === 'connecting') resetPhotoTransfers();
       changed();
     },
@@ -348,6 +350,8 @@ async function boot() {
   // iPhone sign-in sheet cannot hold a WebSocket ("can't connect to the Wi-Fi network"): offer the move to Safari right away
   if (env.popup && env.isIOS && !env.dev) setTimeout(() => { if (!S.handoff) openBrowserSheet(); }, 900);
   pinRootScroll();
+  // a long-open page offers a reload when a newer page is deployed (never by itself, and not while this phone plays a round)
+  startPageVersionCheck({ busy: () => inMinigame() && !!(S.st && S.st.playing) });
   // full or light 3D models for this phone (gpucaps.js): the GPU benchmark runs once while the player joins, its result is kept
   setTimeout(() => { import('./gpucaps.js').then((m) => m.probeModels()).catch((e) => console.warn('models probe', e)); }, 1500);
 }

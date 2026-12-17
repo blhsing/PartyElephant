@@ -17,6 +17,7 @@ import { badgeImg } from './icons3d.js';
 import { GRAPHICS, graphicsPref, setGraphicsPref, graphicsStatus, probeModels, RESOLUTIONS, resolutionPref, setResolutionPref } from './gpucaps.js';
 
 import { noteGfxAdjust, myGfxHold, sendGfxReady, gfxReadyCard } from './gfxready.js';
+import { pageVersion } from './pageversion.js';
 
 /** The kart games: their badge is the Blender medallion (icons3d.js badge set). */
 const KART_GAMES = new Set(['rally', 'pop']);
@@ -225,6 +226,7 @@ export function openSettings(opts = {}) {
         if (await confirmSheet({ title: t('quit.title'), text: t(lobby ? 'quit.textLobby' : 'quit.text'), yes: t('quit.yes'), no: t('quit.no'), kind: 'berry', icon: 'door', tab: 'red' })) send({ t: 'quit' });
       },
     }),
+    pageVersion() && h('p.set-version', t('settings.version', { v: pageVersion() })), // which page this phone runs (a stale tab shows an old one)
   ], { title: t('settings.title'), tab: 'gold', cls: 'settings', onClose: () => {
     settingsPauseEl = null;
     if (!settingsReopening) tellSettings(false);
