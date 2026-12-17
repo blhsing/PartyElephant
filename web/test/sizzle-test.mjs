@@ -24,7 +24,7 @@ const poseErr = (sim, row) => {
   const dpa = Math.max(...pa.map((v, i) => Math.abs(v - row[7 + i] / S)));
   return { dx, dq, dpa };
 };
-const inputOf = (r) => ({ tx: r[0], ty: r[1], f: r[2], seq: r[3] });
+const inputOf = (r) => ({ tx: r[0], ty: r[1], f: r[2], seq: r[3], b: r[4] | 0 });
 
 function parityRun(sc) {
   const sim = new PanSim();
@@ -94,8 +94,14 @@ const M = (v) => Math.round(v * 1000);
  */
 // serverFlick: what the server makes of a flick (a stand-in for a fling the phone and the server see differently); newCube: a lost cube
 // is replaced after 66 ticks as SizzleCube.NewCube does, and the cook levels `c` reset (the cube starts seared: cook0)
-function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, script, seed = 1, serverFlick = (g) => g, newCube = false, cook0 = [0, 0, 0, 0, 0, 0] }) {
-  let srvC = cook0.slice(), lostTicks = 0, gen = 0;
+// stalls: [[startMs, lengthMs], ...] the server process freezes (the shared online instance): no ticks, no input taken, no views; then
+// OnlineGameHost.RunLoop catches up 6 ticks per pass (each pass takes the queued packets first: the newest wins) and gives up on time
+// more than 30 ticks behind. flickMode: 'hold4' (a flick rides 4 packets, the old phone) or 'serial' (numbered, repeated until a view
+// acknowledges it, controllers.js)
+function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, script, seed = 1, serverFlick = (g) => g, newCube = false, cook0 = [0, 0, 0, 0, 0, 0], stalls = [], flickMode = 'serial' }) {
+  const stalled = (t) => stalls.some(([a, d]) => t >= a && t < a + d);
+  let flSerial = 0, fl = null, ackSeen = 0, srvTosses = 0, phoneFlicks = 0;
+  let srvC = cook0.slice(), lostTicks = 0, gen = 0, srvLosses = 0;
   const sel = new ShownPose();
   const rand = rng(seed);
   const server = new PanSim(), ideal = new PanSim();
@@ -114,13 +120,21 @@ function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, s
     if (now >= nextIn) {
       nextIn += 16.67;
       const c = script(now);
-      if (c.flick) pendingFlick.g = c.flick;
+      if (c.flick) { pendingFlick.g = c.flick; phoneFlicks++; }
       const r = (v) => Math.round(v * 1000) / 1000;
-      if (pendingFlick.g > 0) { flickVal = pendingFlick.g; flickHold = 4; pendingFlick.g = 0; }
-      const f = flickHold > 0 ? flickVal : 0;
-      const body = `${r(c.tx)},${r(c.ty)},${f}`;
+      let f, b = 0;
+      if (flickMode === 'serial') {
+        if (pendingFlick.g > 0) { flSerial = flSerial % 255 + 1; fl = { g: pendingFlick.g, serial: flSerial, first: 0 }; pendingFlick.g = 0; }
+        if (fl && fl.first && ackSeen >= fl.first) fl = null;
+        f = fl ? fl.g : 0; b = fl ? fl.serial : 0;
+      } else {
+        if (pendingFlick.g > 0) { flickVal = pendingFlick.g; flickHold = 4; pendingFlick.g = 0; }
+        f = flickHold > 0 ? flickVal : 0;
+      }
+      const body = `${r(c.tx)},${r(c.ty)},${f},${b}`;
       if (body !== lastBody || flickHold > 0 || now - lastSentAt >= 66) {
-        const pkt = { seq: ++seq, tx: r(c.tx), ty: r(c.ty), f };
+        const pkt = { seq: ++seq, tx: r(c.tx), ty: r(c.ty), f, b };
+        if (fl && !fl.first) fl.first = pkt.seq;
         if (flickHold > 0) flickHold--;
         lastBody = body; lastSentAt = now;
         pred.sent(pkt, now);
@@ -129,13 +143,16 @@ function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, s
       }
     }
     // ---- the network up: the server keeps the newest by seq
-    for (let i = upQ.length - 1; i >= 0; i--) if (upQ[i].at <= now) { const p = upQ[i].pkt; if (p.seq > srvInput.seq) srvInput = p; upQ.splice(i, 1); }
+    if (!stalled(now)) for (let i = upQ.length - 1; i >= 0; i--) if (upQ[i].at <= now) { const p = upQ[i].pkt; if (p.seq > srvInput.seq) srvInput = p; upQ.splice(i, 1); }
     // ---- server tick (60 Hz) and its view (every viewMs)
-    if (now >= nextSrv) {
+    for (let pass = 0; !stalled(now) && now >= nextSrv && pass < 6; pass++) {
       nextSrv += 1000 / HZ;
       srvTick++;
       srvRun = srvInput.seq !== srvPrev ? 1 : Math.min(30, srvRun + 1);
-      server.step(srvInput.f ? { ...srvInput, f: serverFlick(srvInput.f) } : srvInput, srvPrev, null); srvPrev = srvInput.seq;
+      const sev = [];
+      server.step(srvInput.f ? { ...srvInput, f: serverFlick(srvInput.f) } : srvInput, srvPrev, sev); srvPrev = srvInput.seq;
+      srvTosses += sev.filter((e) => e.k === 'flip' || e.k === 'hop').length;
+      if (server.st === ST_LOST && lostTicks === 0) srvLosses++;
       if (newCube && server.st === ST_LOST && ++lostTicks >= 66) {
         lostTicks = 0; gen++; srvC = [0, 0, 0, 0, 0, 0];
         const ph = server.ph; ph.reset(); ph.X = [ph.X[0], ph.X[1] + 0.3, ph.X[2]]; ph.Touching = 0;
@@ -145,12 +162,13 @@ function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, s
       if (now - lastViewAt >= viewMs) {
         lastViewAt = now;
         const ph = server.ph;
-        const m = { k: srvTick, s: server.code(), f: server.down, q: ph.Q.map(M), p: ph.X.map(M), pa: ph.pa().map(M), c: srvC.slice(), nd: 0, oi: 0, g: gen, ph: ph.exportState(server.restBits()), ak: srvInput.seq, an: srvRun };
+        const m = { k: srvTick, s: server.code(), f: server.down, q: ph.Q.map(M), p: ph.X.map(M), pa: ph.pa().map(M), c: srvC.slice(), nd: 0, oi: 0, g: gen, ph: ph.exportState(server.restBits()), ak: srvInput.seq, an: srvRun, hf: server.heldTicks > 0 ? [Math.round(server.heldF * 100), server.heldTicks] : undefined };
         if (rand() >= loss) downQ.push({ at: now + oneWay(), m: JSON.parse(JSON.stringify(m)) });
       }
     }
+    if (!stalled(now) && now - nextSrv > 30 * 1000 / HZ) nextSrv = now;   // far behind: RunLoop gives the time up
     // ---- the network down (unordered: a late packet is superseded)
-    for (let i = 0; i < downQ.length; i++) if (downQ[i].at <= now) { const { m } = downQ[i]; downQ.splice(i--, 1); pred.onServer(m, now); stream.feed(m, now); }
+    for (let i = 0; i < downQ.length; i++) if (downQ[i].at <= now) { const { m } = downQ[i]; downQ.splice(i--, 1); if (stream.feed(m, now)) pred.onServer(m, now); if (m.ak > ackSeen) ackSeen = m.ak; }
     // ---- the phone draws (30 fps)
     if (now >= nextFrame) {
       nextFrame += 1000 / 30;
@@ -160,7 +178,7 @@ function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, s
       frames.push({ now, pred: d, old: o, shown, oc: o && o.c, os: o && o.s, ideal: { pa: ideal.ph.pa(), p: ideal.ph.X.slice(), q: ideal.ph.Q.slice() }, server: { pa: server.ph.pa(), p: server.ph.X.slice() } });
     }
   }
-  return { frames, pred };
+  return { frames, pred, srvTosses, phoneFlicks, srvLosses };
 }
 
 /** First frame time at/after t0 when f(frame) holds. */
@@ -251,6 +269,32 @@ for (const r of lat) {
     check(!!predLost, `mispredicted fling, ${L.name}: the prediction alone loses the cube`);
     check(offPan.length === 0, `mispredicted fling, ${L.name}: the shown cube never lands off the pan`, `${offPan.length} frames`);
     check(Math.hypot(end.p[0] - end.pa[2], end.p[2] - end.pa[4]) < RIM_R && end.owner === 'pred', `mispredicted fling, ${L.name}: it ends in the pan, predicted again`);
+  }
+}
+
+// ---------------------------------------------------------------- 4. the shared online instance freezes ("my cube keeps getting reset back")
+// ~75 ms round trip with jitter, and every 2.5..5 s the server process stalls for 200..860 ms: no ticks, packets and views pile up, then a
+// burst. Flicks every ~1.3 s, the phone tilted a little. Old phone (a flick rides 4 packets) against numbered flicks.
+{
+  const runStalls = (flickMode, seed) => {
+    const rnd = rng(seed);
+    const stalls = []; for (let t = 1500; t < 40000; t += 2500 + rnd() * 2500) stalls.push([t, 200 + rnd() * 660]);
+    const flicks = []; for (let t = 900; t < 40000; t += 1100 + rnd() * 600) flicks.push(t);
+    let fi = 0;   // each flick once: the first input tick at or after its time
+    const script = (t) => { let flick = 0; if (fi < flicks.length && t >= flicks[fi]) { flick = 1.9; fi++; } return { tx: Math.sin(t * 0.0013) * 0.12, ty: Math.cos(t * 0.0009) * 0.1, flick }; };
+    const r = simulate({ rttMs: 75, jitterMs: 30, viewMs: 50, durationMs: 40000, script, seed, stalls, flickMode, newCube: true });
+    const sh = r.frames.filter((x) => x.shown);
+    let jumps = 0; for (let i = 1; i < sh.length; i++) { const a = sh[i - 1], b = sh[i]; if (!a.pred || !b.pred) continue;
+      const ds = Math.hypot(...[0, 1, 2].map((k) => b.shown.p[k] - a.shown.p[k] - (b.pred.p[k] - a.pred.p[k]))); if (ds * 30 > 4) jumps++; }
+    return { ...r, e: r.pred.errorStats(), jumps, stalls: stalls.length };
+  };
+  for (const seed of [21, 22, 23]) {
+    const old = runStalls('hold4', seed), now = runStalls('serial', seed);
+    const big = (x) => x.pred.stats.errs.filter((v) => v * 30 > 5).length;
+    console.log(`   stalls (seed ${seed}, ${now.stalls} stalls of 200..860 ms in 40 s, rtt 75 ±30):`);
+    for (const [n, x] of [['old phone ', old], ['numbered  ', now]]) console.log(`      ${n} flicks ${x.phoneFlicks} -> server tosses ${x.srvTosses} (cubes lost ${x.srvLosses}); corrections mean ${(x.e.mean * 30).toFixed(2)} cm p95 ${(x.e.p95 * 30).toFixed(2)} max ${(x.e.max * 30).toFixed(1)}; over 5 cm ${big(x)}; snaps ${x.e.snaps} ${JSON.stringify(x.pred.stats.why || {})}; frames with a > 4 cm pull ${x.jumps}`);
+    check(now.srvTosses === now.phoneFlicks, `stalls seed ${seed}: no flick lost in a burst (${now.srvTosses}/${now.phoneFlicks}; old phone ${old.srvTosses})`);
+    check(big(now) <= 2 && now.e.snaps <= 1, `stalls seed ${seed}: the cube is not pulled back (corrections over 5 cm: ${big(now)}, snaps ${now.e.snaps})`);
   }
 }
 
