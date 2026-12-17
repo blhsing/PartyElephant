@@ -573,13 +573,16 @@ public partial class JingleRally : SimBase, IKartGround
                 break;
             case KS.Falling:
                 k.Vy -= Gravity * dt; k.Y += k.Vy * dt;
+                // a kart that hits the far wall of a gap below its lip drops down the wall: it never slides on under the road beyond (the user
+                // saw a fallen kart "drive underground")
+                if (UnderARoad(k, k.X + k.Vx * dt, k.Z + k.Vz * dt)) { k.Vx = 0f; k.Vz = 0f; }
                 k.X += k.Vx * dt; k.Z += k.Vz * dt;
                 k.Vx *= 1f - 0.5f * dt; k.Vz *= 1f - 0.5f * dt;
                 if (k.B.Tumbling) { k.B.EndTumble(); }
                 k.B.AirStep(this, i, k.X, k.Y, k.Z, k.Psi, 0f, k.Vy, dt, false);
                 break;
             case KS.Carried:
-                k.B.Settle(0.05f);
+                k.B.Settle(0.2f);           // the elf holds the kart level at once (not nose down from the fall for half the trip)
                 break;
         }
     }
@@ -936,6 +939,20 @@ public partial class JingleRally : SimBase, IKartGround
         }
         k.AirTicks = 0; k.TrickCharge = 0; k.RoofBumped = false;
         if (k.B.Land(this, i, k.X, k.Y, k.Z, k.Psi, MathF.Max(0f, impact + k.VyG))) StartTumble(i, k, gy);     // came down on its side or roof
+    }
+
+    /// <summary>True when (x, z) lies under the drivable ground of a road piece, less than 8 m below it (inside the road's slab or the embankment
+    /// under it; deeper is open air under a bridge): a falling kart may not move there.</summary>
+    private bool UnderARoad(Kart k, float x, float z)
+    {
+        foreach (var p in _pieces)
+        {
+            var tp = p == k.M ? p.Project(x, z, k.Seg) : p.Project(x, z, -1, k.Y);
+            if (tp.Dist > MathF.Abs(tp.D) + 0.5f || !p.HasGroundAt(tp, _t)) continue;      // past the end of an open road
+            float gy = p.GroundHeight(tp);
+            if (k.Y < gy - 0.2f && k.Y > gy - 8f) return true;
+        }
+        return false;
     }
 
     /// <summary>True when another road piece has ground under the kart at about its height (a kart leaving one piece's ground beside another's drives on).</summary>

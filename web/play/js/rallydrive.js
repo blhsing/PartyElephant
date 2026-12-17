@@ -6,7 +6,7 @@
 //   - Parsing of the server's `view` message and the interpolated stream of the other karts.
 //   - The own-kart predictor: runs the JS kart port (rallykart.js) on the player's own inputs and reconciles with the
 //     server's own-kart view by replaying the inputs sent since (KART_BROADCAST_PLAN 1.6).
-import { KartSim, HZ, CARS } from './rallykart.js';
+import { KartSim, HZ, CARS, K } from './rallykart.js';
 import { wrapAngle } from './rallytrack.js';
 import { parseSanta } from './santa.js';
 import { parseItemsMe, parsePj, FX_SERVER_OWNED } from './rallyitems.js';
@@ -367,7 +367,7 @@ export class Predictor {
   /** The loose props (rallyloose.js LooseProps, fed with the views' `lp`): the kart ports meet the heavy ones where the server has them. */
   setLoose(loose) { this.loose = loose || null; for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) k.loose = this.loose; }
   identity(seed, playerId) { for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) { k.seed = seed | 0; k.playerId = playerId | 0; } this.seed = seed | 0; this.playerId = playerId | 0; }
-  reset() { this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
+  reset() { this.lostAt = null; this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
   /** Seconds on the server's element clock of the shown kart (the clock its inputs are applied at): for drawing the moving parts of the track. */
   elementClock() { return Math.max(0, this.ticks + this.clockOff + this.oneWayTicks) / HZ; }
   /** The trip one way in ticks. The round trip is capped at MAX_RTT_MS: a measurement that spans a page freeze (screen off) is seconds long, and
@@ -423,10 +423,21 @@ export class Predictor {
       if (this.hist.length > INPUT_HISTORY) this.hist.shift();
       this.ticks++;
       this._contact(nowMs);
+      if (this.serverOwned && this.ownS === 3 && this.kart.lostDrop !== undefined && this.kart.y > this.ownY - 12) {      // Rally only (Jingle Pop's state codes differ)
+        // the server's fall (state 3) goes on between its views: a late or frozen view must not leave the kart hanging in the air
+        const k = this.kart, dt = 1 / HZ; k.vy -= K.gravity * dt; k.y += k.vy * dt;      // straight down: across, a wall may stop it
+      }
       if (this.serverOwned || this.ticks < this.followUntil) continue;
       this.shadow.clock = this.ticks - 1 + this.clockOff; this.kart.clock = this.shadow.clock + this.oneWayTicks;
       this.kart.tick(p.steer, p.accel, p.brake, p.item);
       if (this.kart.events.length) { this.events.push(...this.kart.events); this.kart.events.length = 0; }
+      if (this.kart.state !== 'racing' && this.kart.lostDrop !== undefined) {
+        // the port fell before the server's fall arrived (a round trip, longer through a frozen relay): it drops on (it never hangs in the
+        // air at the lip), and remembers when, so a server that says it is still racing well after that takes the kart back (onServer)
+        if (this.lostAt == null) { this.lostAt = this.ticks; this.lostY = this.kart.y; }
+        const k = this.kart;
+        if (k.lostDrop && k.y > this.lostY - 12) { const dt = 1 / HZ; k.vy = Math.min(k.vy, 0) - K.gravity * dt; k.y += k.vy * dt; }      // straight down: across, a wall may stop it
+      }
       const d = this.hist[Math.max(0, this.hist.length - 1 - this.oneWayTicks)];
       this.shadow.tick(d[0], d[1], d[2], d[3]); this.shadow.events.length = 0;
       this.ring.push(snapOf(this.shadow, this.ticks)); if (this.ring.length > RING) this.ring.shift();
@@ -474,7 +485,7 @@ export class Predictor {
     this.excessMs = Math.max(0, at - this._base);
   }
 
-  _own(me, tick = null) { const k = this.kart; k.load(me, tick); if (tick != null) this.clockOff = tick - this.ticks; this.serverOwned = true; this.have = true; this.hist.length = 0; this.ring.length = 0; }
+  _own(me, tick = null) { const k = this.kart; k.load(me, tick); this.ownS = me.s; this.ownY = me.y; if (tick != null) this.clockOff = tick - this.ticks; this.serverOwned = true; this.have = true; this.lostAt = null; this.hist.length = 0; this.ring.length = 0; }
 
   /** The server's own-kart view `me` (tick `serverTick` of the server) arrived at `nowMs`. */
   onServer(me, serverTick = null, nowMs = 0) {
@@ -486,7 +497,12 @@ export class Predictor {
     this._sync(serverTick, nowMs);
     const k = this.kart;
     if (this.owned(me.s) || me.tb || me.ap) { this._own(me, serverTick); return; }          // falling, carried, finished, gone, rolling over, on the victory autopilot: the server owns the kart
-    if (!this.have || this.serverOwned || nowMs <= (this._resyncUntil ?? -1)) {
+    // the port fell but the server, a good while after that (both trips and some), still has the kart racing: the port was wrong (it came down
+    // on the lip a hair away from the server's kart). Take the server's kart instead of holding a fallen one (it could not move until it was 4 m off)
+    const lostSrv = this.lostAt == null ? Infinity : this.lostAt + this.clockOff + this.oneWayTicks;      // the server tick the shown kart fell at
+    const portLostLong = k.state !== 'racing' && k.lostDrop !== undefined && this.lostAt != null && (serverTick != null ? serverTick > lostSrv + 8 : this.ticks - this.lostAt > 2 * this.oneWayTicks + 8);
+    if (!this.have || this.serverOwned || portLostLong || nowMs <= (this._resyncUntil ?? -1)) {
+      this.lostAt = null;
       k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.have = true; this.serverOwned = false; this.hist.length = 0; this.ring.length = 0; this.acc = 0; return;
     }
     if (this.ticks < this.followUntil) { if (this.ticks >= this.followMin && Math.hypot(me.vx, me.vz) > 3) this.followUntil = 0; k.load(me, serverTick); this.shadow.load(me, serverTick); if (serverTick != null) this.clockOff = serverTick - this.ticks; this.ring.length = 0; this.stats.follow = (this.stats.follow || 0) + 1; return; }
