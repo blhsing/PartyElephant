@@ -21,8 +21,9 @@
 //     empty: <true when no item was kept: show no tag>,
 //     ms, startMs, turnMs,          // whole call; spawn -> thread.started (harness overhead); turn.started -> done
 //     usage: { input_tokens, cached_input_tokens, output_tokens, reasoning_output_tokens } | null,
+//     warnings: [ "Reconnecting... 2/5 (...)" ],   // transient Codex stream errors that did not stop the turn
 //     raw }                         // the model's final message (JSON text)
-// Result (failure): { ok: false, kind, error, model, effort, ms, startMs, turnMs, usage, raw }
+// Result (failure): { ok: false, kind, error, model, effort, ms, startMs, turnMs, usage, warnings, raw }
 //   kind: "timeout" | "capacity" | "auth" | "schema" (unparseable / schema-invalid answer) | "exec" (anything else)
 //   The service retries once on "capacity" (and 5xx, reported as "exec"); this script does not retry.
 //
@@ -112,7 +113,8 @@ export async function priceGift({ image, model = "gpt-6-luna", effort = "low", t
   const t0 = Date.now();
   const base = { model, effort };
   let startMs = null, turnStart = null, turnMs = null, usage = null, raw = null, failMsg = null;
-  const fail = (kind, error) => ({ ok: false, kind, error: String(error).slice(0, 2000), ...base, ms: Date.now() - t0, startMs, turnMs, usage, raw });
+  const warnings = [];
+  const fail = (kind, error) => ({ ok: false, kind, error: String(error).slice(0, 2000), ...base, ms: Date.now() - t0, startMs, turnMs, usage, warnings, raw });
   if (!image || !fs.existsSync(image)) return fail("exec", `image not found: ${image}`);
 
   // GIFT_PRICE_WORK: a writable folder (the installed app passes one under %LOCALAPPDATA%\PartyElephant)
@@ -154,7 +156,9 @@ export async function priceGift({ image, model = "gpt-6-luna", effort = "low", t
       else if (ev.type === "item.completed" && ev.item?.type === "agent_message") raw = ev.item.text;
       else if (ev.type === "turn.completed") { usage = ev.usage ?? null; if (turnStart) turnMs = Date.now() - turnStart; }
       else if (ev.type === "turn.failed") failMsg = ev.error?.message ?? "turn failed";
-      else if (ev.type === "error") failMsg ??= ev.message;
+      // "error" events are often transient ("Reconnecting... 2/5 (stream disconnected ...)") and the turn still
+      // completes: keep them as warnings; the call fails only on turn.failed or when no answer arrives
+      else if (ev.type === "error") warnings.push(String(ev.message).slice(0, 300));
     }
   });
   const code = await new Promise((res) => { child.on("close", (c) => res(c)); child.on("error", (e) => { failMsg ??= e.message; res(-1); }); });
@@ -163,14 +167,14 @@ export async function priceGift({ image, model = "gpt-6-luna", effort = "low", t
 
   if (timedOut) return fail("timeout", `no answer within ${timeoutMs} ms`);
   if (failMsg || raw === null) {
-    const msg = failMsg ?? `codex exited ${code} without an answer: ${stderr.split("\n").filter((l) => /error|fail/i.test(l)).slice(-3).join(" | ")}`;
+    const msg = failMsg ?? (warnings.length ? warnings.at(-1) : `codex exited ${code} without an answer: ${stderr.split("\n").filter((l) => /error|fail/i.test(l)).slice(-3).join(" | ")}`);
     return fail(classify(msg + " " + (failMsg ? "" : stderr.slice(-500))), msg);
   }
   let obj;
   try { obj = JSON.parse(raw); } catch { return fail("schema", "answer is not JSON"); }
   const bad = validate(obj);
   if (bad) return fail("schema", `answer fails the schema: ${bad}`);
-  return { ok: true, ...base, ...postCheck(obj.items), ms: Date.now() - t0, startMs, turnMs, usage, raw };
+  return { ok: true, ...base, ...postCheck(obj.items), ms: Date.now() - t0, startMs, turnMs, usage, warnings, raw };
 }
 
 // CLI
