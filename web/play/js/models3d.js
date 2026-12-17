@@ -15,7 +15,8 @@
 //   const fm = createFullModels(gl, { game: 'rally' });     // null when this phone uses the light meshes
 //   per frame: fm.frame({ VP, cam, sun, ... }, dt, t);  fm.kart(...) / fm.fit(key, ...) return false when the view must draw its own mesh
 import { mIdent, mMul, mTRS, qAxis, qMul, Geo, hex } from './gl3d.js';
-import { loadGlb, glbRenderer, mTranslate, glbStats } from './glb.js';
+import { loadGlb, prepareGlb, uploadGlb, uploadGlbQueued, glbRenderer, mTranslate, glbStats } from './glb.js';
+import { modelCache } from './modelcache.js';
 import { modelsMode, demoteModels, FrameWatch } from './gpucaps.js';
 import { wheelLift, groundNormal } from './kartfx.js';
 
@@ -126,6 +127,7 @@ export function buildDriverGeo() {
 
 const M1 = new Float32Array(16), M2 = new Float32Array(16), M3 = new Float32Array(16);
 const LOW = '@low';
+let instances = 0;
 
 /**
  * The full-model set of one view, or null when this phone draws the light meshes (gpucaps.modelsMode, `opts.mode` to force).
@@ -149,25 +151,67 @@ export function createFullModels(gl, opts = {}) {
   let watch = new FrameWatch(4);
   const t0 = performance.now();
   const loadLog = [];
+  // what the last frame drew (tests set globalThis.__peKartLog to an array: one record per frame): karts as glb cars or as the view's light
+  // kart (neither variant on the GPU yet), drivers as avatars or the simple driver (an avatar with a model that is not on the GPU yet)
+  const drawn = { karts: 0, light: 0, avatars: 0, simple: 0 }, inst = ++instances;
+
+  // the phone's drive views keep what they load in the kart game's cache (modelcache.js): a view rebuilt on a new context (the race on another
+  // road or arena than the practice's, another graphics level) uploads those at once instead of loading them again. The browser TV view
+  // (opts.decision) keeps its own. Records this level cannot use go: the full variants of another texture size (all of them on Low).
+  const cache = opts.decision ? null : modelCache(game);
+  const sigOf = (spec) => (spec.low ? 'low' : 'tex' + decision.tex);
+  if (cache) {
+    for (const [k, rec] of cache.records) if (!k.endsWith('|low') && (lite || !k.endsWith('|' + sigOf({ low: false })))) cache.records.delete(k);
+    if ([...cache.records.values()].every((rec) => rec.cpu)) {
+      const used = new Set();
+      for (const rec of cache.records.values()) for (const t of rec.cpu.textures) used.add((t.url || t.key) + '|0');
+      for (const k of cache.images.keys()) if (!used.has(k)) cache.images.delete(k);
+    }
+  }
+  /** The cache record of a key ({ p: Promise<prepareGlb record>, cpu: the record once ready }); `make`: start loading it when there is none. */
+  function record(key, spec, make) {
+    const ck = key.replace(LOW, '') + '|' + sigOf(spec);
+    let rec = cache.records.get(ck);
+    if (!rec && make) {
+      rec = { p: null, cpu: null };
+      const c = cache;
+      rec.p = (spec.low ? loadFlatColors() : Promise.resolve(null))
+        .then((flat) => prepareGlb(spec.url, { split: spec.split, root: spec.root, opaqueGlass: spec.opaqueGlass, skip: spec.skip, skinPose: spec.skinPose,
+          texSize: spec.low ? 512 : decision.tex, flat: flat || undefined, images: c.images }))
+        .then((cpu) => (rec.cpu = cpu));
+      rec.p.catch(() => { if (c.records.get(ck) === rec) c.records.delete(ck); });
+      cache.records.set(ck, rec);
+    }
+    return rec || null;
+  }
+  /** A model just on the GPU: its fit, the car's wheels and seat; the frame watch forgives the upload. */
+  function install(key, e, spec, m) {
+    e.model = m; e.fit = fitMatrix(m, spec); e.state = 'ready';
+    if (spec.split === WHEELS) e.car = carInfo(m);
+    watch.hold(3);
+    // Low after a demotion: the full variant this one replaces leaves the GPU
+    if (spec.low && lite) { const fe = models.get(key.slice(0, -LOW.length)); if (fe && fe.model) { fe.model.destroy(); fe.model = null; fe.state = 'failed'; } }
+  }
 
   function pump() {
     if (busy || off) return;
     const key = queue.shift();
     if (!key) return;
     const e = models.get(key);
+    if (e.state !== 'queued') { pump(); return; }          // put on the GPU from the cache meanwhile
     busy = true; e.state = 'loading';
     const spec = specOf(key);
     const started = performance.now(), bytes0 = glbStats.bytes;
-    (spec.low ? loadFlatColors() : Promise.resolve(null))
-      .then((flat) => loadGlb(gl, spec.url, { split: spec.split, root: spec.root, opaqueGlass: spec.opaqueGlass, skip: spec.skip, skinPose: spec.skinPose,
-        texSize: spec.low ? 512 : decision.tex, flat: flat || undefined }))
+    const load = cache
+      ? record(key, spec, true).p.then((cpu) => (off ? null : uploadGlbQueued(gl, cpu)))
+      : (spec.low ? loadFlatColors() : Promise.resolve(null))
+        .then((flat) => loadGlb(gl, spec.url, { split: spec.split, root: spec.root, opaqueGlass: spec.opaqueGlass, skip: spec.skip, skinPose: spec.skinPose,
+          texSize: spec.low ? 512 : decision.tex, flat: flat || undefined }));
+    load
       .then((m) => {
+        if (!m) return;
         if (off) { m.destroy(); return; }
-        e.model = m; e.fit = fitMatrix(m, spec); e.state = 'ready';
-        if (spec.split === WHEELS) e.car = carInfo(m);
-        watch.hold(3);
-        // Low after a demotion: the full variant this one replaces leaves the GPU
-        if (spec.low && lite) { const fe = models.get(key.slice(0, -LOW.length)); if (fe && fe.model) { fe.model.destroy(); fe.model = null; fe.state = 'failed'; } }
+        install(key, e, spec, m);
         const kb = Math.round((glbStats.bytes - bytes0) / 1024);
         loadLog.push({ key, kb, ms: Math.round(performance.now() - started), tris: m.tris, draws: m.draws });
         log(`${key}: ${m.tris} tris in ${m.draws} draws, ${kb} KB new, ${Math.round(performance.now() - started)} ms`);
@@ -180,15 +224,31 @@ export function createFullModels(gl, opts = {}) {
     if (k.startsWith('car')) { const i = +k.slice(3); return { ...MODEL_SPECS.car, low, url: CAR_FILES[i] ? DIR(CAR_FILES[i] + (low ? '_lod.glb' : '.glb')) : null }; }
     if (k.startsWith('av:')) {
       const id = k.slice(3), ok = AVATAR_ID.test(id);
-      return low ? { ...MODEL_SPECS.avatar, skinPose: undefined, low, url: ok ? AVATAR_LOD_DIR(id) : null } : { ...MODEL_SPECS.avatar, url: ok ? AVATAR_DIR(id) : null };
+      return low ? { ...MODEL_SPECS.avatar, skinPose: undefined, low, url: ok ? AVATAR_LOD_DIR(id) : null } : { ...MODEL_SPECS.avatar, low, url: ok ? AVATAR_DIR(id) : null };
     }
     const spec = MODEL_SPECS[k];
     if (!spec) return spec;
     return spec.lite && (low || decision.tex !== 1024) ? { ...spec, low, url: spec.lite } : { ...spec, low };
   }
-  /** The model of a key once it is on the GPU (null before; the first ask queues it, `first` puts it at the front). */
+  /** A key's model put on the GPU now from the kart game's cache (an entry made for it when there is none): the entry, or null when the cache
+   *  has no finished record of it. */
+  function fromCache(key) {
+    if (!cache || off) return null;
+    let e = models.get(key);
+    if (e && (e.state === 'ready' || e.state === 'failed' || e.state === 'loading')) return e.state === 'ready' ? e : null;
+    const spec = specOf(key);
+    const rec = spec && spec.url && record(key, spec, false);
+    if (!rec || !rec.cpu) return null;
+    if (!e) { e = { state: 'queued', model: null, fit: null }; models.set(key, e); }
+    try { install(key, e, spec, uploadGlb(gl, rec.cpu)); loadLog.push({ key, kb: 0, ms: 0, tris: e.model.tris, draws: e.model.draws, cached: true }); } catch (err) { e.state = 'failed'; log(`${key} failed: ${err && err.message}`); return null; }
+    return e;
+  }
+  /** The model of a key once it is on the GPU (null before; the first ask queues it, `first` puts it at the front). A key the kart game's
+   *  cache holds is on the GPU at once. */
   function get(key, first = false) {
     if (off) return null;
+    const c = fromCache(key);
+    if (c) return c;
     let e = models.get(key);
     if (!e) {
       const spec = specOf(key);
@@ -200,13 +260,15 @@ export function createFullModels(gl, opts = {}) {
   }
   /**
    * The model to draw for a key: its low variant when `low` (the Low level or a far kart), else the full one; while the wanted variant loads
-   * (or when it failed) the other one if that is on the GPU, so the procedural mesh only ever fills the first seconds.
+   * (or when it failed) the other one if that is on the GPU (or in the kart game's cache), so the procedural mesh only ever fills the first
+   * seconds.
    */
   function pick(key, low = lite, first = false) {
     const want = low ? key + LOW : key, other = low ? key : key + LOW;
     const e = get(want, first);
     if (e) return e;
-    const w = models.get(want), o = models.get(other);
+    const w = models.get(want);
+    const o = (!lite || other.endsWith(LOW) ? fromCache(other) : null) || models.get(other);
     if (o && o.state === 'ready') return o;
     if (w && w.state === 'failed' && !o) get(other, first);     // a variant that cannot load: ask for the other one
     return null;
@@ -215,6 +277,9 @@ export function createFullModels(gl, opts = {}) {
   /** Per-frame lighting (glbRenderer.setFrame) and the frame-time watch: too slow for WATCH_SECONDS on High / Standard -> Low (stored). */
   function frame(f, dt, t) {
     time = t;
+    const kl = globalThis.__peKartLog;
+    if (kl && drawn.karts + drawn.light) kl.push({ game, inst, lite, ...drawn });
+    drawn.karts = 0; drawn.light = 0; drawn.avatars = 0; drawn.simple = 0;
     r.setFrame(f); frameSet = true;
     if (!off && !slowHinted && watch.feed(dt)) {
       if (decision.manual || lite) {
@@ -267,6 +332,13 @@ export function createFullModels(gl, opts = {}) {
     frame,
     /** Starts loading the given keys in order (e.g. ['car0', 'sleigh']). */
     prefetch(keys) { for (const k of keys) pick(k); },
+    /** A racer's car and avatar loaded ahead, in the variant a near kart draws (the views call it for every racer before the start, so the
+     *  grid is drawn in full models from the first frame of the race); `own` goes first in the queue. */
+    preloadKart(car, avatarId, own = false) {
+      const v = lite ? LOW : '';
+      get('car' + (car | 0) + v, own);
+      if (avatarsOn && avatarId && AVATAR_ID.test(avatarId)) get('av:' + avatarId + v, own);
+    },
     has(key) { return !!pick(key); },
     /**
      * A model in place of the view's own mesh drawn with drawAt(mesh, t, yaw, pitch, scale, …, roll): false when it is not ready (the view
@@ -312,7 +384,8 @@ export function createFullModels(gl, opts = {}) {
     kart(kt, colors, pitch, roll, wheels, own, wdt, camDist, o = {}) {
       const low = lite || (!own && camDist > KART_FULL_RANGE);
       const e = pick('car' + (kt.car | 0), low, own);
-      if (!e) return null;
+      if (!e) { drawn.light++; return null; }
+      drawn.karts++;
       const c = e.car;
       const w = wheels.step(own ? -1 : kt.id, kt.x, kt.z, kt.h, wdt, c.radius);
       viewMatrix(M1, [kt.x, kt.y, kt.z], kt.h, pitch, 1, roll);
@@ -356,7 +429,8 @@ export function createFullModels(gl, opts = {}) {
     avatar(avatarId, seat, yaw, pitch, roll, o = {}) {
       if (!avatarsOn || !avatarId) return false;
       const e = pick('av:' + avatarId, lite || !!seat.low, !!seat.own);
-      if (!e) return false;
+      if (!e) { if (AVATAR_ID.test(avatarId)) drawn.simple++; return false; }
+      drawn.avatars++;
       viewMatrix(M1, [seat.x, seat.y, seat.z], yaw, pitch, DRIVER_SCALE, roll);
       mMul(M2, M1, e.fit);
       return drawModel(e, M2, o);

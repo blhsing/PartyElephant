@@ -677,7 +677,9 @@ export function createPop3D(opts) {
   const inflateT = new Map();             // a rival's spare balloon: when it started to blow up (the wire has only the bit)
   let W = 0, H = 0, dprCap = opts.dprCap || (opts.weak || (full && full.lite) ? LOW_DPR : 2), res = 1, destroyed = false, lost = false, sweepT = 0;
   const perf = { frames: 0, slow: 0, fast: 0, last: 0, avgInterval: 16.7, drawMs: 0, jsMs: 0 };
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
+  // a view's own destroy() loses its context on purpose: the event comes after it, when the screen may already run a new view (another
+  // road / arena, another graphics level), which must not be taken for lost
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (!destroyed && opts.onLost) opts.onLost(); });
   function resize() {
     // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
     const r = { width: canvas.clientWidth, height: canvas.clientHeight };
@@ -1363,6 +1365,9 @@ export function createPop3D(opts) {
         shadows.add(kt.x, gy + 0.04, kt.z, kt.h, (L.body[0] / 2 + 0.4) * small, (L.body[2] / 2 + 0.5) * small, kt.y - gy, 0.55);
       }
     };
+    // before the start (state.preload: the practice and the countdown) every racer's car and avatar loads, seen or not, so the race's first
+    // frame draws the whole grid in full models (models3d.js preloadKart; a no-op once loaded)
+    if (full && state.preload) { full.preloadKart(me.car, avatarOf(-1), true); for (const o of state.others) full.preloadKart(o.car, avatarOf(o.id)); }
     shadows.begin();
     if (latex) latex.begin();
     const maxOthers = opts.maxOthers || ([6, 10, 14][detail] ?? 10);

@@ -114,7 +114,8 @@ function localMatrix(n) {
 }
 
 // ================================================================ textures (shared per context)
-const texCaches = new WeakMap();
+const texCaches = new WeakMap();           // gl -> key -> Promise<{ tex, w, h } | null>
+const texReady = new WeakMap();            // gl -> key -> { tex, w, h }: the textures already on the GPU (uploadGlb takes them at once)
 const uploadQueue = [];
 let uploading = false;
 /** Uploads run one per task, so the frame loop keeps running while a model's textures come in. */
@@ -142,40 +143,52 @@ async function fetchBytes(url) {
   return b;
 }
 
-/** A texture from an image URL (sRGB for colour maps). Cached per context, URL, colour space and size cap. */
-function loadTexture(gl, url, srgb, sampler, maxSize) {
-  let cache = texCaches.get(gl);
-  if (!cache) texCaches.set(gl, cache = new Map());
-  const key = url + '|' + (srgb ? 's' : 'l') + '|' + (maxSize || 0) + '|' + (sampler ? [sampler.wrapS, sampler.wrapT].join(',') : '');
+const mapOf = (wm, gl) => { let m = wm.get(gl); if (!m) wm.set(gl, m = new Map()); return m; };
+/** A texture's cache key: its image (url, or the glb's own image), colour space, size cap and wrap modes. */
+const texKey = (src, srgb, maxSize) => (src.url || src.key) + '|' + (srgb ? 's' : 'l') + '|' + (maxSize || 0) + '|' + (src.sampler ? [src.sampler.wrapS, src.sampler.wrapT].join(',') : '');
+/** The decoded image of a texture source ({ url } or a glb's embedded { bytes, mime }), scaled down to maxSize px. */
+async function decodeImage(src, maxSize) {
+  const blob = src.url ? new Blob([await fetchBytes(src.url)]) : new Blob([src.bytes], { type: src.mime });
+  let bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  if (maxSize && Math.max(bmp.width, bmp.height) > maxSize) {
+    const k = maxSize / Math.max(bmp.width, bmp.height);
+    const small = await createImageBitmap(bmp, { resizeWidth: Math.max(1, Math.round(bmp.width * k)), resizeHeight: Math.max(1, Math.round(bmp.height * k)), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    bmp.close(); bmp = small;
+  }
+  return bmp;
+}
+/** Uploads a decoded image (sRGB for colour maps) with mipmaps; the bitmap stays open. */
+function uploadTexture(gl, bmp, srgb, sampler) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, sampler?.wrapS ?? gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, sampler?.wrapT ?? gl.REPEAT);
+  const an = gl.getExtension('EXT_texture_filter_anisotropic');
+  if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  stats.textures++;
+  return { tex: t, w: bmp.width, h: bmp.height };
+}
+
+/** A texture from an image source (sRGB for colour maps). Cached per context, image, colour space and size cap. */
+function loadTexture(gl, src, srgb, maxSize) {
+  const cache = mapOf(texCaches, gl), key = texKey(src, srgb, maxSize);
   let p = cache.get(key);
   if (!p) {
     p = (async () => {
-      const buf = await fetchBytes(url);
-      const blob = new Blob([buf]);
-      let bmp = await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-      if (maxSize && Math.max(bmp.width, bmp.height) > maxSize) {
-        const k = maxSize / Math.max(bmp.width, bmp.height);
-        const small = await createImageBitmap(bmp, { resizeWidth: Math.max(1, Math.round(bmp.width * k)), resizeHeight: Math.max(1, Math.round(bmp.height * k)), resizeQuality: 'high', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-        bmp.close(); bmp = small;
-      }
+      const bmp = await decodeImage(src, maxSize);
       return queueUpload(() => {
-        if (gl.isContextLost()) return null;
-        const t = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, t);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.texImage2D(gl.TEXTURE_2D, 0, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, bmp);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, sampler?.wrapS ?? gl.REPEAT);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, sampler?.wrapT ?? gl.REPEAT);
-        const an = gl.getExtension('EXT_texture_filter_anisotropic');
-        if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-        gl.bindTexture(gl.TEXTURE_2D, null);
-        stats.textures++;
-        const info = { tex: t, w: bmp.width, h: bmp.height };
+        if (gl.isContextLost()) { bmp.close(); return null; }
+        if (mapOf(texReady, gl).has(key)) { bmp.close(); return mapOf(texReady, gl).get(key); }   // uploadGlb put it there meanwhile
+        const info = uploadTexture(gl, bmp, srgb, src.sampler);
         bmp.close();
+        mapOf(texReady, gl).set(key, info);
         return info;
       });
     })();
@@ -184,8 +197,22 @@ function loadTexture(gl, url, srgb, sampler, maxSize) {
   }
   return p;
 }
+/** A texture from a decoded image, on the GPU now (or the one already there for the same key). */
+function textureNow(gl, src, srgb, maxSize) {
+  const ready = mapOf(texReady, gl), key = texKey(src, srgb, maxSize);
+  let info = ready.get(key);
+  if (!info) {
+    info = uploadTexture(gl, src.bmp, srgb, src.sampler);
+    ready.set(key, info);
+    const cache = mapOf(texCaches, gl);
+    if (!cache.has(key)) cache.set(key, Promise.resolve(info));
+  }
+  return info;
+}
 
 // ================================================================ loading
+const needGl2 = (gl) => { if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) throw new Error('glb needs WebGL2'); };
+const absUrl = (url) => new URL(url, typeof location !== 'undefined' ? location.href : 'http://x/').href;
 /**
  * Loads a .glb and uploads it. Resolves when the geometry and every texture are on the GPU.
  *  opts.split   node names whose subtrees become their own parts (geometry in the model's orientation, origin on the node: wheels)
@@ -204,9 +231,60 @@ function loadTexture(gl, url, srgb, sampler, maxSize) {
  *               (cut-out cards) and any file without a mean. A model left with no texture merges into one draw per alpha mode.
  */
 export async function loadGlb(gl, url, opts = {}) {
-  if (typeof WebGL2RenderingContext === 'undefined' || !(gl instanceof WebGL2RenderingContext)) throw new Error('glb needs WebGL2');
-  const abs = new URL(url, typeof location !== 'undefined' ? location.href : 'http://x/').href;
-  const { json: j, bin } = parseGlb(await fetchBytes(abs));
+  needGl2(gl);
+  const abs = absUrl(url);
+  const cpu = glbGeometry(abs, await fetchBytes(abs), opts);
+  // textures in parallel (shared cache), each uploaded in its own task
+  const texJobs = [];
+  const model = glbUpload(gl, cpu, (t, srgb) => {
+    const holder = { tex: null };
+    texJobs.push(loadTexture(gl, t, srgb, opts.maxTex).then((i) => { holder.tex = i && i.tex; }));
+    return holder;
+  });
+  await Promise.all(texJobs);
+  if (gl.isContextLost()) throw new Error('context lost');
+  return model;
+}
+
+/**
+ * The CPU half of loadGlb, kept by the caller (no GL): the glb fetched, parsed and merged into its vertex batches, and every texture
+ * decoded. uploadGlb puts it on the GPU of any context at once, as often as needed: a view rebuilt on a new WebGL context (another road,
+ * another graphics level) draws the models it had loaded in its first frame (models3d.js keeps these records through a kart game).
+ * opts: as loadGlb's (not `cpu`), plus `images`: a Map shared by the records of one owner, so each texture is decoded once.
+ */
+export async function prepareGlb(url, opts = {}) {
+  const abs = absUrl(url);
+  const cpu = glbGeometry(abs, await fetchBytes(abs), { ...opts, cpu: false });
+  const images = opts.images || new Map(), jobs = [];
+  for (const t of cpu.textures) {
+    const k = (t.url || t.key) + '|' + (opts.maxTex || 0);
+    let p = images.get(k);
+    if (!p) { p = decodeImage(t, opts.maxTex); images.set(k, p); p.catch(() => images.delete(k)); }
+    jobs.push(p.then((bmp) => { t.bmp = bmp; }));
+  }
+  await Promise.all(jobs);
+  cpu.maxTex = opts.maxTex;
+  return cpu;
+}
+/** A prepareGlb record on this context's GPU, synchronously (textures shared per context): the model, as loadGlb's. */
+export function uploadGlb(gl, cpu) {
+  needGl2(gl);
+  if (gl.isContextLost()) throw new Error('context lost');
+  return glbUpload(gl, cpu, (t, srgb) => ({ tex: textureNow(gl, t, srgb, cpu.maxTex).tex }));
+}
+/** uploadGlb with the textures this context lacks uploaded first, one per task (a model coming in while the view runs). */
+export async function uploadGlbQueued(gl, cpu) {
+  const ready = mapOf(texReady, gl);
+  for (const t of cpu.textures) for (const srgb of t.spaces) {
+    if (ready.has(texKey(t, srgb, cpu.maxTex))) continue;
+    await queueUpload(() => { if (!gl.isContextLost()) textureNow(gl, t, srgb, cpu.maxTex); });
+  }
+  return uploadGlb(gl, cpu);
+}
+
+/** The CPU work of a load: the nodes, parts, clips and merged vertex batches of a fetched glb, and the textures they use (no GL). */
+function glbGeometry(abs, buf, opts) {
+  const { json: j, bin } = parseGlb(buf);
   stats.models++;
   const nodes = j.nodes || [], scene = (j.scenes || [])[j.scene || 0] || { nodes: nodes.map((_, i) => i) };
   const parent = new Int32Array(nodes.length).fill(-1);
@@ -287,16 +365,24 @@ export async function loadGlb(gl, url, opts = {}) {
     return p;
   };
 
+  // the texture sources: one object per image and sampler ({ url } or the glb's own { bytes, mime, key }), shared by the materials using it
   const base = abs.slice(0, abs.lastIndexOf('/') + 1);
-  const imageUrl = (ti) => {
+  const sources = new Map();
+  const imageSrc = (ti) => {
     const tex = j.textures[ti], src = tex.source ?? tex.extensions?.EXT_texture_webp?.source;
-    const img = j.images[src];
+    const img = j.images[src], sampler = j.samplers?.[tex.sampler];
+    let s;
     if (img.uri) {
       let u = opts.texSize === 512 ? img.uri.replace(/(^|\/)textures\/lib\//, '$1textures/lib_512/') : img.uri;
       if (opts.texUri) u = opts.texUri(u);
-      return { url: new URL(u, base).href, sampler: j.samplers?.[tex.sampler] };
+      s = { url: new URL(u, base).href, sampler };
+    } else {
+      const bv = j.bufferViews[img.bufferView];
+      s = { bytes: bin.slice(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength), mime: img.mimeType, sampler, key: abs + '#img' + src };
     }
-    return { view: img.bufferView, mime: img.mimeType, sampler: j.samplers?.[tex.sampler], key: abs + '#img' + src };
+    const k = (s.url || s.key) + (sampler ? `@${sampler.wrapS},${sampler.wrapT}` : '');
+    if (!sources.has(k)) sources.set(k, { ...s, spaces: new Set() });
+    return sources.get(k);
   };
   const slotNames = new Set([].concat(opts.slot || 'SLOT_BODY'));
   let tris = 0, verts = 0;
@@ -318,8 +404,9 @@ export async function loadGlb(gl, url, opts = {}) {
       const mat = pr.material != null ? j.materials[pr.material] : {};
       const pbr = mat.pbrMetallicRoughness || {};
       const ext = mat.extensions || {};
-      const texOf = (ti) => (ti ? { ...imageUrl(ti.index), scale: ti.scale, strength: ti.strength, tt: ti.extensions?.KHR_texture_transform, tc: ti.texCoord || 0 } : null);
+      const texOf = (ti) => (ti ? { src: imageSrc(ti.index), url: null, scale: ti.scale, strength: ti.strength, tt: ti.extensions?.KHR_texture_transform, tc: ti.texCoord || 0 } : null);
       let tb = texOf(pbr.baseColorTexture), tn = texOf(mat.normalTexture), tm = texOf(pbr.metallicRoughnessTexture), te = texOf(mat.emissiveTexture), to = texOf(mat.occlusionTexture);
+      for (const t of [tb, tn, tm, te, to]) if (t) t.url = t.src.url;
       let alphaMode = mat.alphaMode || 'OPAQUE';
       let bc = pbr.baseColorFactor || [1, 1, 1, 1];
       let rough = pbr.roughnessFactor ?? 1, metal = pbr.metallicFactor ?? 1;
@@ -336,11 +423,11 @@ export async function loadGlb(gl, url, opts = {}) {
       }
       if (alphaMode === 'BLEND' && opts.opaqueGlass) { alphaMode = 'OPAQUE'; bc = [bc[0] * 0.5, bc[1] * 0.55, bc[2] * 0.6, 1]; rough = 0.05; metal = 0.2; }
       const textured = !!(tb || tn || tm || te || to);
-      const tkey = (t) => (t ? (t.url || t.key) + (t.sampler ? `@${t.sampler.wrapS},${t.sampler.wrapT}` : '') : '-');
+      const tkey = (t) => (t ? (t.src.url || t.src.key) + (t.src.sampler ? `@${t.src.sampler.wrapS},${t.src.sampler.wrapT}` : '') : '-');
       const key = (textured ? [tkey(tb), tkey(tn), tkey(tm), tkey(te), tkey(to)].join('|') : 'flat') + '|' + alphaMode + (alphaMode === 'MASK' ? (mat.alphaCutoff ?? 0.5) : '') + '|' + (mat.doubleSided ? 2 : 1);
       let g = groups.get(key);
       if (!g) {
-        g = { key, textured, alphaMode, cutoff: mat.alphaCutoff ?? 0.5, doubleSided: !!mat.doubleSided, tex: { base: tb, nrm: tn, mr: tm, emi: te, occ: to },
+        g = { key, textured, alphaMode, cutoff: mat.alphaCutoff ?? 0.5, doubleSided: !!mat.doubleSided, tex: { base: tb && tb.src, nrm: tn && tn.src, mr: tm && tm.src, emi: te && te.src, occ: to && to.src },
           nrmScale: tn?.scale ?? 1, occStr: to?.strength ?? 1, f: [], idx: [], count: 0, hasTan: true };
         groups.set(key, g);
       }
@@ -386,55 +473,16 @@ export async function loadGlb(gl, url, opts = {}) {
     }
   });
 
-  // upload: one interleaved buffer + VAO per batch; textures in parallel (shared cache)
-  const STRIDE = 24;
-  const texJobs = [];
-  const texFor = (t, srgb) => {
-    if (!t) return null;
-    const holder = { tex: null };
-    if (t.url) texJobs.push(loadTexture(gl, t.url, srgb, t.sampler, opts.maxTex).then((i) => { holder.tex = i && i.tex; }));
-    else if (t.view != null) {
-      const bv = j.bufferViews[t.view];
-      const blobUrl = URL.createObjectURL(new Blob([bin.slice(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength)], { type: t.mime }));
-      texJobs.push(loadTexture(gl, blobUrl, srgb, t.sampler, opts.maxTex).then((i) => { holder.tex = i && i.tex; }).finally(() => URL.revokeObjectURL(blobUrl)));
-    }
-    return holder;
-  };
-  let draws = 0, gpuBytes = 0;
+  // the batches' vertex and index arrays (one interleaved buffer per texture set), opaque ones first
   const batches = [];
-  {
-    for (const g of groups.values()) {
-      if (!g.idx.length) continue;
-      const data = new Float32Array(g.f), I = g.count > 65535 ? new Uint32Array(g.idx) : new Uint16Array(g.idx);
-      const vao = gl.createVertexArray();
-      gl.bindVertexArray(vao);
-      const vb = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
-      const at = (loc, size, offF) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE * 4, offF * 4); };
-      at(0, 3, 0); at(1, 3, 3); at(2, 4, 6); at(3, 2, 10); at(4, 4, 12); at(5, 4, 16); at(6, 3, 20); at(7, 1, 23);
-      const ib = gl.createBuffer();
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW);
-      gl.bindVertexArray(null);
-      gl.bindBuffer(gl.ARRAY_BUFFER, null);
-      gpuBytes += data.byteLength + I.byteLength;
-      batches.push({ vao, vb, ib, count: I.length, type: I instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, alphaMode: g.alphaMode, cutoff: g.cutoff, doubleSided: g.doubleSided,
-        nrmScale: g.nrmScale, occStr: g.occStr, hasTan: g.hasTan,
-        t: { base: texFor(g.tex.base, true), nrm: texFor(g.tex.nrm, false), mr: texFor(g.tex.mr, false), emi: texFor(g.tex.emi, true), occ: texFor(g.tex.occ, false) },
-        // opts.cpu: the interleaved vertices and indices stay in memory for bakeStatic (the group key names the texture set it merges by)
-        cpu: opts.cpu ? { key: g.key, f: data, idx: I } : null });
-      draws++;
-      g.f = null; g.idx = null;
-    }
-    batches.sort((a, b) => (a.alphaMode === 'BLEND') - (b.alphaMode === 'BLEND'));
+  for (const g of groups.values()) {
+    if (!g.idx.length) continue;
+    const data = new Float32Array(g.f), I = g.count > 65535 ? new Uint32Array(g.idx) : new Uint16Array(g.idx);
+    for (const [slot, srgb] of [['base', true], ['nrm', false], ['mr', false], ['emi', true], ['occ', false]]) if (g.tex[slot]) g.tex[slot].spaces.add(srgb);
+    batches.push({ key: g.key, data, I, alphaMode: g.alphaMode, cutoff: g.cutoff, doubleSided: g.doubleSided, nrmScale: g.nrmScale, occStr: g.occStr, hasTan: g.hasTan, tex: g.tex });
+    g.f = null; g.idx = null;
   }
-  // the part palette: 4 texels (matrix columns) per part
-  const palTex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, palTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, parts.size, 0, gl.RGBA, gl.FLOAT, null);
-  for (const pn of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, pn, gl.NEAREST);
-  gl.bindTexture(gl.TEXTURE_2D, null);
-  await Promise.all(texJobs);
-  if (gl.isContextLost()) throw new Error('context lost');
+  batches.sort((a, b) => (a.alphaMode === 'BLEND') - (b.alphaMode === 'BLEND'));
 
   // rest bounds of the whole model (pivot parts at their pivots)
   const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
@@ -455,11 +503,52 @@ export async function loadGlb(gl, url, opts = {}) {
   // each part's rest placement in model space (bakeStatic: a vertex of a pivot or animated part is carried by it)
   const partRest = partList.map((p) => (p.kind === 'root' ? mIdent() : p.kind === 'pivot' ? mTranslate(p.pivot) : Float32Array.from(fixed[p.node])));
   return {
-    url: abs, parts: partList, partByName, partRest, batches, palTex, palette: new Float32Array(parts.size * 16), clips, tris, verts, draws, gpuBytes,
+    url: abs, keepCpu: !!opts.cpu, batches, textures: [...sources.values()].filter((s) => s.spaces.size), parts: partList, partByName, partRest, clips, tris, verts,
     bounds: { min, max, size: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], center: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2], radius: Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2 },
+    byName, fixed, anim: { nodes, local, parent, chains, fix },
+  };
+}
+
+/** The GPU half: one interleaved buffer + VAO per batch, the part palette; texFor(source, srgb) -> { tex } (the texture or null). */
+function glbUpload(gl, cpu, texFor) {
+  const STRIDE = 24;
+  let draws = 0, gpuBytes = 0;
+  const batches = [];
+  for (const c of cpu.batches) {
+    const { data, I } = c;
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const vb = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const at = (loc, size, offF) => { gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE * 4, offF * 4); };
+    at(0, 3, 0); at(1, 3, 3); at(2, 4, 6); at(3, 2, 10); at(4, 4, 12); at(5, 4, 16); at(6, 3, 20); at(7, 1, 23);
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, I, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    gpuBytes += data.byteLength + I.byteLength;
+    const t = c.tex, tf = (s, srgb) => (s ? texFor(s, srgb) : null);
+    batches.push({ vao, vb, ib, count: I.length, type: I instanceof Uint32Array ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, alphaMode: c.alphaMode, cutoff: c.cutoff, doubleSided: c.doubleSided,
+      nrmScale: c.nrmScale, occStr: c.occStr, hasTan: c.hasTan,
+      t: { base: tf(t.base, true), nrm: tf(t.nrm, false), mr: tf(t.mr, false), emi: tf(t.emi, true), occ: tf(t.occ, false) },
+      // opts.cpu: the interleaved vertices and indices stay in memory for bakeStatic (the group key names the texture set it merges by)
+      cpu: cpu.keepCpu ? { key: c.key, f: data, idx: I } : null });
+    draws++;
+  }
+  // the part palette: 4 texels (matrix columns) per part
+  const n = cpu.parts.length;
+  const palTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, palTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, n, 0, gl.RGBA, gl.FLOAT, null);
+  for (const pn of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, pn, gl.NEAREST);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  const { byName, fixed } = cpu;
+  return {
+    url: cpu.url, parts: cpu.parts, partByName: cpu.partByName, partRest: cpu.partRest, batches, palTex, palette: new Float32Array(n * 16), clips: cpu.clips, tris: cpu.tris, verts: cpu.verts, draws, gpuBytes,
+    bounds: cpu.bounds,
     /** A node's rest position in model space (sockets: Seat, DriverSeat, Exhaust, Trail). */
     socket(name) { const i = byName.get(name); return i == null || !fixed[i] ? null : [fixed[i][12], fixed[i][13], fixed[i][14]]; },
-    _anim: { nodes, local, parent, chains, fix, scratch: new Float32Array(16) },
+    _anim: { ...cpu.anim, scratch: new Float32Array(16) },
     destroy() { for (const b of batches) { gl.deleteVertexArray(b.vao); gl.deleteBuffer(b.vb); gl.deleteBuffer(b.ib); } gl.deleteTexture(palTex); },
   };
 }
