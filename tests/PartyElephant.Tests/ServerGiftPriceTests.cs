@@ -60,7 +60,13 @@ public sealed class ServerGiftPriceTests : IDisposable
     {
         var (q, f, photos) = Queue();
         var done = Collect(q);
-        for (int i = 1; i <= 5; i++) { AddPhoto(photos, $"g-{i}", (byte)(i * 30)); q.Enqueue($"g-{i}", 1, "gpt-6-luna", "low", "g"); }
+        f.Hold = new TaskCompletionSource();
+        for (int i = 1; i <= 5; i++) AddPhoto(photos, $"g-{i}", (byte)(i * 30));
+        for (int i = 1; i <= 5; i++) q.Enqueue($"g-{i}", 1, "gpt-6-luna", "low", "g");
+        Wait(() => f.Calls == 2);
+        Thread.Sleep(300);
+        Assert.Equal(2, f.Calls);                    // a third job waits for a free slot
+        f.Hold.SetResult();
         Wait(() => { lock (done) return done.Count == 5; });
         Assert.Equal(2, f.MaxConcurrent);
         var order = done.Select(r => r.GiftId).ToList();
@@ -172,7 +178,7 @@ public sealed class ServerGiftPriceTests : IDisposable
         Directory.CreateDirectory(_dir);
         var img = Path.Combine(_dir, "mug.jpg");
         using (var data = SKImage.FromBitmap(bmp).Encode(SKEncodedImageFormat.Jpeg, 85)) File.WriteAllBytes(img, data.ToArray());
-        var r = await p.PriceAsync(img, "gpt-6-luna", "low", TimeSpan.FromSeconds(90), CancellationToken.None);
+        var r = await p.PriceAsync(img, "gpt-6.1-terra", "low", TimeSpan.FromSeconds(90), CancellationToken.None);
         Assert.True(r.Ok, $"{r.Kind}: {r.Error}");
         File.WriteAllText(Path.Combine(Path.GetTempPath(), "pe_real_price.json"), r.Log ?? "");
     }

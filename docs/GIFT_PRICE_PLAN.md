@@ -1,7 +1,7 @@
 # Gift price estimate: plan
 
-Status: **plan only, nothing built** (written 2026-12-16, updated the same day with the user's decisions; party
-2026-12-18 17:00, freeze 2026-12-18 12:00).
+Status: **built** (game integration 2026-12-17, see §8; the benchmark picks the default model). Plan written 2026-12-16, updated the same day with the user's decisions; party
+2026-12-18 17:00, freeze 2026-12-18 12:00.
 
 Goal: when a gift is unwrapped in the white elephant, identify **every item** in the photo, estimate each one's price
 range in the Taiwanese market (NT$) with gpt-6-luna at low effort through the Codex SDK harness, and show the item
@@ -286,6 +286,23 @@ Total ≈ 17.5 h (16.5 h on the critical path). **Recommendation**: go, behind t
 tag", so the exchange cannot break; the cost is time taken from real-phone reliability work, which item 9 partly
 covers.
 
-## 8. Open question
+## 8. As built (game integration, 2026-12-17)
+
+- **Core**: `GiftState.PriceShot` (photo take: 1, +1 per retake; a crop does not change it), `PriceStatus`, `Price`,
+  `PriceHidden`; `WhiteElephantState.PriceOff` ("selfTest"). `GiftPricing` (`Session/GiftPricing.cs`) holds the post-check, the
+  exact totals and the wording; `web/play/js/price.js` mirrors the wording. Names show in the current language only
+  (docs/DESIGN.md §3), so a list line is `Thermos bottle  NT$800–1,200`, not both names.
+- **Server**: `Photos/GiftPricer.cs` (`IGiftPricer`, `NodeGiftPricer`, `FakeGiftPricer`, `GiftPriceQueue`) and
+  `Game/GameHost.Prices.cs`. Image: the auto-crop if it appears within 2 s, else a centre 80 % crop, ≤ 1024 px. Cache and live
+  log under `<data>\gift-price\` (`cache\`, `live\<gameId>.jsonl`; images in `img\` are deleted after each call; Codex runs in
+  `work\`). The self-test is a file check (Node, price.mjs, codex.exe, `~\.codex\auth.json`), no model call.
+- **Installed app**: `tools\build.ps1` copies the portable Node, `tools\gift-price\{price.mjs,prompt.md,schema.json}` and the
+  `@openai/codex-win32-x64` vendor folder (codex.exe) into `server\gift-price\` with the repo layout mirrored (about 545 MB
+  unpacked; `-NoGiftPrice` leaves it out). It uses the Windows user's Codex login (`~\.codex`): log in on the party laptop.
+- **Model**: default `gpt-6.1-terra` at low effort (docs/GIFT_PRICE_BENCHMARK.md: the only setting that passed); luna and
+  the effort stay selectable (`giftPriceModel`, `giftPriceEffort` in settings.json, kept per laptop).
+- **Dev**: `--fake-prices` (server; the game passes it on) answers a fixed 3-item estimate after 3 s.
+
+## 9. Open question
 
 1. Is the party laptop this one (with the `~/.codex` login)? If not, Codex needs a login on that laptop (item 9).

@@ -41,7 +41,7 @@ public sealed record GameSettings
     public string GiftPriceModel { get; init; } = DefaultGiftPriceModel;
     /// <summary>Reasoning effort of the price lookups: minimal, low, medium, high.</summary>
     public string GiftPriceEffort { get; init; } = DefaultGiftPriceEffort;
-    public const string DefaultGiftPriceModel = "gpt-6-luna";
+    public const string DefaultGiftPriceModel = "gpt-6.1-terra"; // docs/GIFT_PRICE_BENCHMARK.md: the only setting that passed (luna low / medium timed out)
     public const string DefaultGiftPriceEffort = "low";
     /// <summary>Total number of players bots fill up to (off when null; at most 36). PLAN §3 "Bots".</summary>
     public int? TotalPlayers { get; init; }

@@ -177,10 +177,10 @@ public class CoreGiftPriceTests
         Assert.True(new GameSettings().GiftPrices);
         var old = System.Text.Json.JsonSerializer.Deserialize<GameSettings>("{\"rounds\":3}", CoreJson.Options)!;
         Assert.True(old.GiftPrices);
-        Assert.Equal("gpt-6-luna", old.Normalized().GiftPriceModel);
+        Assert.Equal("gpt-6.1-terra", old.Normalized().GiftPriceModel);   // the benchmark default
         Assert.Equal("low", (old with { GiftPriceEffort = "bogus" }).Normalized().GiftPriceEffort);
-        Assert.Equal("gpt-6.1-terra", (old with { GiftPriceModel = "gpt-6.1-terra" }).Normalized().GiftPriceModel);
-        Assert.Equal("gpt-6-luna", (old with { GiftPriceModel = "a b;rm" }).Normalized().GiftPriceModel);
+        Assert.Equal("gpt-6-luna", (old with { GiftPriceModel = "gpt-6-luna" }).Normalized().GiftPriceModel);
+        Assert.Equal("gpt-6.1-terra", (old with { GiftPriceModel = "a b;rm" }).Normalized().GiftPriceModel);
     }
 
     [Fact]

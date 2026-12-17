@@ -111,7 +111,7 @@ Gift prices (docs/GIFT_PRICE_PLAN.md): every unwrap or retake photo is queued on
 `tools/gift-price/price.mjs` + `codex exec`; only the cropped photo, ≤ 1024 px, leaves the laptop), in unwrap order, 2 at a time, 90 s
 timeout, one retry on capacity / exec errors, cached by image + model + effort. The result lands whenever it is ready (`giftPriced`), also
 after a steal, after the exchange (and in the history record) or after a new game (history only). A retake cancels the old lookup. The
-setting `giftPrices` (on by default) and `giftPriceModel` / `giftPriceEffort` (`gpt-6-luna` / `low`) are in GameSettings. Phones never
+setting `giftPrices` (on by default) and `giftPriceModel` / `giftPriceEffort` (`gpt-6.1-terra` / `low`, docs/GIFT_PRICE_BENCHMARK.md; luna stays selectable in settings.json) are in GameSettings. Phones never
 play a sound for prices.
 
 Jump-in countdown (PLAN §5): before each fresh turn (including the first) the turn state is `jumpWindow` for
