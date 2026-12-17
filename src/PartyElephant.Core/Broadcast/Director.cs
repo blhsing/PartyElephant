@@ -1,6 +1,34 @@
 namespace PartyElephant.Core.Broadcast;
 
 /// <summary>
+/// Caps on the hosts' banter (2026-12-17, the online hosts "banter and joke around too much": the play comes first). Zero
+/// leaves a cap off; <see cref="None"/> (every cap off) is the party laptop's pacing, unchanged.
+/// </summary>
+public sealed record BanterCaps
+{
+    /// <summary>No caps: the pacing of <see cref="Director"/> alone.</summary>
+    public static readonly BanterCaps None = new();
+
+    /// <summary>During a round, banter starts only after this many seconds without a notable event (a major or key event, or a burst of routine ones).</summary>
+    public double PlayQuietSeconds { get; init; }
+
+    /// <summary>During a round, banter lines (an exchange of the hosts, the writer's) are at least this far apart: about one exchange per this many seconds.</summary>
+    public double PlayGapSeconds { get; init; }
+
+    /// <summary>Between rounds (lobby, practice), chatter (banter, trivia) is at least this far apart.</summary>
+    public double BetweenGapSeconds { get; init; }
+
+    /// <summary>During a round, this many routine events within <see cref="Director.BurstWindow"/> seconds are a burst: notable like a major event (0 = routine events never count).</summary>
+    public int BurstEvents { get; init; }
+
+    /// <summary>Summary lines of a busy stretch at most once per this many seconds (0 = <see cref="Director.SummaryGap"/>): few canned lines.</summary>
+    public double SummaryGapSeconds { get; init; }
+
+    /// <summary>A major event cuts the banter being spoken (and drops the rest of its exchange) instead of waiting behind it and going stale.</summary>
+    public bool MajorCutsBanter { get; init; }
+}
+
+/// <summary>
 /// The live broadcast's state machine (plan 4.5), shared by every minigame and the party framing. No model decides timing:
 /// events come in, speech requests come out. Time is seconds on any steady clock the caller keeps (a pause stops it).
 /// <para><b>Pacing</b> (2026-12-15: the hosts called nearly every event, leaving no silence and no room for banter):</para>
@@ -58,6 +86,8 @@ public sealed class Director
     /// <summary>A summary of a busy stretch: at least <see cref="SummaryMinEvents"/> routine events in the last <see cref="SummaryWindow"/> s, at most one per <see cref="SummaryGap"/> s.</summary>
     public const int SummaryMinEvents = 6;
     public const double SummaryWindow = 20, SummaryGap = 45;
+    /// <summary>With <see cref="BanterCaps.BurstEvents"/>: that many routine events within this many seconds are a burst (a notable stretch, no banter).</summary>
+    public const double BurstWindow = 10;
     /// <summary>At this significance an event is a key event (cuts banter).</summary>
     public const float KeyAt = 0.9f;
     public const double ExcitementHalfLife = 4.0;
@@ -111,6 +141,8 @@ public sealed class Director
     private string? _reviewKind;
     private double _reviewAt = -1, _reviewExpires = -1;
     private double _lastPlayCall = double.NegativeInfinity, _lastTease = double.NegativeInfinity;
+    private double _lastNotable = double.NegativeInfinity, _lastBanter = double.NegativeInfinity;
+    private bool _speakingChatter;
     private (BroadcastEvent E, double At)? _playReview, _tease;
 
     public Director(string lang, Random rng, LineValidator validator)
@@ -134,6 +166,18 @@ public sealed class Director
 
     /// <summary>The caller's own queue is busy (a moment waiting, or an exchange half spoken): major calls wait for it and no banter starts; key calls still go.</summary>
     public bool QueueBusy { get; set; }
+
+    /// <summary>The caps on banter (default <see cref="BanterCaps.None"/>: the party laptop's pacing).</summary>
+    public BanterCaps Caps { get; set; } = BanterCaps.None;
+
+    /// <summary>When the last notable event of the round came in (a major or key event; a burst of routine ones counts at its last).</summary>
+    public double LastNotable => _lastNotable;
+
+    /// <summary>When the last banter line started (the director's own exchanges and whatever the caller reported with <see cref="NoteBanter"/>).</summary>
+    public double LastBanter => _lastBanter;
+
+    /// <summary>The caller started a banter line of its own (the writer's exchange, a piece of trivia): it counts towards <see cref="BanterCaps"/>.</summary>
+    public void NoteBanter(double now) => _lastBanter = Math.Max(_lastBanter, now);
 
     /// <summary>Who talked when (shared over the party): the talk budget and the host balance.</summary>
     public Airtime Air { get; } = new();
@@ -159,6 +203,7 @@ public sealed class Director
         _playReview = null; _tease = null;
         _lastPlayCall = _lastTease = _lastRoutineCall = _lastSummary = _lastBigCall = double.NegativeInfinity;
         _lastSpeechEnd = now;       // the first banter waits for a quiet spell, not for the game start
+        _lastNotable = now;         // and, with caps, for a quiet stretch of the game
     }
 
     /// <summary>The screen changed under the hosts (the ranking screen, the podium): whatever was waiting (calls, answers, the rest of an exchange) is dropped.</summary>
@@ -219,11 +264,13 @@ public sealed class Director
         if (tier == CallTier.Routine)
         {
             _routine.Add(now);
+            if (Caps.BurstEvents > 0 && _routine.Count(t => now - t <= BurstWindow) >= Caps.BurstEvents) _lastNotable = now;     // a burst of routine events is not a quiet stretch
             // a stronger routine event may be called alone in a long quiet spell; the rest only count towards a summary
             if (e.Significance >= RoutineCallMin && RoutineOpen(now)) _pending.Add((e, now, tier));
             else Count("batched");
             return;
         }
+        _lastNotable = now;
         if (e.Significance >= EventFeed.MinSignificance || e.Kind is "start" or "winner") _pending.Add((e, now, tier));
         else Count("batched");
     }
@@ -246,6 +293,7 @@ public sealed class Director
             return;
         }
         var tier = e.Significance >= PlayMajorAt ? CallTier.Major : CallTier.Routine;
+        if (tier == CallTier.Major) _lastNotable = now;
         // rate limit: too soon after the last play call, the plain calls stay (the excitement already counted the raw events)
         if (e.Significance < EventFeed.MinSignificance || now - _lastPlayCall < (e.Big ? PlayGapBig : PlayGapSeconds)
             || (tier == CallTier.Routine && !RoutineOpen(now))) { Count("batched"); return; }
@@ -289,14 +337,31 @@ public sealed class Director
         && now - _lastSpeechEnd >= Math.Clamp(RestFactor * Air.LastBurst, QuietSeconds, MaxRest) && now - _lastBigCall >= AfterCallHold && Air.Share(now) < BanterStartShare;
 
     /// <summary>The writer should be asked for banter now: quiet long enough and under the talk budget (busy races included: banter is what fills their quiet stretches).</summary>
-    public bool WantsBanter(double now, bool speaking) => UseWriter && BanterReady(now, speaking);
+    public bool WantsBanter(double now, bool speaking) => UseWriter && BanterAllowed(now, speaking);
+
+    /// <summary>Banter may start now: <see cref="BanterReady"/> and the <see cref="Caps"/> allow it (the caller's own chatter asks this too).</summary>
+    public bool BanterAllowed(double now, bool speaking) => BanterReady(now, speaking) && CapsAllow(now);
+
+    /// <summary>
+    /// The <see cref="Caps"/> allow banter at <paramref name="now"/> + <paramref name="ahead"/> if nothing notable happens meanwhile: in a round only
+    /// after a quiet stretch of the game and a while after the last banter, between rounds a while after the last chatter.
+    /// </summary>
+    public bool CapsAllow(double now, double ahead = 0)
+    {
+        double t = now + ahead;
+        if (BanterSetting == BanterPool.Setting.Round)
+            return !(Caps.PlayQuietSeconds > 0 && t - _lastNotable < Caps.PlayQuietSeconds) && !(Caps.PlayGapSeconds > 0 && t - _lastBanter < Caps.PlayGapSeconds);
+        return !(Caps.BetweenGapSeconds > 0 && t - _lastBanter < Caps.BetweenGapSeconds);
+    }
 
     /// <summary>
     /// Ask what to say now. <paramref name="speaking"/>: a line is being spoken; <paramref name="speakingBanter"/>: it is
-    /// banter (so a key call may cut it). Returns null when there is nothing to say yet.
+    /// banter (so a key call may cut it); <paramref name="speakingChatter"/>: it is chatter, not a line of the show (so, with
+    /// <see cref="BanterCaps.MajorCutsBanter"/>, a major call may cut it too; default <paramref name="speakingBanter"/>). Returns null when there is nothing to say yet.
     /// </summary>
-    public SpeechRequest? Poll(double now, bool speaking, bool speakingBanter)
+    public SpeechRequest? Poll(double now, bool speaking, bool speakingBanter, bool? speakingChatter = null)
     {
+        _speakingChatter = speakingChatter ?? speakingBanter;
         if (double.IsNegativeInfinity(_lastSpeechEnd)) _lastSpeechEnd = now;      // the quiet timer starts at the first poll
         int before = _pending.Count;
         _pending.RemoveAll(p => now - p.At > StaleSeconds);
@@ -319,6 +384,7 @@ public sealed class Director
             {
                 var (seat, text, laugh) = _exchange.Dequeue();
                 _exchangeLast = now;
+                _lastBanter = now;
                 return Request(seat, text, Delivery.Lively, LineKind.Banter, now, laugh);
             }
             else return null;
@@ -387,7 +453,7 @@ public sealed class Director
 
         // a busy stretch that was not called event by event: one summary line now and then
         _routine.RemoveAll(t => now - t > SummaryWindow);
-        if (_routine.Count >= SummaryMinEvents && now - _lastSummary >= SummaryGap && BanterSetting == BanterPool.Setting.Round)
+        if (_routine.Count >= SummaryMinEvents && now - _lastSummary >= (Caps.SummaryGapSeconds > 0 ? Caps.SummaryGapSeconds : SummaryGap) && BanterSetting == BanterPool.Setting.Round)
         {
             var t = PickFresh(GameId, "summary", null, now, IdleRepeatSeconds);
             if (t is not null && _validator.Check(t, playByPlay: false).Ok)
@@ -399,7 +465,7 @@ public sealed class Director
         }
 
         // banter: the writer's (asked for by the caller) or the hosts' own exchange
-        if (!UseWriter && NextExchange(now) is { } first) return first;
+        if (!UseWriter && CapsAllow(now) && NextExchange(now) is { } first) { _lastBanter = now; return first; }
         return null;
     }
 
@@ -408,6 +474,10 @@ public sealed class Director
     {
         double share = Air.Share(now), silence = Air.Silence(now);      // silence since the last line was heard (infinite before the first)
         bool hold = QueueBusy || _exchange.Count > 0;
+        // with the caps a major call does not wait behind banter: it cuts the line being said and drops the rest of the exchange
+        bool cutsBanter = Caps.MajorCutsBanter;
+        bool holdMajor = QueueBusy || (_exchange.Count > 0 && !cutsBanter);
+        double majorSilence = cutsBanter && _exchange.Count > 0 ? KeySilence : CallSilence;
         foreach (var p in _pending.OrderByDescending(p => p.Tier).ThenByDescending(p => p.E.Significance).ThenByDescending(p => p.At).ToList())
         {
             var e = p.E;
@@ -424,7 +494,7 @@ public sealed class Director
                     else if (!fixedCall && Cooling(e, now, KeyKindCooldown)) drop = "cooldown";
                     break;
                 case CallTier.Major:
-                    if (speaking || hold || silence < CallSilence) wait = true;     // a major call waits for a free moment (and goes stale if there is none)
+                    if ((speaking && !(cutsBanter && _speakingChatter)) || holdMajor || (!speaking && silence < majorSilence)) wait = true;     // a major call waits for a free moment (and goes stale if there is none)
                     else if (share >= BudgetMax) drop = "budget";
                     else if (now - _lastCallStart < CallGapSeconds) drop = "gap";
                     else if (Cooling(e, now, KindCooldown)) drop = "cooldown";
@@ -457,7 +527,7 @@ public sealed class Director
 
             var delivery = DeliveryFor(e, now);
             bool cut = speaking;
-            if (cut) _exchange.Clear();                                         // the rest of the banter is gone
+            if (cut || (cutsBanter && p.Tier != CallTier.Routine)) _exchange.Clear();   // the rest of the banter is gone
             _lastCall[(e.Kind, e.PlayerId)] = now;
             _lastKind[e.Kind] = now;
             _lastCallStart = now;

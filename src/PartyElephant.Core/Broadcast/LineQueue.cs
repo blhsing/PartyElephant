@@ -18,6 +18,7 @@ public sealed class LineQueue
         public IReadOnlyList<BanterLine> Fallback = [];
         public double ExpiresAt;
         public int Token;
+        public string Tag = "";
     }
 
     /// <summary>Silence after a line ends before the next line of the same item (a quick back-and-forth) or of a moment; before a new banter exchange <see cref="ItemGap"/>.</summary>
@@ -36,21 +37,27 @@ public sealed class LineQueue
     /// <summary>A moment is waiting, or an item has been started and has lines left: the director holds its calls (but a key one) and starts no banter of its own.</summary>
     public bool Busy => MomentWaiting || (_current is not null && _items.Contains(_current));
 
+    /// <summary>Like <see cref="Busy"/> but for moments only: a banter exchange half spoken does not count (a call may cut it).</summary>
+    public bool MomentBusy => MomentWaiting || (_current is { Kind: ItemKind.Moment } && _items.Contains(_current));
+
     /// <summary>The kind of item the last line <see cref="Next"/> gave came from.</summary>
     public ItemKind LastKind { get; private set; }
 
+    /// <summary>The tag of the item the last line came from: a moment's <see cref="MomentPlan.FactsName"/>, or the tag given to <see cref="AddBanter"/>.</summary>
+    public string LastTag { get; private set; } = "";
+
     /// <summary>Queues a banter exchange written for now; it goes stale after <paramref name="expiresIn"/> seconds.</summary>
-    public void AddBanter(IReadOnlyList<BanterLine> lines, double now, double expiresIn = 45)
+    public void AddBanter(IReadOnlyList<BanterLine> lines, double now, double expiresIn = 45, string tag = "banter")
     {
-        if (lines.Count > 0) _items.Add(new Item { Kind = ItemKind.Banter, Lines = [.. lines], ExpiresAt = now + expiresIn });
+        if (lines.Count > 0) _items.Add(new Item { Kind = ItemKind.Banter, Lines = [.. lines], ExpiresAt = now + expiresIn, Tag = tag });
     }
 
     /// <summary>Queues the key lines of a moment (ready now). Returns a token for <see cref="Settle"/> when a writer exchange or fallback follows.</summary>
     public int AddMoment(MomentPlan plan, double now, bool writerAvailable)
     {
         double expires = now + plan.ExpiresIn;
-        if (plan.Key.Count > 0) _items.Add(new Item { Kind = ItemKind.Moment, Lines = [.. plan.Key], ExpiresAt = expires });
-        var tail = new Item { Kind = ItemKind.Moment, ExpiresAt = expires, Token = _next++ };
+        if (plan.Key.Count > 0) _items.Add(new Item { Kind = ItemKind.Moment, Lines = [.. plan.Key], ExpiresAt = expires, Tag = plan.FactsName });
+        var tail = new Item { Kind = ItemKind.Moment, ExpiresAt = expires, Token = _next++, Tag = plan.FactsName };
         if (plan.Writer && writerAvailable)
         {
             tail.Pending = true;
@@ -97,6 +104,7 @@ public sealed class LineQueue
             var line = it.Lines[0];
             it.Lines.RemoveAt(0);
             LastKind = it.Kind;
+            LastTag = it.Tag;
             _current = it;
             if (it.Lines.Count == 0) _items.Remove(it);
             _notBefore = now + LineGap;

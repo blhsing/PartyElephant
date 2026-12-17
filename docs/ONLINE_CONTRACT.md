@@ -72,7 +72,7 @@ The plan is `docs/ONLINE_SERVICE_PLAN.md`. This file fixes the names and interfa
   - `POST /api/online/host/auth/verify {account, password}` → `{ok, employeeId, name}` lets the laptop's phones sign in.
 - **Admin (TMC cookie and employeeId in `Admins`, default `["902216"]`):**
   - `GET /api/online/admin/state`;
-  - `GET` / `PUT /api/online/admin/settings` with `{minPlayers, practiceCapSeconds, podiumSeconds, minigames, rallyLaps, writerEnabled, voiceEnabled}`;
+  - `GET` / `PUT /api/online/admin/settings` with `{minPlayers, practiceCapSeconds, podiumSeconds, minigames, rallyLaps, writerEnabled, voiceEnabled, banterQuietSeconds, banterGapSeconds, lobbyChatGapSeconds}` (the last three: the hosts' banter caps, 0 = off);
   - `POST /api/online/admin/skip`, `/reset`, `/ban {employeeId, on}`;
   - `GET /api/online/admin/players?q=` and `/admin/players/{id}`;
   - `GET /api/online/admin/export.csv`;

@@ -35,8 +35,8 @@ public interface IHostsBridge
     void OnRoundFinished(RoundRecord round, Session session) { }
     /// <summary>A rotation ended (<see cref="Session.RotationFinished"/>).</summary>
     void OnRotationFinished(RotationRecord rotation, Session session) { }
-    /// <summary>The admin switches (online settings <c>voiceEnabled</c> / <c>writerEnabled</c> / <c>hostLanguages</c>); also at startup.</summary>
-    void Configure(bool voiceEnabled, bool writerEnabled, IReadOnlyList<string>? languages = null);
+    /// <summary>The admin switches (online settings <c>voiceEnabled</c> / <c>writerEnabled</c> / <c>hostLanguages</c>) and the banter caps; also at startup.</summary>
+    void Configure(PartyElephant.Online.Hosts.HostsSettings settings);
     /// <summary>A cached clip (Opus in Ogg) for <c>GET /api/online/speech/{clipId}.ogg</c>; null = not found.</summary>
     Task<Stream?> OpenClipAsync(string clipId, CancellationToken ct);
     /// <summary>Health lines for the admin (TTS, the writer, ...): name → status object.</summary>
@@ -49,7 +49,7 @@ public sealed class NullHostsBridge : IHostsBridge
     public void Attach(IHostsBridgeContext context) { }
     public void OnEvent(SessionEvent e, Session session) { }
     public void OnTick(Session session, long nowMs) { }
-    public void Configure(bool voiceEnabled, bool writerEnabled, IReadOnlyList<string>? languages = null) { }
+    public void Configure(PartyElephant.Online.Hosts.HostsSettings settings) { }
     public Task<Stream?> OpenClipAsync(string clipId, CancellationToken ct) => Task.FromResult<Stream?>(null);
     public Task<IReadOnlyDictionary<string, HealthCheck>> HealthAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyDictionary<string, HealthCheck>>(new Dictionary<string, HealthCheck>
