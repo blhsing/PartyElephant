@@ -16,9 +16,10 @@
   <ItemGroup>
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
-  <!-- The tunnel's HTTP transport: the framing and buffers both ends share (the online service is the client). -->
+  <!-- PartyElephant.Online: the tunnel's HTTP transport (framing and buffers both ends share), the intranet bridge's protocol
+       (Online/Bridge/BridgeProtocol.cs) and the admin health probe interface; the online game itself once it is hosted here. -->
   <ItemGroup>
-    <Compile Include="..\PartyElephant.Online\Tunnel\HttpTunnelWire.cs" Link="Tunnel\HttpTunnelWire.cs" />
+    <ProjectReference Include="..\PartyElephant.Online\PartyElephant.Online.csproj" />
   </ItemGroup>
 
   <!-- The phone page (web/play) is copied to "play" in the build/publish output and served from there. Not "wwwroot":

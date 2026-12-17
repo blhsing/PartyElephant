@@ -57,6 +57,10 @@ public static class OnlineApp
         var tmp = new ConfigurationBuilder().AddJsonFile(secrets, optional: true, reloadOnChange: false).Sources[0];
         sources.Insert(Math.Min(at, sources.Count), tmp);
 
+        // Online:Mode=bridge: aiservices after the game moved to Azure. The intranet bridge agent and the TV relay only; no game
+        // loop, no sign-in, no player API, no admin (Bridge/BridgeAgent.cs, docs/INTRANET_BRIDGE.md).
+        if (Bridge.BridgeAgent.IsBridgeMode(builder.Configuration)) return Bridge.BridgeAgent.Build(builder);
+
         var services = builder.Services;
         services.Configure<OnlineOptions>(builder.Configuration.GetSection(OnlineOptions.Section));
         services.AddSingleton(TimeProvider.System);
@@ -142,8 +146,9 @@ public static class OnlineApp
         ServeStatic(app, options);
     }
 
-    /// <summary>The phone page (web/play) at the root, the phone 3D views' models at /models/, the admin UI at /admin/.</summary>
-    private static void ServeStatic(WebApplication app, OnlineOptions options)
+    /// <summary>The phone page (web/play) at the root, the phone 3D views' models at /models/, the admin UI at /admin/ (not in
+    /// the bridge agent's TV relay: <paramref name="admin"/> false).</summary>
+    internal static void ServeStatic(WebApplication app, OnlineOptions options, bool admin = true)
     {
         var types = new FileExtensionContentTypeProvider();
         types.Mappings[".glb"] = "model/gltf-binary";
@@ -151,7 +156,7 @@ public static class OnlineApp
         types.Mappings[".ogg"] = "audio/ogg";
         types.Mappings[".webmanifest"] = "application/manifest+json";
 
-        if (options.ResolveAdminRoot() is { } adminRoot)
+        if (admin && options.ResolveAdminRoot() is { } adminRoot)
         {
             var files = new PhysicalFileProvider(adminRoot);
             app.UseDefaultFiles(new DefaultFilesOptions { RequestPath = "/admin", FileProvider = files });
