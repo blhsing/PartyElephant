@@ -28,7 +28,8 @@
 //   The service retries once on "capacity" (and 5xx, reported as "exec"); this script does not retry.
 //
 // Post-check (the model never computes the total): an item is dropped if confidence < 0.5, lowTwd < 10,
-// highTwd > 30000 or highTwd < lowTwd. No rounding, widening or capping of the kept prices.
+// highTwd > 30000 or highTwd < lowTwd. No rounding, widening or capping of the kept prices. Names are cleaned
+// (cleanName: entities decoded, stray non-Latin/non-CJK tokens and a dangling "（…" from maxLength cuts removed).
 //
 // Environment overrides: CODEX_EXE (path to codex.exe), CODEX_HOME (login; default ~/.codex).
 import { spawn, spawnSync } from "node:child_process";
@@ -84,11 +85,21 @@ export function validate(obj) {
   return null;
 }
 
+// Names hit the schema's maxLength mid-word and then sometimes end in stray tokens (Thai, Arabic, zero-width
+// characters, "&amp;", an unclosed "（"); keep Latin, CJK and common punctuation, decode entities, trim dangling marks.
+export function cleanName(s) {
+  let t = String(s).replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  t = t.replace(/[^\p{Script=Latin}\p{Script=Han}\p{Script=Bopomofo}\p{N}\s'’&+\-.,:\/!()（）·×x「」]/gu, "");
+  t = t.replace(/\s+/g, " ").trim();
+  if ((t.match(/[（(]/g) ?? []).length > (t.match(/[）)]/g) ?? []).length) t = t.replace(/\s*[（(][^（()）]*$/, "");
+  return t.replace(/[\s&+\-.,:\/·]+$/, "").trim();
+}
+
 export function postCheck(items) {
   const kept = [], dropped = [];
   for (const it of items) {
     const bad = it.confidence < 0.5 || it.lowTwd < 10 || it.highTwd > 30000 || it.highTwd < it.lowTwd;
-    (bad ? dropped : kept).push({ nameZh: it.nameZh, nameEn: it.nameEn, quantity: it.quantity, lowTwd: it.lowTwd, highTwd: it.highTwd, confidence: it.confidence });
+    (bad ? dropped : kept).push({ nameZh: cleanName(it.nameZh), nameEn: cleanName(it.nameEn), quantity: it.quantity, lowTwd: it.lowTwd, highTwd: it.highTwd, confidence: it.confidence });
   }
   let totalLow = 0, totalHigh = 0;
   for (const it of kept) { totalLow += it.quantity * it.lowTwd; totalHigh += it.quantity * it.highTwd; }
