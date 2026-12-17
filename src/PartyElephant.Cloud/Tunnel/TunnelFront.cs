@@ -20,6 +20,10 @@ public sealed class TunnelFrontOptions
     public string? EventLog { get; set; }
     /// <summary>A session of the tunnel's HTTP transport with no request for this long expires (its connection closes).</summary>
     public double HttpIdleSeconds { get; set; } = 60;
+    /// <summary>Forward <c>/online</c>, <c>/api/online</c> and <c>/admin</c> to the service on aiservices (<c>Online:Mode=tunnel</c>).
+    /// False when this app hosts the game itself (<c>Online:Mode=local</c>): the tunnel's own endpoints (<c>/_tunnel/*</c>,
+    /// with the hostLag monitor) stay, nothing is forwarded.</summary>
+    public bool ForwardOnline { get; set; } = true;
 }
 
 /// <summary>
@@ -39,6 +43,7 @@ public sealed class TunnelFront
     private static readonly PathString[] Forwarded = ["/online", "/api/online", "/admin"];
 
     private readonly byte[]? _keyDigest;
+    private readonly bool _forwardOnline;
     private volatile string? _lastRefusal;
 
     private static byte[]? HexDigest(ReadOnlySpan<char> hex)
@@ -65,6 +70,7 @@ public sealed class TunnelFront
     {
         _keyDigest = string.IsNullOrEmpty(options.Key) ? null : SHA256.HashData(Encoding.UTF8.GetBytes(options.Key));
         _wait = TimeSpan.FromSeconds(Math.Clamp(options.WaitSeconds, 0, 60));
+        _forwardOnline = options.ForwardOnline;
         var logPath = options.EventLog
             ?? (Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME") is { Length: > 0 } && Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } home
                 ? Path.Combine(home, "LogFiles", "partyelephant-tunnel.log")
@@ -114,6 +120,7 @@ public sealed class TunnelFront
             var links = _origins.Open.Select(s => new { transport = s.Transport, since = s.Since, from = s.From }).ToList();
             await context.Response.WriteAsJsonAsync(new
             {
+                mode = _forwardOnline ? "tunnel" : "local",
                 connected = links.Count > 0,
                 connections = links.Count,
                 links,
@@ -125,7 +132,7 @@ public sealed class TunnelFront
             });
             return;
         }
-        if (!IsForwarded(path)) { await next(); return; }
+        if (!_forwardOnline || !IsForwarded(path)) { await next(); return; }
 
         if (!await _origins.WaitOpenAsync(_wait, context.RequestAborted)) { await OfflineAsync(context); return; }
         if (context.WebSockets.IsWebSocketRequest) { await RelaySocketAsync(context); return; }
@@ -350,9 +357,10 @@ public sealed class TunnelFront
 
 public static class TunnelFrontExtensions
 {
-    public static WebApplicationBuilder AddTunnelFront(this WebApplicationBuilder builder)
+    public static WebApplicationBuilder AddTunnelFront(this WebApplicationBuilder builder, bool forwardOnline = true)
     {
         var options = builder.Configuration.GetSection("Tunnel").Get<TunnelFrontOptions>() ?? new TunnelFrontOptions();
+        options.ForwardOnline = forwardOnline;
         builder.Services.AddSingleton(options);
         builder.Services.AddHttpForwarder();
         builder.Services.AddSingleton<TunnelFront>();

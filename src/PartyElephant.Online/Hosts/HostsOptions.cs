@@ -19,6 +19,9 @@ public sealed record HostsOptions
 {
     public const string DefaultTtsUrl = "http://172.16.6.62:8190";
     public const string DefaultProxy = "http://192.9.200.22:9090";
+    /// <summary>The host's named HttpClient for the speech service (on Azure the intranet bridge's; <c>Tts:Key</c> is then not set
+    /// there: the bridge's aiservices end adds it).</summary>
+    public const string TtsHttpClientName = "tts";
 
     public string TtsUrl { get; init; } = DefaultTtsUrl;
     public string? TtsKey { get; init; }

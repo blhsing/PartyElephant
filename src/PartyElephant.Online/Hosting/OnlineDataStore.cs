@@ -57,12 +57,17 @@ public sealed class OnlineDataStore
     public string SettingsPath => Path.Combine(Root, "settings.json");
     public string OnlineSettingsPath => Path.Combine(Root, "online-settings.json");
     public string AutosavePath => Path.Combine(Root, "autosave.json");
-    public string DatabasePath => Path.Combine(Root, "players.db");
+    /// <summary>The live player database (in <see cref="Root"/> unless a separate store folder is given: Azure's local disk).</summary>
+    public string DatabasePath { get; }
+    /// <summary>Where a store kept apart is snapshotted to (<c>{Root}\players.db</c>).</summary>
+    public string SnapshotPath => Path.Combine(Root, "players.db");
 
-    public OnlineDataStore(string root)
+    public OnlineDataStore(string root, string? storeDir = null)
     {
         Root = root;
         Directory.CreateDirectory(root);
+        if (storeDir is not null) Directory.CreateDirectory(storeDir);
+        DatabasePath = Path.Combine(storeDir ?? root, "players.db");
     }
 
     public GameSettings? LoadSettings() => Read<GameSettings>(SettingsPath);

@@ -103,6 +103,15 @@ public sealed class TmcAuth
         var remote = ctx.Connection.RemoteIpAddress;
         if (remote is null || System.Net.IPAddress.IsLoopback(remote))
         {
+            // Azure App Service: the front end's X-Client-IP (Online:ClientIpHeader), which a browser cannot set, unlike the first
+            // X-Forwarded-For hop; "ip:port" and "[v6]:port" lose the port
+            if (ctx.RequestServices?.GetService<IOptions<OnlineOptions>>()?.Value.ClientIpHeader is { Length: > 0 } h
+                && ctx.Request.Headers[h].FirstOrDefault()?.Trim() is { Length: > 0 } raw)
+            {
+                if (System.Net.IPAddress.TryParse(raw, out var ip)) return ip.ToString();
+                if (System.Net.IPEndPoint.TryParse(raw, out var ep)) return ep.Address.ToString();
+                return raw;
+            }
             var fwd = ctx.Request.Headers["X-Forwarded-For"].FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(fwd)) return fwd.Split(',')[0].Trim();
         }
