@@ -108,7 +108,7 @@ public static class OnlineApp
     /// <summary>
     /// The game's middleware and endpoints, relative to the path base the host already applied (after UsePathBase and UseWebSockets,
     /// before the host's static files): the CSRF guard of <c>/api/online</c>, <c>/online/ws</c>, the API, the admin API and UI at
-    /// <c>/admin/</c>, and <c>/api/online/health</c>. The host keeps its own <c>/api/health</c>.
+    /// <c>/admin/</c>, <c>/api/online/health</c> and <c>/api/online/loop</c>. The host keeps its own <c>/api/health</c>.
     /// </summary>
     public static WebApplication MapOnlineGame(this WebApplication app)
     {
@@ -134,6 +134,19 @@ public static class OnlineApp
         OnlineApi.Map(app);
         AdminApi.Map(app);
         app.MapGet("/api/online/health", () => Results.Ok(new { ok = true }));
+        // the game loop's cost (no player data): idle or ticking, ticks and wake-ups per second, the loop thread's CPU; and the process's
+        app.MapGet("/api/online/loop", (OnlineGameHost host) =>
+        {
+            using var proc = System.Diagnostics.Process.GetCurrentProcess();
+            return Results.Ok(new
+            {
+                loop = host.LoopStats, connections = host.ConnectionCount, tvViewers = host.TvViewerCount, tickCount = host.TickCount,
+                processCpuSeconds = Math.Round(proc.TotalProcessorTime.TotalSeconds, 2), workingSetMB = proc.WorkingSet64 / (1024 * 1024),
+                managedMB = GC.GetTotalMemory(false) / (1024 * 1024), gc = new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) },
+                allocatedMB = GC.GetTotalAllocatedBytes(false) / (1024 * 1024), serverGc = System.Runtime.GCSettings.IsServerGC,
+                gcLatency = System.Runtime.GCSettings.LatencyMode.ToString(),
+            });
+        });
 
         if (options.ResolveAdminRoot() is { } adminRoot)
         {

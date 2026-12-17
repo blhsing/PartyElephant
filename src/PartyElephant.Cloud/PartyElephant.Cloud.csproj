@@ -10,6 +10,8 @@
     <IsTransformWebConfigDisabled>true</IsTransformWebConfigDisabled>
     <!-- Shares a production App Service plan with other apps: keep the memory footprint small. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!-- ... on one shared vCPU: no background GC thread (gen2 is rare here and the heap small, ~50 MB) -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
 
   <!-- The internet front of Party Elephant Online (Tunnel/TunnelFront.cs): YARP forwards over the tunnel's HTTP/2 connections. -->

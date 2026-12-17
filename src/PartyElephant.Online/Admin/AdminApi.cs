@@ -164,7 +164,7 @@ public static class AdminApi
         {
             ok = loopOk,
             checks,
-            game = new { ok = loopOk, loopMs = sw.ElapsedMilliseconds, tickAvgMs = Math.Round(avg, 3), tickMaxMs = Math.Round(max, 3), connections = host.ConnectionCount, tvViewers = host.TvViewerCount },
+            game = new { ok = loopOk, loopMs = sw.ElapsedMilliseconds, tickAvgMs = Math.Round(avg, 3), tickMaxMs = Math.Round(max, 3), connections = host.ConnectionCount, tvViewers = host.TvViewerCount, loop = host.LoopStats },
             store = storeLine,
             uptimeSeconds = (long)(DateTimeOffset.UtcNow - host.StartedAt).TotalSeconds,
             memoryMB = proc.WorkingSet64 / (1024 * 1024),
