@@ -107,6 +107,15 @@ public sealed class GiftState
     public CropRect? Crop { get; set; }
     /// <summary>Show the crop (host can revert to the original).</summary>
     public bool Cropped { get; set; }
+    /// <summary>Photo take (1 = the unwrap photo, +1 per retake; a crop does not change it). A price result for an
+    /// older take is ignored.</summary>
+    public int PriceShot { get; set; } = 1;
+    /// <summary>AI price estimate state (docs/GIFT_PRICE_PLAN.md).</summary>
+    public PriceStatus PriceStatus { get; set; }
+    /// <summary>The estimate (null: none yet, or nothing recognised).</summary>
+    public GiftPrice? Price { get; set; }
+    /// <summary>Host: this gift's price is hidden everywhere.</summary>
+    public bool PriceHidden { get; set; }
 }
 
 public sealed record WeLogEntry(string Act, int PlayerId, string GiftId, int? FromPlayerId);
@@ -134,6 +143,9 @@ public sealed class WhiteElephantState
     public int? JumpedBy { get; set; }
     public int? JumpedOver { get; set; }
     public List<WeLogEntry> Log { get; set; } = [];
+    /// <summary>Gift prices are off for this game although the setting is on (the start-up self-test failed:
+    /// "selfTest"); the host retries with `giftPriceRetry` or by switching the setting off and on.</summary>
+    public string? PriceOff { get; set; }
 }
 
 public sealed class SessionState

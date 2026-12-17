@@ -1,7 +1,7 @@
 // Party Elephant Online: the online screens and the settings rows. Design: astra (gpt-6.3-astra, thread astra-online-ui).
 //   signinScreen  TMC sign-in (a plain form: in-app browsers and Wi-Fi sign-in popups, no popups / redirects)
 //   olobbyScreen  the online lobby / wait screen: status card, rotation strip, "Watch the TV view" switch, the rotation's ranking
-//   opodiumScreen the rotation podium (the podium screen with the online title and the next rotation's countdown)
+//   opodiumScreen the rotation podium: the TV's podium moment on the phone (online/podium.js)
 //   tvScreen      the TV broadcast view (js/tv/), with "Back to playing" on a phone; a fallback screen when the view cannot load
 //   settingsRows  Host voice (mute + volume) and the signed-in account, in the settings sheet
 //   syncCaptionSlot  gives every mounted screen its host-caption slot (voice.js setCaptionSlot)
@@ -9,7 +9,7 @@ import { h, t, env, getLang, prefs } from '../base.js';
 import { btn, icon, garland, pao, toyTitle, toast, avatarTile, slotMarker, slotInfo } from '../widgets.js';
 import { S, changed, players, hooks, slotOf, isMe, phaseSecondsLeft } from '../store.js';
 import { badgeImg } from '../icons3d.js';
-import { rankList, podiumScreen, mgName, botMark } from '../screens-game.js';
+import { rankList, mgName, botMark } from '../screens-game.js';
 import { wantsTvView } from './api.js';
 import { setCaptionSlot, captionSlot, onCaption } from './voice.js';
 import { adminSettingsRow } from './adminlink.js';
@@ -259,37 +259,8 @@ export function olobbyScreen() {
 }
 
 // ---------------------------------------------------------------- 7. rotation podium
-function onlinePodiumTitle() {
-  const text = t('online.podium.title');
-  return h('h2.title.big.ol-podium-title', { 'aria-label': text },
-    getLang() === 'zh-TW' ? h('span.ol-podium-word', { 'aria-hidden': 'true' }, toyTitle(text))
-      : text.split(' ').map((w) => h('span.ol-podium-word', { 'aria-hidden': 'true' }, toyTitle(w))));
-}
-export function opodiumScreen() {
-  const scr = podiumScreen(false);
-  scr.el.classList.add('ol-podium', 'ol-with-rail');
-  const oldGarland = [...scr.el.children].find((c) => c.classList.contains('garland'));
-  scr.el.prepend(h('div.ol-cap-slot.ol-page-slot', oldGarland || garland()));
-  const oldTitle = scr.el.querySelector('h2.title');
-  const title = onlinePodiumTitle();
-  if (oldTitle) oldTitle.replaceWith(title);
-  let next = scr.el.querySelector('p.next');
-  if (!next) next = h('p.next');
-  next.classList.add('ol-podium-next');
-  if (title.parentNode) title.after(next);
-  let last = '';
-  const updateCountdown = () => {
-    const n = phaseSecondsLeft(); // counted down on the phone (the server does not resend the state every second on the podium)
-    const s = sigOf(n, getLang());
-    if (s === last) return;
-    last = s;
-    next.replaceChildren(icon('hourglass'), h('span', n != null && n > 0 ? t('online.podium.next', { n }) : t('online.podium.nextSoon')));
-  };
-  updateCountdown();
-  const base = scr.update && scr.update.bind(scr);
-  scr.update = () => { if (base) base(); updateCountdown(); };
-  return scr;
-}
+// the TV's podium moment on the phone (online/podium.js: the browser TV view's podium, the 3D avatars, the player's own place)
+export { opodiumScreen } from './podium.js';
 
 // ---------------------------------------------------------------- 4 + 8. TV view
 /**

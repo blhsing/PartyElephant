@@ -28,7 +28,8 @@ public partial class SettingsPanel : ScrollContainer
     private LineEdit _ssid = null!, _pass = null!;
     private CandyButton _apply = null!;
     private Label _hotspotNote = null!, _roundsNote = null!;
-    private Control _stealRow = null!, _scopeRow = null!, _jumpRow = null!, _modeRow = null!;
+    private Control _stealRow = null!, _scopeRow = null!, _jumpRow = null!, _modeRow = null!, _pricesRow = null!;
+    private CandyToggle _prices = null!;
     private int _lastLimit = 30, _lastTotal = 8;
     private CandyToggle _botsOn = null!;
     private Stepper _bots = null!;
@@ -230,6 +231,10 @@ public partial class SettingsPanel : ScrollContainer
         _jump.Step += d => Change(x => x with { JumpInSeconds = Math.Clamp(x.JumpInSeconds + d, 0, 60) });
         _jumpRow = Row(T("settings.jumpIn"), _jump);
         gR.AddChild(_jumpRow);
+        // AI price estimates of the unwrapped gifts (docs/GIFT_PRICE_PLAN.md): on by default, can change any time
+        _prices = new CandyToggle(true, on => Change(x => x with { GiftPrices = on }));
+        _pricesRow = Row(T("settings.giftPrices"), _prices);
+        gR.AddChild(_pricesRow);
 
         gL.AddChild(Kit.Spacer(0, 4));
         gL.AddChild(Section(T("settings.rally"), Pal.Tangerine, "star"));
@@ -739,7 +744,8 @@ public partial class SettingsPanel : ScrollContainer
         _modeSel(st.TimeLimitMode == TimeLimitMode.Abort ? 0 : 1);
         _we.SetOn(st.WhiteElephant);
         _we.Disabled = s.Phase is Phase.Podium or Phase.WhiteElephant or Phase.Finished;
-        foreach (var r in new[] { _stealRow, _scopeRow, _jumpRow }) r.Modulate = new Color(1, 1, 1, st.WhiteElephant ? 1 : 0.4f);
+        _prices.SetOn(st.GiftPrices);
+        foreach (var r in new[] { _stealRow, _scopeRow, _jumpRow, _pricesRow }) r.Modulate = new Color(1, 1, 1, st.WhiteElephant ? 1 : 0.4f);
         _steal.Text = st.StealLimit.ToString();
         _steal.SetLimits(st.StealLimit > 0, st.StealLimit < GameSettings.MaxStealLimit);
         _scopeSel(st.StealLimitScope == StealLimitScope.PerOwner ? 0 : 1);

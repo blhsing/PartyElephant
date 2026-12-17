@@ -19,7 +19,6 @@ public interface IHostsHistory
 /// </summary>
 public sealed class OnlineHosts : IOnlineHosts
 {
-    public const double TriviaGap = 90;
 
     private static readonly Dictionary<string, (string Zh, string En)> GameNames = new()
     {
@@ -57,18 +56,32 @@ public sealed class OnlineHosts : IOnlineHosts
     private bool _writerMade;
     private string _prefetchKey = "";
     private int _said, _skipped, _fellBack;
+    // the lobby talk: who came in (welcomed once while people are online), whose record was mentioned this rotation, the game introduced
+    private readonly HashSet<string> _greeted = new(StringComparer.Ordinal);
+    private readonly List<(HostsPlayer Player, double At)> _joined = [];
+    private readonly HashSet<string> _recordSaid = new(StringComparer.Ordinal);
+    private string _introGame = "";
+    private double _lastWelcome = double.NegativeInfinity;
+
+    /// <summary>A welcome waits this long after a join (so a few people coming in together are welcomed together, and their records are in), and welcomes are this far apart.</summary>
+    public const double WelcomeDelay = 1.5, WelcomeGap = 20;
+
+    /// <summary>The writer is asked this many seconds before the caps would let its banter start (its answer takes a moment).</summary>
+    public const double WriterLead = 6;
 
     public OnlineHosts(HostsOptions options, ISpeechRenderer? renderer = null, IHostsHistory? history = null,
         VoiceCatalogue? catalogue = null, EvergreenBank? evergreen = null, Func<ITextModel?>? writerFactory = null,
-        int? seed = null, Func<double>? clock = null, bool prefetch = true, Action<string>? log = null)
+        int? seed = null, Func<double>? clock = null, bool prefetch = true, Action<string>? log = null, HttpClient? speechHttp = null)
     {
         _opt = options;
         _cat = catalogue ?? VoiceCatalogue.Load(options.VoicesPath);
         _evergreen = evergreen ?? (File.Exists(options.EvergreenPath) ? EvergreenBank.Load(options.EvergreenPath) : EvergreenBank.Empty);
+        // speechHttp: the host's "tts" client (on Azure the intranet bridge's, whose aiservices end adds the key). Without one
         // the speech service is on the internal network: always direct, never through the machine's proxy settings (a service
         // account may inherit WinINet auto-detection, which would send these calls to the outbound proxy)
+        if (speechHttp is not null) speechHttp.Timeout = Timeout.InfiniteTimeSpan;   // each render has its own deadline
         _renderer = renderer ?? new HttpSpeechRenderer(
-            new HttpClient(new SocketsHttpHandler { UseProxy = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan },
+            speechHttp ?? new HttpClient(new SocketsHttpHandler { UseProxy = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan },
             new Uri(options.TtsUrl), options.TtsKey, new ReferenceClips(options.RefsDir));
         _history = history;
         if (writerFactory is null) { _writerHttp = options.WriterHttp(); writerFactory = () => options.WriterModelFor(_writerHttp); }
@@ -121,10 +134,11 @@ public sealed class OnlineHosts : IOnlineHosts
                 if (_gameId.Length > 0) ch.Director.ResetGame(_gameId, 0);
                 _channels[l] = ch;
             }
+        foreach (var ch in _channels.Values) ch.Director.Caps = settings.Caps;
         Clips.PrefetchEnabled = settings.VoiceEnabled && PrefetchOn;
         if (!settings.VoiceEnabled) { Clips.ClearPrefetch(); foreach (var ch in _channels.Values) ch.Hush(0); }
         else { PrefetchCommon(); _prefetchKey = ""; PrefetchRoster(); }
-        if (settings.WriterEnabled) RefreshRecords();
+        RefreshRecords();
     }
 
     // ------------------------------------------------------------------ the room
@@ -134,34 +148,56 @@ public sealed class OnlineHosts : IOnlineHosts
         _roster = players.Where(p => !string.IsNullOrWhiteSpace(p.Name)).ToList();
         Names = _roster.Select(p => p.Name.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal).OrderByDescending(n => n.Length).ToList();
         foreach (var ch in _channels.Values) ch.Validator.SetRoster(Names);
+        // the humans who just came in are welcomed (once while people are online), filler bots never
+        foreach (var p in _roster.Where(p => !p.IsBot && !p.Filler))
+            if (_greeted.Add(GreetKey(p))) _joined.Add((p, now));
         PrefetchRoster();
-        if (Settings.WriterEnabled) RefreshRecords();
+        RefreshRecords();
     }
+
+    private static string GreetKey(HostsPlayer p) => p.PlayerKey.Length > 0 ? p.PlayerKey : "name:" + p.Name.Trim();
 
     public void Phase(HostsPhase phase, double now, string? gameId = null)
     {
-        if (phase == _phase) return;
-        var was = _phase;
-        _phase = phase;
-        if (phase is HostsPhase.Results or HostsPhase.Podium or HostsPhase.Idle || (phase == HostsPhase.Lobby && was == HostsPhase.Podium))
-            foreach (var ch in _channels.Values) ch.Hush(now);       // a scene cut: the race talk is over
-        if (phase != HostsPhase.Podium) foreach (var ch in _channels.Values) ch.Podium = null;
-        if (phase == HostsPhase.Countdown && gameId is not null && Settings.VoiceEnabled)
+        if (phase != _phase)
         {
+            var was = _phase;
+            _phase = phase;
+            if (phase is HostsPhase.Results or HostsPhase.Podium or HostsPhase.Idle || (phase == HostsPhase.Lobby && was == HostsPhase.Podium))
+                foreach (var ch in _channels.Values) ch.Hush(now);       // a scene cut: the race talk is over
+            if (phase != HostsPhase.Podium) foreach (var ch in _channels.Values) ch.Podium = null;
+            if (phase == HostsPhase.Idle) ForgetSession();
+            if (was == HostsPhase.Podium) _recordSaid.Clear();         // a new rotation: the regulars' records may come up again
+        }
+        // "up next": once per round, when its kart pick or practice begins (the countdown is too short: the start call would cut it)
+        if (phase is HostsPhase.Lobby or HostsPhase.Countdown && gameId is not null && gameId != _introGame && Settings.VoiceEnabled)
+        {
+            _introGame = gameId;
             if (gameId != _gameId) { _gameId = gameId; PrefetchRoster(); }
             foreach (var ch in _channels.Values) BeforeGame(ch, gameId, now);
         }
     }
 
+    /// <summary>Nobody is online any more: the next people in are welcomed again, and the trivia starts over.</summary>
+    private void ForgetSession()
+    {
+        _greeted.Clear();
+        _joined.Clear();
+        _recordSaid.Clear();
+        _introGame = "";
+        foreach (var ch in _channels.Values) { ch.TriviaUsed.Clear(); ch.LastTriviaAt = double.NegativeInfinity; }
+    }
+
     public void RoundStarted(string gameId, double now)
     {
         _gameId = gameId;
+        _introGame = "";
         _lastTick = -1;
         _judge.Reset(gameId);
         _phase = HostsPhase.Playing;
         foreach (var ch in _channels.Values)
         {
-            ch.Queue.Interrupted();
+            ch.Queue.Clear();           // what was left of the lobby talk ("up next", a welcome) is stale once the game is on
             ch.Epoch++;
             ch.Director.ResetGame(gameId, now);
             if (Settings.VoiceEnabled) ch.Director.Push(EventFeed.Start(gameId, 0), now);
@@ -254,9 +290,10 @@ public sealed class OnlineHosts : IOnlineHosts
         d.UseWriter = WriterUsable(ch, now);
         d.BanterOn = _phase is HostsPhase.Lobby or HostsPhase.Playing;
         d.BanterSetting = _phase == HostsPhase.Playing ? BanterPool.Setting.Round : BanterPool.Setting.Between;
-        if (!speaking) Trivia(ch, now);
-        d.QueueBusy = ch.Queue.Busy;
-        var req = d.Poll(now, speaking, ch.SpeakingBanter);
+        // a banter exchange half spoken does not hold a call back: a major event cuts it (BanterCaps.MajorCutsBanter)
+        d.QueueBusy = ch.Queue.MomentBusy;
+        if (!speaking && _phase == HostsPhase.Lobby) LobbyTalk(ch, now);
+        var req = d.Poll(now, speaking, ch.SpeakingBanter, ch.SpeakingChatter);
         if (req is not null)
         {
             if (req.IsPlayByPlay) ch.Queue.Interrupted();
@@ -267,42 +304,136 @@ public sealed class OnlineHosts : IOnlineHosts
         {
             // the browser podium reveals each place once the hosts have built up to it
             while (ch.PodiumNextReveal >= 1 && !show.HoldsReveal(ch.PodiumNextReveal, now)) show.Revealed(ch.PodiumNextReveal--, now);
-            if (show.Next(now, speaking) is { } pl) { SayQueued(ch, pl, now, LineKind.Moment); return; }
+            if (show.Next(now, speaking) is { } pl) { SayQueued(ch, pl, now, LineKind.Moment, HostsLineSource.Standings); return; }
         }
         if (ch.Queue.Next(now, speaking, d.WantsBanter(now, speaking)) is { } line)
         {
-            SayQueued(ch, line, now, ch.Queue.LastKind == LineQueue.ItemKind.Moment ? LineKind.Moment : LineKind.Banter);
+            SayQueued(ch, line, now, ch.Queue.LastKind == LineQueue.ItemKind.Moment ? LineKind.Moment : LineKind.Banter, SourceOfTag(ch.Queue.LastTag));
             return;
         }
         MaybeWriteBanter(ch, now);
     }
 
-    private void SayQueued(HostsChannel ch, BanterLine line, double now, LineKind kind)
+    private void SayQueued(HostsChannel ch, BanterLine line, double now, LineKind kind, string source)
     {
         if (!ch.Validator.Check(line.Text, playByPlay: false).Ok) { _skipped++; return; }
         ch.Director.Remember(line.Text);
-        ch.Start(new SpeechRequest(line.Seat, line.Text, line.Delivery ?? Delivery.Lively, false) { CreatedAt = now, Laugh = line.Laugh, Kind = kind }, now, this);
+        if (source is HostsLineSource.Banter or HostsLineSource.WriterBanter or HostsLineSource.Evergreen or HostsLineSource.Record)
+            ch.Director.NoteBanter(now);        // chatter of the caller's own counts towards the director's caps
+        ch.Start(new SpeechRequest(line.Seat, line.Text, line.Delivery ?? Delivery.Lively, false) { CreatedAt = now, Laugh = line.Laugh, Kind = kind }, now, this, source);
     }
 
-    /// <summary>In the lobby without the writer: now and then a host shares a piece of evergreen trivia and the other reacts.</summary>
+    // the queue's item tags: the moments' FactsName, or the tag given with AddBanter
+    internal const string TriviaTag = "trivia", WriterTag = "writer", WelcomeTag = "player joins", RecordTag = "record";
+
+    private static string SourceOfTag(string tag) => tag switch
+    {
+        TriviaTag => HostsLineSource.Evergreen,
+        WriterTag => HostsLineSource.WriterBanter,
+        WelcomeTag => HostsLineSource.Welcome,
+        RecordTag => HostsLineSource.Record,
+        "before a minigame" => HostsLineSource.Intro,
+        "round result" => HostsLineSource.Standings,
+        "banter" => HostsLineSource.Banter,
+        _ => HostsLineSource.Standings,
+    };
+
+    /// <summary>
+    /// The lobby, kart pick and practice talk (light and infrequent, about the room): who just came in (with their record when
+    /// they have one), then within the lobby cap (<see cref="HostsSettings.LobbyChatGapSeconds"/>) a present player's record, or
+    /// now and then (<see cref="HostsSettings.TriviaGapSeconds"/>, without the writer) a piece of evergreen trivia never said
+    /// before while people have been online. Otherwise the director's own short exchange, under the same cap.
+    /// </summary>
+    private void LobbyTalk(HostsChannel ch, double now)
+    {
+        var d = ch.Director;
+        if (ch.Queue.Count > 0) return;
+        Welcome(ch, now);
+        if (ch.Queue.Count > 0 || !d.BanterAllowed(now, false)) return;
+        if (RecordChat(ch, now) || d.UseWriter) return;
+        Trivia(ch, now);
+    }
+
+    /// <summary>The players who came in a moment ago (still here) are welcomed together; with a record, the other host mentions it.</summary>
+    private void Welcome(HostsChannel ch, double now)
+    {
+        _joined.RemoveAll(j => !_roster.Any(p => GreetKey(p) == GreetKey(j.Player)));
+        if (_joined.Count == 0 || now - _joined[0].At < WelcomeDelay || now - _lastWelcome < WelcomeGap) return;
+        if (ch.Director.Air.Silence(now) < Director.CallSilence) return;
+        var who = _joined.Take(3).Select(j => j.Player).ToList();
+        _joined.RemoveRange(0, who.Count);
+        _lastWelcome = now;
+        foreach (var c in _channels.Values)
+        {
+            var plan = MomentPlans.Plan(new Moment(MomentKind.Welcome, who.Select(p => p.Name.Trim()).ToList()), c.Lang, PartySetup.None, null, _rng);
+            var rec = who.Select(p => (p, Line: RecordOf(p) is { } r ? RecordLine(c.Lang, p.Name.Trim(), r) : null)).FirstOrDefault(x => x.Line is not null);
+            if (rec.Line is not null)
+            {
+                _recordSaid.Add(GreetKey(rec.p));
+                plan = plan with { Fallback = [new BanterLine(HostSeat.Colour, rec.Line, Delivery.Lively)] };
+            }
+            plan = MomentPlans.Orient(plan, c.Director.Air.Lead());
+            c.Queue.AddMoment(plan with { Writer = false }, now, false);
+        }
+    }
+
+    private PlayerRecord? RecordOf(HostsPlayer p) => !p.IsBot && p.PlayerKey.Length > 0 ? _records.GetValueOrDefault(p.PlayerKey) : null;
+
+    /// <summary>Lobby chatter about a player in the room: their record (once a rotation each).</summary>
+    private bool RecordChat(HostsChannel ch, double now)
+    {
+        foreach (var p in _roster.Where(p => !p.IsBot && !p.Filler && !_recordSaid.Contains(GreetKey(p))))
+        {
+            if (RecordOf(p) is not { } r || RecordLine(ch.Lang, p.Name.Trim(), r) is not { } text || !ch.Validator.Check(text, false).Ok) continue;
+            _recordSaid.Add(GreetKey(p));
+            ch.Queue.AddMoment(new MomentPlan(MomentKind.Welcome, [new BanterLine(ch.Director.Air.Lead(), text, Delivery.Lively)], [], false, 0, 20,
+                RecordTag, new Dictionary<string, object?>()), now, false);
+            ch.Director.NoteBanter(now);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>One line on a player's record from the store (null when there is nothing to say). Chinese lines spell numbers out.</summary>
+    internal static string? RecordLine(string lang, string name, PlayerRecord r)
+    {
+        if (r.GamesPlayed <= 0) return null;
+        bool en = lang == "en";
+        string N(int n) => en ? n.ToString(System.Globalization.CultureInfo.InvariantCulture) : ChineseNumber.From(n);
+        static string Ord(int n) => n + (n % 100 is 11 or 12 or 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" });
+        if (r.Wins > 0)
+            return en ? $"{name} has {N(r.Wins)} {(r.Wins == 1 ? "win" : "wins")} in {N(r.GamesPlayed)} {(r.GamesPlayed == 1 ? "game" : "games")} so far. One to watch!"
+                      : $"{name}已經玩了{N(r.GamesPlayed)}場，拿過{N(r.Wins)}次冠軍，大家要小心！";
+        if (r.Podiums > 0)
+            return en ? $"{name} has made the top three {N(r.Podiums)} {(r.Podiums == 1 ? "time" : "times")} so far. Can they win one tonight?"
+                      : $"{name}已經上過{N(r.Podiums)}次前三名，今天能不能拿下冠軍？";
+        if (r.BestRank > 0)
+            return en ? $"{name}'s best so far is {Ord(r.BestRank)} place. Time to beat it!" : $"{name}目前最好的成績是第{N(r.BestRank)}名，今天來挑戰看看！";
+        return en ? $"{name} has played {N(r.GamesPlayed)} games with us already!" : $"{name}已經跟我們玩了{N(r.GamesPlayed)}場了！";
+    }
+
+    /// <summary>Now and then a host shares a piece of evergreen trivia and the other reacts; never the same fact twice while people have been online.</summary>
     private void Trivia(HostsChannel ch, double now)
     {
         var d = ch.Director;
-        if (_phase != HostsPhase.Lobby || d.UseWriter || ch.Queue.Count > 0 || now - ch.LastTriviaAt < TriviaGap) return;
-        if (d.Air.Silence(now) < Director.QuietSeconds || d.Air.Share(now) >= Director.BanterStartShare) return;
-        var facts = _evergreen.Eligible(ch.Lang, DateTimeOffset.Now);
+        if (now - ch.LastTriviaAt < Settings.TriviaGapSeconds) return;
+        var facts = _evergreen.Eligible(ch.Lang, DateTimeOffset.Now).Where(f => !ch.TriviaUsed.Contains(f.Text)).ToList();
         if (facts.Count == 0) return;
-        ch.LastTriviaAt = now;
         bool en = ch.Lang == "en";
-        for (int tries = 0; tries < Math.Min(4, facts.Count); tries++)
+        foreach (var f in facts.OrderBy(_ => _rng.Next()).Take(4))
         {
-            string fact = facts[ch.TriviaIndex++ % facts.Count].Text;
-            string open = (en ? TriviaLeadEn[_rng.Next(TriviaLeadEn.Length)] + " " : TriviaLeadZh[_rng.Next(TriviaLeadZh.Length)]) + fact;
-            string reply = en ? TriviaReplyEn[_rng.Next(TriviaReplyEn.Length)] : TriviaReplyZh[_rng.Next(TriviaReplyZh.Length)];
+            ch.TriviaUsed.Add(f.Text);
+            string open = (en ? TriviaLeadEn[_rng.Next(TriviaLeadEn.Length)] + " " : TriviaLeadZh[_rng.Next(TriviaLeadZh.Length)]) + f.Text;
             if (!ch.Validator.Check(open, false).Ok) continue;
+            var replies = en ? TriviaReplyEn : TriviaReplyZh;
+            int ri = _rng.Next(replies.Length);
+            if (ri == ch.LastTriviaReply) ri = (ri + 1) % replies.Length;
+            ch.LastTriviaReply = ri;
+            ch.LastTriviaAt = now;
             var lead = d.Air.Lead();
-            ch.Queue.AddMoment(new MomentPlan(MomentKind.Welcome, [new BanterLine(lead, open), new BanterLine(Airtime.Other(lead), reply)], [], false, 0, 30,
-                "trivia", new Dictionary<string, object?>()), now, false);
+            ch.Queue.AddMoment(new MomentPlan(MomentKind.Welcome, [new BanterLine(lead, open), new BanterLine(Airtime.Other(lead), replies[ri])], [], false, 0, 30,
+                TriviaTag, new Dictionary<string, object?>()), now, false);
+            d.NoteBanter(now);
             return;
         }
     }
@@ -446,6 +577,8 @@ public sealed class OnlineHosts : IOnlineHosts
         var d = ch.Director;
         if (!d.UseWriter || ch.WriterInFlight || ch.Queue.BanterWaiting > 0 || now < ch.NextBanterAt) return;
         if (_phase is not (HostsPhase.Lobby or HostsPhase.Playing) || d.TalkShare(now) >= Director.BanterStartShare) return;
+        // the same caps as the canned banter: asked a little ahead, so its exchange is ready when the caps let it start
+        if (!d.CapsAllow(now, WriterLead)) return;
         if (!_roster.Any(p => !p.IsBot)) return;
         bool en = ch.Lang == "en";
         string moment = _phase == HostsPhase.Lobby ? (en ? "lobby chat" : "大廳閒聊") : (en ? "quiet stretch during the game" : "比賽中的空檔");
@@ -458,7 +591,7 @@ public sealed class OnlineHosts : IOnlineHosts
         int epoch = ch.Epoch;
         RunWriter(ch, Facts(ch, moment, facts, _phase == HostsPhase.Playing ? _gameId : null), null, (r, at) =>
         {
-            if (r.Ok && ch.Epoch == epoch) ch.Queue.AddBanter(r.Lines, at);
+            if (r.Ok && ch.Epoch == epoch) ch.Queue.AddBanter(r.Lines, at, tag: WriterTag);
         });
     }
 

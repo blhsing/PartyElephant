@@ -1,6 +1,6 @@
 # Party Elephant: one-command release build. Pure ASCII (Windows PowerShell 5.1 and PowerShell 7).
 #
-#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 [-ServerOnly] [-AllowMissingIcon]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 [-ServerOnly] [-AllowMissingIcon] [-NoGiftPrice]
 #       [-SkipServer] [-SkipGame] [-NoInstaller] [-GodotTimeoutMinutes 30]
 #
 # Steps (all output under build\ and dist\, both git-ignored):
@@ -25,6 +25,7 @@ param(
     [switch]$SkipServer,
     [switch]$SkipGame,
     [switch]$NoInstaller,
+    [switch]$NoGiftPrice,
     [int]$GodotTimeoutMinutes = 30
 )
 $ErrorActionPreference = 'Stop'
@@ -132,6 +133,45 @@ Step 'server: models (tools\fetch-models.ps1) -> build\server\models'
 if ($LASTEXITCODE -ne 0) { Fail "tools\fetch-models.ps1 failed ($LASTEXITCODE)" }
 & robocopy (Join-Path $root 'models') (Join-Path $serverOut 'models') *.onnx /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
 if ($LASTEXITCODE -ge 8) { Fail "copying models\ failed ($LASTEXITCODE)" }
+
+# AI gift prices (docs\GIFT_PRICE_PLAN.md): the server runs tools\gift-price\price.mjs with a portable Node, and the script
+# runs the codex.exe of @openai/codex-sdk with this Windows user's Codex login (~\.codex). Shipped as server\gift-price\ with
+# the repo layout mirrored (node.exe, tools\gift-price\*, tools\codex-driver\node_modules\@openai\codex-win32-x64\vendor\...),
+# so the script finds codex.exe as it does in the repo. Missing pieces only warn: the server's start-up check then turns
+# prices off for the game (host note on the TV). -NoGiftPrice leaves the bundle out (about 470 MB unpacked).
+if ($NoGiftPrice) { Step 'server: gift price bundle skipped (-NoGiftPrice)' }
+else {
+    Step 'server: gift price bundle (portable Node + tools\gift-price + codex.exe) -> build\server\gift-price'
+    $gp = Join-Path $serverOut 'gift-price'
+    # a git worktree (.claude\worktrees\x) has no .local and no node_modules: the main checkout's
+    $bases = @($root)
+    if ($root -match '^(.*)[\\/]\.claude[\\/]worktrees[\\/][^\\/]+$') { $bases += $Matches[1] }
+    $node = $null; $vendor = $null
+    foreach ($b in $bases) {
+        if (-not $node -and (Test-Path -LiteralPath (Join-Path $b '.local\tools'))) {
+            $node = Get-ChildItem -LiteralPath (Join-Path $b '.local\tools') -Directory -Filter 'node-v*-win-x64' -ErrorAction SilentlyContinue |
+                Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName 'node.exe' } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        }
+        $v = Join-Path $b 'tools\codex-driver\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc'
+        if (-not $vendor -and (Test-Path -LiteralPath (Join-Path $v 'bin\codex.exe'))) { $vendor = $v }
+    }
+    $script = Join-Path $root 'tools\gift-price\price.mjs'
+    if (-not $node -or -not $vendor -or -not (Test-Path -LiteralPath $script)) {
+        Write-Warning ("gift price bundle incomplete (node: {0}, codex.exe: {1}, price.mjs: {2}): AI prices will be off on this install" -f `
+            [bool]$node, [bool]$vendor, (Test-Path -LiteralPath $script))
+    } else {
+        Reset-Dir $gp
+        Copy-Item -LiteralPath $node -Destination (Join-Path $gp 'node.exe') -Force
+        $gpScripts = Join-Path $gp 'tools\gift-price'
+        New-Item -ItemType Directory -Force -Path $gpScripts | Out-Null
+        foreach ($f in 'price.mjs', 'prompt.md', 'schema.json') { Copy-Item -LiteralPath (Join-Path $root "tools\gift-price\$f") -Destination $gpScripts -Force }
+        $gpVendor = Join-Path $gp 'tools\codex-driver\node_modules\@openai\codex-win32-x64\vendor\x86_64-pc-windows-msvc'
+        & robocopy $vendor $gpVendor /E /XD voice /NFL /NDL /NJH /NJS /NP /R:1 /W:1 | Out-Null
+        if ($LASTEXITCODE -ge 8) { Fail "copying codex.exe failed ($LASTEXITCODE)" }
+        $mb = (Get-ChildItem -LiteralPath $gp -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
+        Write-Host ("  node {0}, codex {1}, {2:N0} MB" -f $node, (Join-Path $vendor 'bin\codex.exe'), $mb)
+    }
+}
 # Safety: the installer runs `--pe-net-setup install` elevated. A server that does not handle the switch first thing
 # would start the whole game server (hotspot, port 80) and the installer would wait forever. Usage = exit 2.
 Step 'server: checking that --pe-net-setup is handled before startup'

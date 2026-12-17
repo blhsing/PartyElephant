@@ -233,8 +233,8 @@ public class WriterToggleTests
         var (rig, model, history) = await Lobby(writer: false);
         using var _ = rig;
         Assert.Equal(0, model.Calls);
-        Assert.Equal(0, history.Calls);
-        Assert.NotEmpty(rig.Said);                       // canned banter or trivia fills the lobby
+        Assert.Equal(3, history.Calls);                  // the store's records (local) are read for the welcome lines, the humans only
+        Assert.NotEmpty(rig.Said);                       // welcomes, records, canned banter or trivia fill the lobby
         Assert.DoesNotContain(rig.Said, s => s.Say.Text.StartsWith("今天大家都來練習了"));
         Assert.Equal("off", rig.Hosts.Health().Writer);
     }

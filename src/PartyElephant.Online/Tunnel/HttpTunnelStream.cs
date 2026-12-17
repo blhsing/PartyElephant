@@ -136,7 +136,13 @@ public sealed class HttpTunnelStream : Stream
         _up.Fail();
         _stop.Cancel();
         _down.Complete();
+        _endedSignal.TrySetResult();
     }
+
+    private readonly TaskCompletionSource _endedSignal = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Completes when the session is over (<see cref="EndReason"/>). Kestrel can take a while to notice on its own while
+    /// long-lived streams (WebSockets) are open on the connection, so the listener aborts the connection then.</summary>
+    public Task Ended => _endedSignal.Task;
 
     // ---------------------------------------------------------------- client → front
 

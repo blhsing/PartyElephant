@@ -1,0 +1,6 @@
+{
+  "_note": "Human marking for arm D (gpt-6.2-sol low), same rules as ../2026-12-17/marks.json. Gift 10: 'gold embossed candle holder x2' (confidence 0.28, dropped by the post-check) is the wrong product.",
+  "D:1": [{ "p": 0, "id": true }],
+  "D:2": [{ "p": 0, "id": true }],
+  "D:10": [{ "p": 0, "id": false }]
+}

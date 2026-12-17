@@ -162,6 +162,8 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         lifetime.ApplicationStopping.Register(() => CloseAllConnections("shutdown"));
         // Gift photo auto-crop on its own worker thread (model in models\, shipped next to the server).
         Cropper = new PartyElephant.Server.Photos.GiftCropper(photos, options.ResolveModel(PartyElephant.Server.Photos.SaliencyModel.FileName), log);
+        // Gift price lookups (docs/GIFT_PRICE_PLAN.md): portable Node + tools\gift-price\price.mjs + codex.exe, 2 at a time.
+        Pricer = CreatePricer(options, data, photos, log);
     }
 
     // ------------------------------------------------------------------ auto-crop
@@ -272,6 +274,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
         InitTmc(log);
         Session = CreateInitialSession();
         _lastRequireTmc = Session.Settings.RequireTmcAuth;
+        _lastGiftPrices = Session.Settings.GiftPrices;
         RefreshGiftCropMap();
         Network.StatusChanged += s => Post(() => BroadcastDisplays(NetMessage(s)));
     }
@@ -351,6 +354,7 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
     {
         if (!_shuttingDown) CloseAllConnections("shutdown");
         (Cropper as IDisposable)?.Dispose();
+        Pricer?.Dispose();
         Outbox.Dispose();
         await base.StopAsync(cancellationToken);
         try { _data.WriteAutosave(Session.ToJson("autosave")); } catch (Exception ex) { _log.LogWarning(ex, "final autosave failed"); }
@@ -500,9 +504,11 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
             case "settingsChanged":
                 try { _data.SaveSettings(Session.Settings); }
                 catch (Exception ex) { _log.LogError(ex, "settings write failed"); }
+                OnPriceSettingMaybeChanged();
                 break;
-            case "giftCropped" or "photoAdded" or "restored":
+            case "giftCropped" or "photoAdded" or "restored" or "giftPriced" or "giftPriceHidden":
                 RefreshGiftCropMap();
+                if (e.Name == "restored" && Session.State.WhiteElephant is not null && PriceSelfTest()) RequeuePrices(includeFailed: false);
                 // History already written (late crop, or the host toggled after the end): keep it in sync.
                 if (e.Name != "restored" && Session.Phase == Phase.Finished && !Session.State.Demo)
                     try { _data.WriteHistory(Session.BuildHistory()); }
@@ -510,6 +516,9 @@ public sealed partial class GameHost : BackgroundService, IPhoneLinkSink
                 break;
             case "newGame":
                 Raise(() => GameReset?.Invoke());
+                break;
+            case "whiteElephantStarted":
+                PriceSelfTest();
                 break;
             case "roundResults":
                 try { QueueRoundUpload(); }   // TMC players only; nothing otherwise

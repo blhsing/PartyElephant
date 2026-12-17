@@ -90,7 +90,9 @@ public sealed class WsPipe
             if (_closeReason is not null && _ws.State == WebSocketState.Open)
             {
                 await _ws.CloseOutputAsync((WebSocketCloseStatus)_closeCode, _closeReason, CancellationToken.None);
-                _cts.Cancel();
+                // the receive loop ends with the peer's answering close; cancelling it at once aborts the socket, and the
+                // close frame (its code) could be lost on the way
+                _cts.CancelAfter(TimeSpan.FromSeconds(2));
             }
         }
         catch (OperationCanceledException) { }

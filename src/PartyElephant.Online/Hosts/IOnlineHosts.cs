@@ -1,3 +1,4 @@
+using PartyElephant.Core.Broadcast;
 using PartyElephant.Core.Minigames;
 
 namespace PartyElephant.Online.Hosts;
@@ -54,11 +55,32 @@ public interface IOnlineHosts : IDisposable
 /// <param name="VoiceEnabled">The admin's voice switch (contract <c>voiceEnabled</c>): off = no lines, nothing sent to the speech service.</param>
 /// <param name="WriterEnabled">The paid writer (contract <c>writerEnabled</c>, default false): generated banter and player-record talk.</param>
 /// <param name="Languages">The commentary languages ("zh-TW", "en"); each runs its own pair of hosts. Default zh-TW only.</param>
-public sealed record HostsSettings(bool VoiceEnabled = true, bool WriterEnabled = false, IReadOnlyList<string>? Languages = null)
+/// <param name="BanterQuietSeconds">During a round, banter (the canned exchanges and the writer's) only after this many seconds without a notable event (0 = off).</param>
+/// <param name="BanterGapSeconds">During a round, at most one banter exchange per this many seconds (0 = off).</param>
+/// <param name="LobbyChatGapSeconds">In the lobby and practice, chatter (banter, trivia, a player's record) at most once per this many seconds (0 = off).</param>
+/// <param name="TriviaGapSeconds">Evergreen trivia at most once per this many seconds (never the same fact twice while people are online).</param>
+public sealed record HostsSettings(bool VoiceEnabled = true, bool WriterEnabled = false, IReadOnlyList<string>? Languages = null,
+    double BanterQuietSeconds = HostsSettings.DefaultBanterQuiet, double BanterGapSeconds = HostsSettings.DefaultBanterGap,
+    double LobbyChatGapSeconds = HostsSettings.DefaultLobbyChatGap, double TriviaGapSeconds = HostsSettings.DefaultTriviaGap)
 {
+    public const double DefaultBanterQuiet = 15, DefaultBanterGap = 55, DefaultLobbyChatGap = 45, DefaultTriviaGap = 240;
+
+    /// <summary>Routine events (overtakes in the pack, item hits) within ten seconds that make a busy stretch: no banter over it (see <see cref="BanterCaps.BurstEvents"/>).</summary>
+    public int BurstEvents { get; init; } = 15;
+
+    /// <summary>The "busy stretch" summary lines (a handful of canned phrases) at most once per this many seconds.</summary>
+    public double SummaryGapSeconds { get; init; } = 80;
+
     public IReadOnlyList<string> Langs => Languages is { Count: > 0 } l
         ? l.Select(x => x == "en" ? "en" : "zh-TW").Distinct().ToList()
         : ["zh-TW"];
+
+    /// <summary>The director's caps (a major event always cuts banter online).</summary>
+    public BanterCaps Caps => new()
+    {
+        PlayQuietSeconds = Math.Max(0, BanterQuietSeconds), PlayGapSeconds = Math.Max(0, BanterGapSeconds),
+        BetweenGapSeconds = Math.Max(0, LobbyChatGapSeconds), MajorCutsBanter = true, BurstEvents = BurstEvents, SummaryGapSeconds = SummaryGapSeconds,
+    };
 }
 
 /// <summary>One player in the room. <paramref name="PlayerKey"/> is the store's key (<c>tmc:&lt;employeeId&gt;</c>).</summary>
@@ -74,11 +96,40 @@ public sealed record HostsRound(string GameId, int Round, IReadOnlyList<HostsSta
 public sealed record HostsStanding(int PlayerId, string Name, int Rank, int Points, bool IsBot = false, bool Filler = false);
 
 /// <summary>A line to send: <c>{t:'say', seat:'pbp'|'col', clip, text, ms, lang, name}</c>. <paramref name="Cut"/>: it cuts the line before it.
-/// <paramref name="Name"/>: the speaking host's display name in <paramref name="Lang"/> (its voice's label in voices.json), for the TV view's caption chip.</summary>
-public sealed record HostsSay(string Lang, string Seat, string Clip, string Text, int Ms, bool Cut = false, string? Name = null)
+/// <paramref name="Name"/>: the speaking host's display name in <paramref name="Lang"/> (its voice's label in voices.json), for the TV view's caption chip.
+/// <paramref name="Source"/>: what the line is (<see cref="HostsLineSource"/>), for the stats and the pacing measurements; never sent.</summary>
+public sealed record HostsSay(string Lang, string Seat, string Clip, string Text, int Ms, bool Cut = false, string? Name = null, string? Source = null)
 {
     /// <summary>The wire message (the transport serialises it as is).</summary>
     public object Message => new { t = "say", seat = Seat, clip = Clip, text = Text, ms = Ms, lang = Lang, cut = Cut ? true : (bool?)null, name = Name };
+}
+
+/// <summary>What a line said by the hosts was (<see cref="HostsSay.Source"/>).</summary>
+public static class HostsLineSource
+{
+    /// <summary>An event call (a lead change, a crash, the start, the winner ...).</summary>
+    public const string Call = "call";
+    /// <summary>The other host's answer to a call (a reaction, a play review, a tease of a wasted item).</summary>
+    public const string Reaction = "reaction";
+    /// <summary>A summary of a busy stretch of routine events.</summary>
+    public const string Summary = "summary";
+    /// <summary>The "up next" lines before a game (its name and a tip).</summary>
+    public const string Intro = "intro";
+    /// <summary>A player joined: the welcome, with their record when there is one.</summary>
+    public const string Welcome = "welcome";
+    /// <summary>A player's record from the store.</summary>
+    public const string Record = "record";
+    /// <summary>The ranking screen and the podium: the winner, the standings, the champions.</summary>
+    public const string Standings = "standings";
+    /// <summary>A canned banter exchange (tips, jokes, chat).</summary>
+    public const string Banter = "banter";
+    /// <summary>The paid writer's banter.</summary>
+    public const string WriterBanter = "writer";
+    /// <summary>A piece of evergreen trivia and the other host's answer.</summary>
+    public const string Evergreen = "evergreen";
+
+    /// <summary>Tied to the play: the events, the standings, the players and their records, the game coming up.</summary>
+    public static bool IsGame(string? s) => s is Call or Reaction or Summary or Intro or Welcome or Record or Standings;
 }
 
 public sealed record HostsHealth(

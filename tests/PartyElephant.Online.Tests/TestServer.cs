@@ -5,6 +5,7 @@ using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Configuration;
@@ -46,42 +47,79 @@ public static class TestPaths
         Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "pe-online-tests", Guid.NewGuid().ToString("N"))).FullName;
 }
 
+/// <summary>Which host runs the game in <see cref="TestServer"/>.</summary>
+public enum TestHost
+{
+    /// <summary>The standalone service (<see cref="OnlineApp.Build"/>: the Windows service on aiservices).</summary>
+    Standalone,
+    /// <summary>The Azure app with <c>Online:Mode=local</c> (<see cref="PartyElephant.Cloud.CloudApp.Build"/>), the store on its own
+    /// "local disk" folder with snapshots in the data folder, as on App Service.</summary>
+    Cloud,
+}
+
 /// <summary>The whole service on a free localhost port with a temporary data folder and a fake directory.</summary>
 public sealed class TestServer : IAsyncDisposable
 {
     public WebApplication App { get; }
     public FakeDirectory Directory { get; }
     public string DataDir { get; }
+    public string? StoreDir { get; }
     public Uri BaseUri { get; }
+    public TestHost Kind { get; }
+    /// <summary>Keep the data and store folders on dispose (restart tests).</summary>
+    public bool KeepData { get; set; }
     public const string HostKey = "test-host-key";
 
-    private TestServer(WebApplication app, string dataDir, Uri baseUri, FakeDirectory fake) { App = app; DataDir = dataDir; BaseUri = baseUri; Directory = fake; }
+    /// <summary>The host every test runs on: <c>PE_ONLINE_TEST_HOST=cloud</c> runs the whole suite inside the Cloud app.</summary>
+    public static TestHost DefaultHost =>
+        string.Equals(Environment.GetEnvironmentVariable("PE_ONLINE_TEST_HOST"), "cloud", StringComparison.OrdinalIgnoreCase) ? TestHost.Cloud : TestHost.Standalone;
 
-    public static async Task<TestServer> StartAsync(string? onlineSettingsJson = null)
+    private TestServer(WebApplication app, string dataDir, string? storeDir, Uri baseUri, FakeDirectory fake, TestHost kind)
+    { App = app; DataDir = dataDir; StoreDir = storeDir; BaseUri = baseUri; Directory = fake; Kind = kind; }
+
+    public static Task<TestServer> StartAsync(string? onlineSettingsJson = null) => StartAsync(DefaultHost, onlineSettingsJson);
+
+    public static async Task<TestServer> StartAsync(TestHost kind, string? onlineSettingsJson = null, string? dataDir = null, string? storeDir = null,
+        IDictionary<string, string?>? extra = null)
     {
-        var dataDir = TestPaths.NewDataDir();
+        dataDir ??= TestPaths.NewDataDir();
         if (onlineSettingsJson is not null) File.WriteAllText(Path.Combine(dataDir, "online-settings.json"), onlineSettingsJson);
         var fake = new FakeDirectory();
-        var app = OnlineApp.Build([], b =>
+        var settings = new Dictionary<string, string?>
         {
-            b.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["Online:DataDir"] = dataDir,
-                ["Online:Url"] = "http://127.0.0.1:0",
-                ["Online:WebRoot"] = Path.Combine(dataDir, "no-web"),
-                ["Online:ModelsRoot"] = Path.Combine(dataDir, "no-models"),
-                ["Online:AdminRoot"] = Path.Combine(dataDir, "no-admin"),
-                ["Online:Fresh"] = "true",
-                ["Cookie:Key"] = "test-cookie-key",
-                ["Host:Key"] = HostKey,
-                ["Hosts:Enabled"] = "false",
-            });
+            ["Online:DataDir"] = dataDir,
+            ["Online:Url"] = "http://127.0.0.1:0",
+            ["Online:WebRoot"] = Path.Combine(dataDir, "no-web"),
+            ["Online:ModelsRoot"] = Path.Combine(dataDir, "no-models"),
+            ["Online:AdminRoot"] = Path.Combine(dataDir, "no-admin"),
+            ["Online:Fresh"] = "true",
+            ["Cookie:Key"] = "test-cookie-key",
+            ["Host:Key"] = HostKey,
+            ["Hosts:Enabled"] = "false",
+        };
+        if (kind == TestHost.Cloud)
+        {
+            storeDir ??= TestPaths.NewDataDir();
+            settings["Online:Mode"] = "local";
+            settings["Online:StoreDir"] = storeDir;
+            settings["Tunnel:EventLog"] = Path.Combine(dataDir, "tunnel.log");
+        }
+        foreach (var (k, v) in extra ?? new Dictionary<string, string?>()) settings[k] = v;
+        void Configure(WebApplicationBuilder b)
+        {
+            b.Configuration.AddInMemoryCollection(settings);
             b.Services.AddSingleton<IDirectoryClient>(fake);
             b.Logging.ClearProviders();
-        });
+        }
+        WebApplication app;
+        if (kind == TestHost.Cloud)
+        {
+            app = PartyElephant.Cloud.CloudApp.Build([], b => { b.WebHost.UseUrls("http://127.0.0.1:0"); Configure(b); });
+        }
+        else app = OnlineApp.Build([], Configure);
         await app.StartAsync();
         var addr = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-        var server = new TestServer(app, dataDir, new Uri(addr.TrimEnd('/') + "/PartyElephant/"), fake);
+        var server = new TestServer(app, dataDir, kind == TestHost.Cloud ? storeDir : null, new Uri(addr.TrimEnd('/') + "/PartyElephant/"), fake, kind);
         return server;
     }
 
@@ -112,7 +150,9 @@ public sealed class TestServer : IAsyncDisposable
         try { await App.StopAsync(); } catch { }
         await App.DisposeAsync();
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (KeepData) return;
         try { System.IO.Directory.Delete(DataDir, true); } catch { }
+        if (StoreDir is not null) try { System.IO.Directory.Delete(StoreDir, true); } catch { }
     }
 }
 

@@ -5,7 +5,8 @@
 #   - Files go only into site\partyelephant-app (Kudu VFS/zip API). The root app and other folders are never touched.
 #   - The site is never restarted. Only this app's own process is stopped (by name) while its files are replaced.
 #   - Site config: only virtualApplications is changed, and only by appending /PartyElephant when it is missing
-#     (read first, all existing entries sent back unchanged). No site-wide app settings are written: this app's own
+#     (read first, all existing entries sent back unchanged), plus, only with -SiteSettings, WebSockets and Always On switched
+#     from off to on. No site-wide app settings are written: this app's own
 #     settings go into site\partyelephant-app\appsettings.Local.json.
 #   - Afterwards /relay/health, /MusicGenerator/ and /MeetingPal/health are checked.
 #
@@ -20,6 +21,20 @@
 # through .local\roomb.ps1). The key stays in memory and in that file only; it is never printed, and the local copies in
 # publish\ are deleted after the upload. The other settings already in the deployed appsettings.Local.json (Cloud:HostKey)
 # are kept. -SkipTunnelKey deploys without touching the tunnel key.
+#
+# Party Elephant Online hosted in this app (docs/AZURE_GAME_SERVER_PLAN.md, src\PartyElephant.Cloud\CloudApp.cs):
+#   ... -OnlineMode local|tunnel   writes Online:Mode into appsettings.Local.json (local: this app runs the game; tunnel: forwards
+#                                  to aiservices, the default). With -ModeOnly nothing is published: only that setting changes and
+#                                  web.config is written back unchanged, which makes IIS restart this app's process (no kill).
+#   ... -OnlineSecrets             writes Cookie:Key and Host:Key from the inventory rows "PartyElephant online cookie key" and
+#                                  "PartyElephant online host key" on room b (the ones aiservices' secrets.json is built from).
+#   ... -OnlineSecretsFile <json>  takes Cookie:Key, Host:Key and Writer:* from a secrets.json-shaped file (e.g. a copy of
+#                                  aiservices' C:\ProgramData\AIServices\PartyElephantOnline\secrets.json, so sign-in cookies and the
+#                                  laptops' host key stay valid) into appsettings.Local.json. Directory:Key, Tts:Key and Internet:Key
+#                                  are ignored: the intranet bridge's aiservices end adds those. Values are never printed.
+#   ... -EnableBridge              writes Bridge:Enabled=true (the intranet bridge on the tunnel key).
+#   ... -SiteSettings              turns on WebSockets and Always On for the site if they are off (read first; only those two
+#                                  properties are sent). Without it they are only reported.
 param(
     [string]$ResourceGroup = "OfficialWebsite",
     [string]$Site = "test-officialWebSite",
@@ -32,7 +47,13 @@ param(
     [string]$CredentialsPath = 'D:\source\credentials\README.md',   # on room b
     [string]$RoomB = (Join-Path $PSScriptRoot "..\.local\roomb.ps1"),
     [switch]$SkipTunnelKey,
-    [switch]$SkipVerify
+    [switch]$SkipVerify,
+    [ValidateSet("", "local", "tunnel")][string]$OnlineMode = "",
+    [switch]$ModeOnly,
+    [switch]$OnlineSecrets,
+    [switch]$EnableBridge,
+    [string]$OnlineSecretsFile,
+    [switch]$SiteSettings
 )
 $ErrorActionPreference = "Stop"
 $repo = (Resolve-Path "$PSScriptRoot\..").Path
@@ -65,19 +86,21 @@ function Assert-Neighbours([string]$when) {
     return ($relay -eq 200 -and $mg -eq 200 -and $mp -eq 200)
 }
 
-# The tunnel key from the inventory row on room b (cell 6, as AIServicesPortal deploy\internet-front reads it). Returned in memory only.
-function Get-TunnelKey {
-    if (-not (Test-Path -LiteralPath $RoomB)) { throw "No room b helper at $RoomB (needed for the tunnel key; or pass -SkipTunnelKey)" }
+# A key from an inventory row on room b (cell 6, as AIServicesPortal deploy\internet-front reads it). Returned in memory only.
+function Get-InventoryKey([string]$rowName) {
+    if (-not (Test-Path -LiteralPath $RoomB)) { throw "No room b helper at $RoomB (needed for '$rowName')" }
     $remote = @"
-`$row = [IO.File]::ReadAllLines('$CredentialsPath', [Text.Encoding]::UTF8) | Where-Object { `$_.StartsWith('| $TunnelKeyRow |') } | Select-Object -First 1
+`$row = [IO.File]::ReadAllLines('$CredentialsPath', [Text.Encoding]::UTF8) | Where-Object { `$_.StartsWith('| $rowName |') } | Select-Object -First 1
 if (-not `$row) { 'NOROW' } else { 'KEY:' + `$row.Split('|')[6].Trim() }
 "@
     $out = @(& $RoomB -Command $remote)
-    if ($out -contains 'NOROW') { throw "No '$TunnelKeyRow' row in $CredentialsPath on room b (add it, or pass -SkipTunnelKey)" }
+    if ($out -contains 'NOROW') { throw "No '$rowName' row in $CredentialsPath on room b" }
     $line = $out | Where-Object { "$_" -like "KEY:*" } | Select-Object -First 1
-    if (-not $line -or "$line".Length -lt 20) { throw "Could not read the tunnel key from room b (row '$TunnelKeyRow')" }
+    if (-not $line -or "$line".Length -lt 20) { throw "Could not read the key from room b (row '$rowName')" }
     return "$line".Substring(4)
 }
+
+function Get-TunnelKey { return Get-InventoryKey $TunnelKeyRow }
 
 # Sets $obj.$section.$name, keeping whatever else the section holds.
 function Set-Setting($obj, [string]$section, [string]$name, [string]$value) {
@@ -89,6 +112,58 @@ function Set-Setting($obj, [string]$section, [string]$name, [string]$value) {
     $s[$name] = $value
 }
 
+# The deployed appsettings.Local.json as an ordered table (empty when there is none yet); its values are never printed.
+function Get-DeployedSettings {
+    $settings = [ordered]@{}
+    try {
+        $deployed = Invoke-RestMethod -Uri "$Scm/api/vfs/site/$folder/appsettings.Local.json" -Headers $auth
+        if ($deployed -is [string]) { $deployed = $deployed | ConvertFrom-Json }
+        foreach ($p in $deployed.PSObject.Properties) { $settings[$p.Name] = $p.Value }
+        Write-Host "  keeping the deployed appsettings.Local.json sections: $(@($settings.Keys) -join ', ')"
+    }
+    catch { Write-Host "  no deployed appsettings.Local.json yet" }
+    return $settings
+}
+
+# Online:Mode and the game's secrets (Cookie:Key, Host:Key, Writer:*) from -OnlineSecretsFile; only the names are printed.
+function Add-OnlineSettings($settings) {
+    if ($OnlineMode) { Set-Setting $settings "Online" "Mode" $OnlineMode; Write-Host "  Online:Mode = $OnlineMode" }
+    # the intranet bridge (src\PartyElephant.Cloud\Bridge) on the tunnel key; a separate Bridge:Key would take precedence
+    if ($EnableBridge) { Set-Setting $settings "Bridge" "Enabled" "true"; Write-Host "  Bridge:Enabled = true" }
+    if ($OnlineSecrets) {
+        # the same rows deploy\online\Install-Online.ps1 puts into aiservices' secrets.json: sign-in cookies and the laptops' host key stay valid
+        Write-Host "== online keys (inventory rows on room b; not printed) =="
+        Set-Setting $settings "Cookie" "Key" (Get-InventoryKey 'PartyElephant online cookie key')
+        Set-Setting $settings "Host" "Key" (Get-InventoryKey 'PartyElephant online host key')
+        Write-Host "  Cookie:Key, Host:Key set"
+    }
+    if ($OnlineSecretsFile) {
+        if (-not (Test-Path -LiteralPath $OnlineSecretsFile)) { throw "-OnlineSecretsFile $OnlineSecretsFile not found" }
+        $src = Get-Content -Raw -LiteralPath $OnlineSecretsFile | ConvertFrom-Json
+        $taken = @()
+        foreach ($pair in @(@("Cookie", "Key"), @("Host", "Key"))) {
+            $sec = $src.($pair[0])
+            if ($sec -and $sec.($pair[1])) { Set-Setting $settings $pair[0] $pair[1] ([string]$sec.($pair[1])); $taken += "$($pair[0]):$($pair[1])" }
+        }
+        if ($src.Writer) { foreach ($p in $src.Writer.PSObject.Properties) { Set-Setting $settings "Writer" $p.Name ([string]$p.Value); $taken += "Writer:$($p.Name)" } }
+        Write-Host "  from the secrets file: $(if ($taken) { $taken -join ', ' } else { 'nothing' }) (Directory, Tts and Internet keys are left to the bridge)"
+        if ($taken -notcontains "Cookie:Key") { Write-Warning "no Cookie:Key in $OnlineSecretsFile : sign-ins would not survive a restart" }
+    }
+}
+
+function Save-SettingsFile($settings, [string]$path) {
+    [IO.File]::WriteAllText($path, ($settings | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+}
+
+# Waits until /api/health reports the wanted online mode (the app restarts with the new appsettings.Local.json).
+function Wait-OnlineMode([string]$mode) {
+    for ($i = 0; $i -lt 24; $i++) {
+        Start-Sleep 5
+        try { $h = Invoke-RestMethod -Uri "$PublicUrl$virtualPath/api/health" -TimeoutSec 60; if ($h.online -eq $mode) { return $true } } catch { }
+    }
+    return $false
+}
+
 Write-Host "== check neighbours before =="
 if (-not (Assert-Neighbours "before:")) { Write-Warning "a neighbour app is already unhealthy before this deploy" }
 
@@ -97,6 +172,28 @@ $token = & "$PSScriptRoot\Get-AzureToken.ps1"
 $auth = @{ Authorization = "Bearer $token" }
 
 $publish = Join-Path $repo "publish\partyelephant-azure"
+if ($ModeOnly) {
+    # cutover / rollback: one setting, no publish, no kill
+    if (-not $OnlineMode -and -not $OnlineSecrets -and -not $OnlineSecretsFile -and -not $EnableBridge) { throw "-ModeOnly needs -OnlineMode (and/or -OnlineSecrets, -OnlineSecretsFile)" }
+    Write-Host "== appsettings.Local.json: Online settings only =="
+    $settings = Get-DeployedSettings
+    Add-OnlineSettings $settings
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("pe-local-" + [guid]::NewGuid().ToString("N") + ".json")
+    try {
+        Save-SettingsFile $settings $tmp
+        Invoke-RestMethod -Method Put -Uri "$Scm/api/vfs/site/$folder/appsettings.Local.json" -Headers ($auth + @{ "If-Match" = "*" }) -InFile $tmp -ContentType "application/json" | Out-Null
+    }
+    finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force } }
+    Write-Host "== restart this app (web.config written back unchanged) =="
+    $wc = Invoke-WebRequest -UseBasicParsing -Uri "$Scm/api/vfs/site/$folder/web.config" -Headers $auth
+    Invoke-RestMethod -Method Put -Uri "$Scm/api/vfs/site/$folder/web.config" -Headers ($auth + @{ "If-Match" = "*" }) -Body $wc.Content -ContentType "application/xml" | Out-Null
+    if ($OnlineMode) {
+        if (Wait-OnlineMode $OnlineMode) { Write-Host "  $virtualPath/api/health reports online = $OnlineMode" }
+        else { throw "$virtualPath/api/health does not report online = $OnlineMode after 2 minutes: check %HOME%\LogFiles\partyelephant*" }
+    }
+    if (-not (Assert-Neighbours "after:")) { throw "a neighbour app does not answer after the change: check now" }
+    return
+}
 if ($StaticOnly) {
     Write-Host "== stage web/play =="
     $stage = Join-Path $repo "publish\partyelephant-static"
@@ -149,22 +246,21 @@ else {
     if (-not (Test-Path (Join-Path $publish "PartyElephant.Cloud.exe"))) { throw "PartyElephant.Cloud.exe missing from the publish output" }
     Get-ChildItem -LiteralPath $publish -Recurse -Filter *.pdb | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force }
     $localSettings = Join-Path $publish "appsettings.Local.json"
-    if ($HostKey -or -not $SkipTunnelKey) {
-        # start from the deployed file so a setting this run does not write (Cloud:HostKey) survives; its values are never printed
-        $settings = [ordered]@{}
-        try {
-            $deployed = Invoke-RestMethod -Uri "$Scm/api/vfs/site/$folder/appsettings.Local.json" -Headers $auth
-            if ($deployed -is [string]) { $deployed = $deployed | ConvertFrom-Json }
-            foreach ($p in $deployed.PSObject.Properties) { $settings[$p.Name] = $p.Value }
-            Write-Host "  keeping the deployed appsettings.Local.json sections: $(@($settings.Keys) -join ', ')"
-        }
-        catch { Write-Host "  no deployed appsettings.Local.json yet" }
+    if ($HostKey -or -not $SkipTunnelKey -or $OnlineMode -or $OnlineSecrets -or $OnlineSecretsFile -or $EnableBridge) {
+        # start from the deployed file so a setting this run does not write (Cloud:HostKey, Online:Mode, Cookie:Key ...) survives;
+        # its values are never printed
+        $settings = Get-DeployedSettings
         if ($HostKey) { Set-Setting $settings "Cloud" "HostKey" $HostKey }
         if (-not $SkipTunnelKey) {
             Write-Host "== tunnel key (inventory row '$TunnelKeyRow' on room b; not printed) =="
             Set-Setting $settings "Tunnel" "Key" (Get-TunnelKey)
         }
-        [IO.File]::WriteAllText($localSettings, ($settings | ConvertTo-Json -Depth 6), (New-Object Text.UTF8Encoding($false)))
+        Add-OnlineSettings $settings
+        Save-SettingsFile $settings $localSettings
+    }
+    else {
+        # a deploy that writes no setting must not drop the deployed file: the zip extract leaves files it does not carry alone
+        Write-Host "  appsettings.Local.json: the deployed file stays as it is"
     }
     $zip = Join-Path $repo "publish\partyelephant-azure.zip"
     New-Zip $publish $zip
@@ -216,6 +312,23 @@ else {
             if (-not ($after | Where-Object { $_.virtualPath -eq $a.virtualPath -and $_.physicalPath -eq $a.physicalPath })) { throw "virtual application $($a.virtualPath) changed unexpectedly" }
         }
     }
+
+    # Party Elephant Online in this app needs WebSockets (/online/ws) and Always On (the 60 Hz loop must not be unloaded when idle).
+    # Both are site-wide: reported always, changed only with -SiteSettings, and then only from off to on.
+    Write-Host "== site settings (WebSockets, Always On) =="
+    $web = (Invoke-RestMethod -Uri $configUrl -Headers $auth).properties
+    Write-Host "  webSocketsEnabled = $($web.webSocketsEnabled), alwaysOn = $($web.alwaysOn), numberOfWorkers = $($web.numberOfWorkers), use32BitWorkerProcess = $($web.use32BitWorkerProcess)"
+    $patch = @{}
+    if (-not $web.webSocketsEnabled) { $patch.webSocketsEnabled = $true }
+    if (-not $web.alwaysOn) { $patch.alwaysOn = $true }
+    if ($patch.Count -gt 0) {
+        if ($SiteSettings) {
+            Invoke-RestMethod -Method Patch -Uri $configUrl -Headers $auth -Body (@{ properties = $patch } | ConvertTo-Json -Depth 3) -ContentType "application/json" | Out-Null
+            $now = (Invoke-RestMethod -Uri $configUrl -Headers $auth).properties
+            Write-Host "  now: webSocketsEnabled = $($now.webSocketsEnabled), alwaysOn = $($now.alwaysOn)"
+        }
+        else { Write-Warning "off: $(@($patch.Keys) -join ', '). Party Elephant Online in this app needs them: run again with -SiteSettings" }
+    }
 }
 
 if (-not $SkipVerify) {
@@ -226,7 +339,12 @@ if (-not $SkipVerify) {
         try { $h = Invoke-RestMethod -Uri "$PublicUrl$virtualPath/api/health" -TimeoutSec 60; $ok = $h.ok -eq $true } catch { }
     }
     if (-not $ok) { throw "$virtualPath/api/health does not answer" }
-    Write-Host "  $virtualPath/api/health ok (version $($h.version))"
+    Write-Host "  $virtualPath/api/health ok (version $($h.version), online = $($h.online))"
+    if ($OnlineMode -and $h.online -ne $OnlineMode) { throw "$virtualPath/api/health reports online = $($h.online), not $OnlineMode" }
+    if ($h.online -eq "local") {
+        try { $oh = Invoke-RestMethod -Uri "$PublicUrl$virtualPath/api/online/health" -TimeoutSec 60; Write-Host "  $virtualPath/api/online/health ok = $($oh.ok) (served here)" }
+        catch { throw "$virtualPath/api/online/health does not answer in local mode: $($_.Exception.Message)" }
+    }
     # the phone page itself (a 200 alone is not enough: the "not deployed yet" placeholder also answers 200)
     $root = $null
     for ($i = 0; $i -lt 6; $i++) {

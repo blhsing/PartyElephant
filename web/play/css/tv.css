@@ -3360,3 +3360,266 @@ html.tv-on body > :not(.tv):not(script):not(style):not(link) {
   position: absolute;
   inset: 0;
 }
+
+/* ================================================================
+   Phone podium (online mode, js/online/podium.js). Layout: astra (Codex thread podium-phone): the TV's podium above, embedded in the
+   phone screen (.screen.ol-tvpod) under the phone header (restyled as a dark compact bar, app.css). Portrait: title row, the stage,
+   the player's own place, the Top 10, the footer; landscape: the TV's columns (stage, Top 10 on the right), the own place floating at
+   the stage's lower left. The host captions float over the stage. podium.js sets --u to half a pixel on the reference phones
+   (390 x 844 portrait, 844 x 390 landscape), so astra's pixel sizes are doubled here; the 3D avatars draw over .tv-winner-body.
+   ================================================================ */
+.tv.ol-tvpod-root {
+  --x: calc(14 * var(--u) + max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
+  --t: calc(6 * var(--u));
+  --b: calc(8 * var(--u) + env(safe-area-inset-bottom, 0px));
+  --head: calc(76 * var(--u));
+  --foot: calc(68 * var(--u));
+  --gap: calc(8 * var(--u));
+  --wing: auto;
+  position: relative;
+  inset: auto;
+  z-index: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.tv.ol-tvpod-root[data-loading] { visibility: hidden; }
+.tv.ol-tvpod-root .tv-screen { inset: var(--t) var(--x) var(--b); }
+
+/* the title row: the crown, "The winners!", the gold tab, and the "Final ranking" pill on the right */
+.tv.ol-tvpod-root .tv-head { justify-content: space-between; gap: calc(12 * var(--u)); }
+.tv.ol-tvpod-root .tv-heading { --emblem: 60; width: auto; flex: 1 1 auto; gap: calc(14 * var(--u)); }
+.tv.ol-tvpod-root .tv-heading-copy { flex-direction: row; align-items: center; justify-content: flex-start; gap: calc(12 * var(--u)); }
+.tv.ol-tvpod-root .tv-heading .tv-title { --fs: 42; flex: 0 1 auto; margin-right: calc(10 * var(--u)); }
+.tv.ol-tvpod-root .tv-heading .tv-tab { font-size: calc(20 * var(--u)); padding: calc(4 * var(--u)) calc(12 * var(--u)); flex: none; }
+.tv.ol-tvpod-root .tv-metric {
+  position: static;
+  transform: none;
+  flex: none;
+  min-height: calc(56 * var(--u));
+  padding: 0 calc(22 * var(--u));
+  gap: calc(10 * var(--u));
+  border-width: calc(3 * var(--u));
+  border-color: var(--gold);
+}
+.tv.ol-tvpod-root .tv-metric .ic { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+.tv.ol-tvpod-root .tv-metric small { font-size: calc(24 * var(--u)); color: var(--cream); white-space: nowrap; }
+
+/* the stage: the TV's grid; each winner = lift, name pill, body (the avatar), gift box */
+.tv.ol-tvpod-root .tv-podium-stage { padding: calc(8 * var(--u)) calc(6 * var(--u)) calc(22 * var(--u)); gap: calc(10 * var(--u)); }
+.tv.ol-tvpod-root .tv-podium-stage::before { height: 14%; box-shadow: 0 calc(10 * var(--u)) 0 #b6cbe9, 0 calc(16 * var(--u)) 0 rgba(45,24,65,.3); }
+.tv.ol-tvpod-root .tv-winner,
+.tv.ol-tvpod-root .tv-winner[data-rank] {
+  padding-top: 0;
+  grid-template-rows: var(--lift) auto minmax(0, 1fr) var(--block);
+}
+.tv.ol-tvpod-root .tv-winner-label { grid-row: 2; position: relative; }
+.tv.ol-tvpod-root .tv-winner-body { grid-row: 3; padding-top: calc(10 * var(--u)); }
+.tv.ol-tvpod-root .tv-podium-block { grid-row: 4; }
+.tv.ol-tvpod-root .tv-winner[data-rank="1"] { --lift: 6%; --block: 36%; }
+.tv.ol-tvpod-root .tv-winner[data-rank="2"] { --lift: 15%; --block: 29%; }
+.tv.ol-tvpod-root .tv-winner[data-rank="3"] { --lift: 21%; --block: 25%; }
+.tv.ol-tvpod-root .tv-winner.is-empty { visibility: visible; opacity: .48; }
+.tv.ol-tvpod-root .tv-winner-body > img { transform: scale(1.04); transform-origin: 50% 100%; }
+.tv.ol-tvpod-root .tv-winner[data-av3d="1"] .tv-winner-body > img { visibility: hidden; }
+.tv.ol-tvpod-root .tv-podium-block { border-width: calc(4 * var(--u)); border-radius: calc(22 * var(--u)) calc(22 * var(--u)) calc(10 * var(--u)) calc(10 * var(--u)); }
+.tv.ol-tvpod-root .tv-podium-block > strong { font-size: calc(110 * var(--u)); -webkit-text-stroke-width: calc(10 * var(--u)); }
+
+/* the name pill: slot badge + name on one line, the points under it (a narrow phone column) */
+.tv.ol-tvpod-root .tv-winner-label {
+  flex-wrap: wrap;
+  row-gap: 0;
+  gap: calc(6 * var(--u));
+  min-height: calc(60 * var(--u));
+  padding: calc(5 * var(--u)) calc(10 * var(--u));
+  border-width: calc(4 * var(--u));
+  border-radius: calc(30 * var(--u));
+  box-shadow: 0 calc(4 * var(--u)) 0 var(--ink);
+}
+.tv.ol-tvpod-root .tv-winner-label > .slot { width: calc(38 * var(--u)); height: calc(38 * var(--u)); }
+.tv.ol-tvpod-root .tv-winner-label > .tv-name { --fs: 28; }
+.tv.ol-tvpod-root .tv-winner-label .tv-bot { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+.tv.ol-tvpod-root .tv-winner-points { flex-basis: 100%; text-align: center; font-size: calc(24 * var(--u)); line-height: 1.1; }
+
+/* the player's own "You" badge (pill, Top-10 row and the own-place card) */
+.tv.ol-tvpod-root .ol-you-badge,
+.tv.ol-tvpod-root .ol-own-place-kicker {
+  flex: none;
+  padding: calc(5 * var(--u)) calc(10 * var(--u));
+  border-radius: calc(14 * var(--u));
+  background: var(--gold);
+  color: var(--ink);
+  font-size: calc(20 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+.tv.ol-tvpod-root .tv-winner-label > .ol-you-badge {
+  position: absolute;
+  top: calc(-22 * var(--u));
+  left: 50%;
+  transform: translateX(-50%) rotate(-3deg);
+  border: calc(3 * var(--u)) solid var(--ink);
+}
+.tv.ol-tvpod-root .tv-winner[data-me="1"] .tv-winner-label {
+  background: #FFF4CF;
+  outline: calc(4 * var(--u)) solid var(--gold);
+  outline-offset: calc(3 * var(--u));
+}
+
+/* the 3D avatars (podium3d.js): one canvas over the root, each avatar in its .tv-winner-body box */
+.tv.ol-tvpod-root .ol-tvpod-3d {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+}
+.tv.ol-tvpod-root[data-effects="low"] .ol-tvpod-3d { display: none; }
+
+/* a reveal: a gold burst behind the winner (the TV's sparkle), with the TV's pe-tv-winner pop */
+.tv.ol-tvpod-root .tv-winner.ol-tvpod-burst .tv-winner-body::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 120%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(255,236,160,.8) 0 18%, rgba(255,201,60,.38) 42%, transparent 68%);
+  pointer-events: none;
+  z-index: -1;
+  animation: pe-tvpod-burst .9s ease-out both;
+}
+@keyframes pe-tvpod-burst {
+  from { opacity: 0; transform: translate(-50%, -50%) scale(.3); }
+  35% { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -50%) scale(1.45); }
+}
+.tv.ol-tvpod-root[data-effects="low"] .tv-winner.ol-tvpod-burst .tv-winner-body::after { display: none; }
+
+/* the Top 10 board: seven compact rows */
+.tv.ol-tvpod-root .tv-top-ten {
+  display: grid;
+  grid-template-rows: auto;
+  grid-auto-rows: calc(54 * var(--u));
+  align-content: start;
+  align-self: stretch;
+  gap: calc(6 * var(--u));
+  padding: calc(10 * var(--u)) calc(14 * var(--u)) calc(14 * var(--u));
+  border-width: calc(3 * var(--u));
+  border-radius: calc(26 * var(--u));
+}
+.tv.ol-tvpod-root .tv-top-ten > h3 { font-size: calc(30 * var(--u)); padding: 0; line-height: 1.2; }
+.tv.ol-tvpod-root .tv-top-row { min-height: 0; padding: 0 calc(12 * var(--u)); gap: calc(8 * var(--u)); border-width: calc(2 * var(--u)); border-radius: calc(20 * var(--u)); }
+.tv.ol-tvpod-root .tv-top-row > .tv-num { min-width: calc(30 * var(--u)); font-size: calc(24 * var(--u)); }
+.tv.ol-tvpod-root .tv-top-row > .slot { width: calc(32 * var(--u)); height: calc(32 * var(--u)); }
+.tv.ol-tvpod-root .tv-top-row > .tv-name { --fs: 24; }
+.tv.ol-tvpod-root .tv-top-row > strong { font-size: calc(24 * var(--u)); }
+.tv.ol-tvpod-root .tv-top-row > .ol-you-badge { font-size: calc(17 * var(--u)); padding: calc(3 * var(--u)) calc(8 * var(--u)); }
+.tv.ol-tvpod-root .tv-top-row[data-me="1"] {
+  background: #FFE9A8;
+  outline: calc(4 * var(--u)) solid var(--gold);
+  outline-offset: calc(2 * var(--u));
+}
+
+/* the player's own place off the podium: "You came 5th · 9 pts" */
+.tv.ol-tvpod-root .ol-own-place {
+  position: relative;
+  z-index: 11;
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  min-width: 0;
+  padding: 0 calc(18 * var(--u));
+  color: var(--ink);
+  background: var(--cream);
+  border: calc(4 * var(--u)) solid var(--ink);
+  border-radius: calc(24 * var(--u));
+  box-shadow: 0 calc(4 * var(--u)) 0 var(--ink), 0 0 0 calc(4 * var(--u)) var(--gold);
+  font-size: calc(28 * var(--u));
+  font-weight: 700;
+  line-height: 1;
+  animation: pe-tv-pop .5s var(--pop) both;
+}
+.tv.ol-tvpod-root .ol-own-place[hidden] { display: none; }
+.tv.ol-tvpod-root .ol-own-place-copy { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tv.ol-tvpod-root .ol-own-place-copy > strong { color: var(--berry); }
+
+/* the footer: "New rotation" and the countdown */
+.tv.ol-tvpod-root .tv-foot-left,
+.tv.ol-tvpod-root .tv-foot-right { width: auto; flex: 0 1 auto; max-width: 49%; }
+.tv.ol-tvpod-root .tv-foot-chip { min-height: calc(56 * var(--u)); padding: 0 calc(18 * var(--u)); gap: calc(10 * var(--u)); border-radius: calc(24 * var(--u)); }
+.tv.ol-tvpod-root .tv-foot-chip > .ic { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+.tv.ol-tvpod-root .tv-foot-chip strong { font-size: calc(24 * var(--u)); white-space: nowrap; }
+.tv.ol-tvpod-root .tv-foot-right .tv-foot-chip { border-color: var(--gold); }
+
+/* the host captions: a floating chip over the stage (voice.js fills the slot) */
+.tv.ol-tvpod-root .ol-tvpod-cap {
+  position: absolute;
+  z-index: 24;
+  top: calc(var(--t) + var(--head) + 18 * var(--u));
+  left: 50%;
+  width: min(calc(660 * var(--u)), 86%);
+  transform: translateX(-50%);
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+/* portrait: the winners' pills fill the top of the stage, so a host line floats over the lower Top 10 instead, above the footer */
+.tv.ol-tvpod-root[data-orient="portrait"] .ol-tvpod-cap {
+  top: auto;
+  bottom: calc(var(--b) + var(--foot) + 16 * var(--u));
+}
+
+/* ---- portrait: the stage, the own place (84 = 42 px), the Top 10 (rows of 46 = 23 px) */
+.tv.ol-tvpod-root[data-orient="portrait"] .tv-podium,
+.tv.ol-tvpod-root[data-orient="portrait"] .tv-podium[data-rest="0"] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  padding-inline: 0;
+  gap: calc(10 * var(--u));
+}
+.tv.ol-tvpod-root[data-orient="portrait"] .ol-own-place { height: calc(84 * var(--u)); }
+.tv.ol-tvpod-root[data-orient="portrait"] .tv-top-ten { max-height: calc(470 * var(--u)); grid-auto-rows: calc(46 * var(--u)); }
+.tv.ol-tvpod-root[data-orient="portrait"] .tv-top-ten[hidden] { display: none; }
+.tv.ol-tvpod-root[data-orient="portrait"] .tv-confetti > i { animation-name: pe-tvpod-confetti; }
+@keyframes pe-tvpod-confetti {
+  from { transform: translate3d(0, 0, 0) rotate(0); opacity: 1; }
+  82% { opacity: 1; }
+  to { transform: translate3d(var(--drift, 0px), calc(1700 * var(--u)), 0) rotate(690deg); opacity: 0; }
+}
+
+/* ---- landscape: the TV's columns (the Top 10: 236 px), the own place floating at the stage's lower left, the caption upper left */
+.tv.ol-tvpod-root[data-orient="landscape"] {
+  --head: calc(72 * var(--u));
+  --foot: calc(64 * var(--u));
+}
+.tv.ol-tvpod-root[data-orient="landscape"] .tv-podium { grid-template-columns: minmax(0, 1fr) calc(472 * var(--u)); gap: calc(12 * var(--u)); }
+.tv.ol-tvpod-root[data-orient="landscape"] .tv-podium[data-rest="0"] { grid-template-columns: minmax(0, 1fr); padding-inline: 10%; }
+.tv.ol-tvpod-root[data-orient="landscape"] .tv-winner[data-rank="1"] { --lift: 2%; --block: 34%; }
+.tv.ol-tvpod-root[data-orient="landscape"] .tv-winner[data-rank="2"] { --lift: 11%; --block: 28%; }
+.tv.ol-tvpod-root[data-orient="landscape"] .tv-winner[data-rank="3"] { --lift: 17%; --block: 24%; }
+/* the TV's one-line pill (a landscape column is wide enough) */
+.tv.ol-tvpod-root[data-orient="landscape"] .tv-winner-label { flex-wrap: nowrap; min-height: calc(52 * var(--u)); }
+.tv.ol-tvpod-root[data-orient="landscape"] .tv-winner-points { flex-basis: auto; }
+.tv.ol-tvpod-root[data-orient="landscape"] .tv-podium-block > strong { font-size: calc(90 * var(--u)); }
+.tv.ol-tvpod-root[data-orient="landscape"] .ol-own-place {
+  position: absolute;
+  z-index: 13;
+  left: calc(8 * var(--u));
+  bottom: calc(4 * var(--u));
+  max-width: min(calc(440 * var(--u)), 40%);
+  height: calc(64 * var(--u));
+  font-size: calc(24 * var(--u));
+}
+.tv.ol-tvpod-root[data-orient="landscape"] .ol-tvpod-cap {
+  left: calc(var(--x) + 12 * var(--u));
+  width: min(calc(660 * var(--u)), 46%);
+  transform: none;
+  justify-content: flex-start;
+}

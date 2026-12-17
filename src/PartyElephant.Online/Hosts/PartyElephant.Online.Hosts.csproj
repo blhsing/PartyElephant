@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="PartyElephant.Online.Hosts.Tests" />
+    <InternalsVisibleTo Include="PartyElephant.Online.Tests" />
   </ItemGroup>
 
 </Project>

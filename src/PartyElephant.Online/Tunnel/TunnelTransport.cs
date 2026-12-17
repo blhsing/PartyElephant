@@ -219,7 +219,16 @@ public sealed class TunnelListener : IConnectionListener
                 if (http) Interlocked.Increment(ref _liveHttp);
                 LastError = null;
                 _log.LogInformation("Internet tunnel connection {Id} open ({Transport})", connection.ConnectionId, connection.TransportName);
-                try { await connection.Closed; }   // Kestrel serves it until either side ends it
+                try
+                {
+                    // Kestrel serves it until either side ends it. When the HTTP transport's session ends (the front forgot it,
+                    // or no answer for 45 s), Kestrel may keep the connection a long while for its open WebSocket streams; it is
+                    // aborted after a second so a new connection takes its place at once.
+                    if (connection.TransportEnded is { } ended && await Task.WhenAny(connection.Closed, ended) == ended
+                        && await Task.WhenAny(connection.Closed, Task.Delay(1000, stop)) != connection.Closed)
+                        connection.Abort(new ConnectionAbortedException("the tunnel transport ended"));
+                    await connection.Closed;
+                }
                 finally
                 {
                     Interlocked.Decrement(ref _live);
@@ -277,7 +286,7 @@ public sealed class TunnelListener : IConnectionListener
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
         timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var stream = await HttpTunnelStream.OpenAsync(_http.Value, _options, timeout.Token);
-        return new TunnelConnection(stream, stream.Abort, "http", EndPoint, () => stream.EndReason);
+        return new TunnelConnection(stream, stream.Abort, "http", EndPoint, () => stream.EndReason) { TransportEnded = stream.Ended };
     }
 
     public async ValueTask<ConnectionContext?> AcceptAsync(CancellationToken cancellationToken = default)
@@ -337,6 +346,8 @@ internal sealed class TunnelConnection : ConnectionContext, IConnectionLifetimeF
     public string TransportName { get; }
     /// <summary>Why the connection ended, when the transport knows (the HTTP transport).</summary>
     public string? EndReason => _endReason?.Invoke();
+    /// <summary>Completes when the transport itself is over (the HTTP transport's session), even if Kestrel has not noticed.</summary>
+    public Task? TransportEnded { get; init; }
     public override IDuplexPipe Transport { get; set; }
     public override string ConnectionId { get; set; }
     public override IFeatureCollection Features { get; } = new FeatureCollection();

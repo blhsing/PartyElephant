@@ -1,5 +1,6 @@
 using System;
 using Godot;
+using PartyElephant.Core;
 
 namespace PartyElephant.Game.Ui;
 
@@ -23,6 +24,9 @@ public partial class GiftFrame : Control
     private readonly Icon _camera = new("camera", 64, Pal.InkSoft);
     private readonly Control _pips = new();
     private readonly SlotMarker _marker = new(0);
+    private readonly PriceTag _price = new();
+    private PriceStatus _priceStatus;
+    private GiftPrice? _priceValue;
     private string? _giftId;
     private int _version = -1, _slot = -1, _steals, _limit;
     private Mode _mode = Mode.Empty;
@@ -85,6 +89,7 @@ public partial class GiftFrame : Control
         _crop.CustomMinimumSize = Vector2.Zero;
         _crop.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_crop);
+        AddChild(_price);
         _lock.Visible = false;
         _camera.Visible = false;
     }
@@ -102,6 +107,34 @@ public partial class GiftFrame : Control
             _bg.Set("shadow_color", value.A > 0 ? new Color(value, 0.75f) : new Color(Pal.Ink, 0.32f));
             _bg.Set("shadow_blur", value.A > 0 ? 22f : 10f);
         }
+    }
+
+    /// <summary>The AI price estimate (docs/GIFT_PRICE_PLAN.md): the ticket, the shimmer while pending, nothing when
+    /// none, hidden or off. Pops in whenever it arrives.</summary>
+    public void SetPrice(PriceStatus status, GiftPrice? price)
+    {
+        _priceStatus = _mode == Mode.Photo ? status : PriceStatus.None;
+        _priceValue = _mode == Mode.Photo ? price : null;
+        PlacePrice();
+    }
+
+    /// <summary>The ticket (tests and screenshots).</summary>
+    public PriceTag PriceTicket => _price;
+
+    private void PlacePrice()
+    {
+        float w = Size.X;
+        if (w < 8) return;
+        var pr = new Rect2(_photo.Position, _photo.Size);
+        bool small = w < 170;
+        // clear of the steal pips (bottom-right row) and the crop badge above them
+        int pips = Math.Min(Math.Max(_steals, Math.Min(_limit, 6)), 8);
+        float pipsW = pips > 0 ? 8 + pips * 22 : 0;
+        float cropW = _crop.Visible ? _crop.Size.X + 8 : 0;
+        // as wide as the text needs (exact figures are never cut), up to the photo width minus the pips / crop badge
+        float max = small ? pr.Size.X - 18 : Math.Min(300, Math.Max(pr.Size.X * 0.5f, pr.Size.X - 16 - Math.Max(pipsW, cropW)));
+        _price.Show(_priceStatus, _priceValue, small, max);
+        _price.Position = new Vector2(pr.Position.X + 8, pr.End.Y - _price.Size.Y - 14);
     }
 
     public void SetOwner(string name, Texture2D? portrait, int slot)
@@ -157,6 +190,7 @@ public partial class GiftFrame : Control
     public void SetWrapped(string prop, string note = "")
     {
         _mode = Mode.Wrapped;
+        _priceStatus = PriceStatus.None; _priceValue = null; _price.Show(PriceStatus.None, null, false, 0);
         _giftId = null; _version = -1; _crop.Visible = false;
         _photo.Visible = false; _photo.Texture = null;
         _prop.Texture = Kit.Prop(prop);
@@ -174,6 +208,7 @@ public partial class GiftFrame : Control
     public void SetAwaiting(string note)
     {
         _mode = Mode.Awaiting;
+        _priceStatus = PriceStatus.None; _priceValue = null; _price.Show(PriceStatus.None, null, false, 0);
         _giftId = null; _version = -1; _crop.Visible = false;
         _photo.Visible = false; _photo.Texture = null;
         _prop.Visible = false;
@@ -188,6 +223,7 @@ public partial class GiftFrame : Control
     public void SetEmpty(string note)
     {
         _mode = Mode.Empty;
+        _priceStatus = PriceStatus.None; _priceValue = null; _price.Show(PriceStatus.None, null, false, 0);
         _giftId = null; _version = -1; _crop.Visible = false;
         _photo.Visible = false; _photo.Texture = null;
         _prop.Visible = false;
@@ -264,6 +300,7 @@ public partial class GiftFrame : Control
         _crop.Size = new Vector2(cb, cb);
         _pips.Position = new Vector2(pr.Position.X, pr.End.Y - 26);
         _pips.Size = new Vector2(pr.Size.X, 26);
+        PlacePrice();
         QueueRedraw();
     }
 

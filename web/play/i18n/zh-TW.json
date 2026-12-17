@@ -743,6 +743,8 @@
   "online.podium.title": "本輪冠軍榜",
   "online.podium.next": "下一輪將在 {n} 秒後開始",
   "online.podium.nextSoon": "下一輪即將開始…",
+  "online.podium.you": "你",
+  "online.podium.youPlace": "你是{place}",
   "conn.online": "線上",
   "conn.online.tip": "已連上線上遊戲",
   "conn.offline.auth": "已登出，請重新登入。",

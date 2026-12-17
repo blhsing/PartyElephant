@@ -86,6 +86,54 @@ phones / TV view ──WebSocket (wss)──► Azure: PartyElephant game server
 
 **Total: about 3.5–4 days**, after work item 0 says go. Don't start before the party (12-18 17:00): it touches the online service only, but the risk and effort aren't worth it this week.
 
+## Built: hosting, store and cutover (work items 2, 4, 6)
+- **Library:** `PartyElephant.Online` is hosted by `OnlineApp.AddOnlineGame(services, config, env, directIntranet)` and
+  `app.MapOnlineGame()`. The Windows service (`OnlineApp.Build`) uses both and stays the fallback host. Its settings file is now
+  `appsettings.Online.json`, because a second `appsettings.json` would collide in the Cloud app's output.
+- **Switch:** `Online:Mode` in the Cloud app (`src/PartyElephant.Cloud/CloudApp.cs`):
+  - `tunnel` (the default) is today's forwarding.
+  - `local` hosts the game in-process: `/online/ws`, `/api/online/*`, `/admin/*`, the store. The tunnel front then forwards nothing but keeps `/_tunnel/status` (hostLag).
+  - `/api/health` reports `online`.
+  - Cutover and rollback are one setting in `appsettings.Local.json`: `deploy\deploy-azure.ps1 -ModeOnly -OnlineMode local|tunnel`.
+- **aiservices:** `Online:Game=off` keeps the Windows service up (tunnel, the bridge's aiservices end) without the game, store, API, page or admin.
+- **Intranet calls:** `DirectoryClient` and the hosts' speech use the named clients `directory` and `tts`.
+  - On Azure the bridge (`AddIntranetBridge`) provides them, and no Directory or TTS key is set there.
+  - The Windows service registers them as direct connections.
+- **Store on Azure:**
+  - **Live database:** `players.db` lives in `%TEMP%\PartyElephantOnline` (`D:\local\Temp`). It survives this app's process restarts (deploys, crashes). A site restart resets it, and it does not move to another instance.
+  - **Snapshots:** `StoreSnapshots` writes a SQLite-backup copy to `%HOME%\data\PartyElephantOnline\players.db` every 60 s when the store changed, and on a graceful stop.
+  - **Restore:** at start, the snapshot is restored when the local copy is missing.
+  - **Import:** `{data}\import\players.db` replaces the store once. The old store is kept as `players.db.before-import-*`.
+  - **Back in tunnel mode:** the app snapshots a leftover local store that is newer than the share's copy.
+- **Export tool (aiservices):** `PartyElephant.Online.exe export-store <file>` writes a consistent single-file copy of the live store, opened read-only.
+
+### Cutover (coordinator)
+1. **Deploy everything merged, still in tunnel mode:** `deploy\deploy-azure.ps1 -OnlineSecrets -EnableBridge -SiteSettings`.
+   - `-EnableBridge` writes `Bridge:Enabled=true`, so the intranet bridge uses the tunnel key (a separate `Bridge:Key` takes precedence).
+   - The app runs out-of-process (httpPlatformHandler) on `127.0.0.1:%HTTP_PLATFORM_PORT%`, so the bridge's TV pump finds the game's loopback `/online/ws?role=tv` without `Bridge:TvSourceUrl`.
+   - `-OnlineSecrets` writes `Cookie:Key` and `Host:Key` from the same inventory rows as aiservices' `secrets.json`. The same cookie key keeps players signed in, and the same host key keeps the laptops working.
+   - To carry the writer's `Writer:*` keys too, add `-OnlineSecretsFile <copy of aiservices' secrets.json>` and delete the copy afterwards.
+   - `-SiteSettings` turns WebSockets and Always On on if they are off.
+   - Check that `/api/health` shows `online = tunnel` and that play still works through the tunnel.
+2. **Between rotations, stop the game on aiservices:** set `Online:Game=off` (plus the bridge mode) and restart `PartyElephantOnline`.
+3. **Export the store on aiservices:** `PartyElephant.Online.exe export-store C:\ProgramData\AIServices\PartyElephantOnline\export\players.db`. Leave the original untouched; it is the rollback base.
+4. **Upload the export through Kudu** to `api/vfs/data/PartyElephantOnline/import/players.db`:
+   - PUT the folder `.../import/` first.
+   - Optionally upload `online-settings.json` (the admin's rotation settings) to `api/vfs/data/PartyElephantOnline/online-settings.json`.
+5. **Switch:** `deploy\deploy-azure.ps1 -ModeOnly -OnlineMode local`. It rewrites `web.config` unchanged so IIS restarts the app, then waits for `/api/health` to report `online = local`.
+6. **Verify:**
+   - `/api/online/health` answers.
+   - `/_tunnel/status` shows `mode: local`, and its hostLag is watched.
+   - The admin health shows store counts equal to the export, `storeSnapshot` ok, and `directory`, `tts` and `bridge` ok.
+   - Kudu shows `import/players.db.imported-*`.
+   - A phone signs in and plays.
+   - The aiservices TV relay shows the game.
+
+### Rollback
+1. **Switch back:** `deploy\deploy-azure.ps1 -ModeOnly -OnlineMode tunnel`. At start the app copies the latest local store to `%HOME%\data\PartyElephantOnline\players.db`.
+2. **To keep the results played on Azure:** download that file from Kudu (`api/vfs/data/PartyElephantOnline/players.db`) and put it in `C:\ProgramData\AIServices\PartyElephantOnline\import\players.db` on aiservices. The service imports it at start and keeps its old store as `players.db.before-import-*`.
+3. **Restart the aiservices game:** remove `Online:Game=off` and restart `PartyElephantOnline`. It reconnects the tunnel within about 30 s; check `/_tunnel/status` for `connected: true`.
+
 ## Risks
 - **Company Wi-Fi inspection** breaking WebSockets for office players (work item 0).
 - **Single-instance hosting:** a platform restart drops the running rotation. The perpetual game survives it (players rejoin; the rotation resets), but it is visible.

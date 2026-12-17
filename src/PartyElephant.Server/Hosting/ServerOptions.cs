@@ -27,6 +27,8 @@ public sealed record ServerOptions
     public PartyElephant.Core.LabelStyle? LabelStyle { get; init; }
     /// <summary>--rally-time day|sunset|night|random: sets the host setting rallyTimeOfDay at start (screenshots and fps checks of each light; it is remembered like any setting change).</summary>
     public PartyElephant.Core.RallyTimeOfDay? RallyTime { get; init; }
+    /// <summary>--fake-prices: gift price lookups answer a fixed 3-item estimate after 3 s, no Codex (dev, tests and screenshots).</summary>
+    public bool FakePrices { get; init; }
 
     public static string DefaultDataDir() =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PartyElephant");
@@ -46,6 +48,7 @@ public sealed record ServerOptions
                 "--no-network" => o with { NoNetwork = true },
                 "--fresh" => o with { Fresh = true },
                 "--pop-itemtest" => o with { PopItemTest = true },
+                "--fake-prices" => o with { FakePrices = true },
                 "--seed" => o with { Seed = int.Parse(Next()!) },
                 "--label-style" => o with { LabelStyle = Enum.TryParse<PartyElephant.Core.LabelStyle>(Next(), true, out var ls) ? ls : null },
                 "--rally-time" => o with { RallyTime = Enum.TryParse<PartyElephant.Core.RallyTimeOfDay>(Next(), true, out var rt) ? rt : null },
@@ -77,6 +80,9 @@ public sealed record ServerOptions
 
     /// <summary>models\{file} (ONNX model fetched by tools\fetch-models.ps1), next to the exe or upward (repo checkout).</summary>
     public string? ResolveModel(string file) => FindUpward(Path.Combine("models", file), directory: false);
+
+    /// <summary>A file or folder next to the exe or upward (repo checkout).</summary>
+    public string? Resolve(string relative, bool directory) => FindUpward(relative, directory);
 
     private static string? FindUpward(string relative, bool directory)
     {

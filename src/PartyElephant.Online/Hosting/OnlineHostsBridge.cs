@@ -12,23 +12,23 @@ namespace PartyElephant.Online.Hosting;
 /// the screen (<see cref="HostsPhase"/>), round start, the frame events of the round being played (~10/s; the sims keep events in
 /// their snapshots for 20 ticks), scored rounds and finished rotations, and a tick. Their lines go out as <c>say</c>.
 /// </summary>
-public sealed class OnlineHostsBridge(IOnlineHosts hosts) : IHostsBridge, IDisposable
+public sealed class OnlineHostsBridge(IOnlineHosts hosts, Func<double>? clock = null) : IHostsBridge, IDisposable
 {
     public const int FrameEveryMs = 100;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private bool _rosterDirty = true;
-    private long _lastFrameMs = -1000;
+    private double _lastFrameAt = -1000;
     private Phase? _lastPhase;
     private static readonly ConcurrentDictionary<Type, PropertyInfo?> EvProps = new();
 
     public IOnlineHosts Hosts => hosts;
-    private double Now => _clock.Elapsed.TotalSeconds;
+    /// <summary>Seconds on the hosts' steady clock (a test drives a simulated one).</summary>
+    private double Now => clock?.Invoke() ?? _clock.Elapsed.TotalSeconds;
 
     public void Attach(IHostsBridgeContext context) =>
         hosts.Say += s => context.Say(new SayLine(s.Seat, s.Clip, s.Text, s.Ms, s.Lang, s.Cut, s.Name));
 
-    public void Configure(bool voiceEnabled, bool writerEnabled, IReadOnlyList<string>? languages = null) =>
-        hosts.Configure(new HostsSettings(voiceEnabled, writerEnabled, languages));
+    public void Configure(HostsSettings settings) => hosts.Configure(settings);
 
     public void OnEvent(SessionEvent e, Session session)
     {
@@ -83,9 +83,9 @@ public sealed class OnlineHostsBridge(IOnlineHosts hosts) : IHostsBridge, IDispo
             hosts.Roster(session.Players.Where(p => p.Registered && !p.Left)
                 .Select(p => new HostsPlayer(p.Id, p.Name ?? "", p.PlayerKey, p.IsBot, p.Filler)).ToList(), now);
         }
-        if (session.Phase == Phase.Playing && nowMs - _lastFrameMs >= FrameEveryMs && session.CurrentFrame() is { Practice: false } f)
+        if (session.Phase == Phase.Playing && (now - _lastFrameAt) * 1000 >= FrameEveryMs && session.CurrentFrame() is { Practice: false } f)
         {
-            _lastFrameMs = nowMs;
+            _lastFrameAt = now;
             var events = EventsOf(f.Data);
             if (events.Count > 0) hosts.Frame(f.MinigameId, (int)f.Tick, events, now);
         }

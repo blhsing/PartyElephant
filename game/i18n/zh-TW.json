@@ -23,6 +23,10 @@
     "ribbon": "展示模式", "joinTitle": "現在就加入！", "join": "連上 Wi-Fi「{ssid}」　密碼 {password}", "stop": "結束展示", "joinNote": "有人加入後，這一回合結束就回到大廳"
   },
   "photo": { "crop": { "noModel": "找不到自動裁切模型：禮物照片會保持原樣", "failed": "自動裁切失敗：禮物照片會保持原樣" } },
+  "price": {
+    "hide": "隱藏估價", "show": "顯示估價", "nowHidden": "禮物 #{n}：已隱藏估價", "nowShown": "禮物 #{n}：已顯示估價",
+    "offNote": "AI 估價檢查失敗：本場不顯示估價", "retry": "重試 AI 估價", "retryFailed": "AI 估價仍無法使用"
+  },
   "crop": {
     "noCrop": "這張照片沒有自動裁切", "showOriginal": "顯示原圖", "useCrop": "使用自動裁切", "cropped": "已自動裁切", "nowCropped": "禮物 #{n} 改用自動裁切", "nowOriginal": "禮物 #{n} 改顯示原圖"
   },
@@ -40,7 +44,7 @@
     "rally": "叮噹飆車", "rallyLaps": "圈數", "rallySplit": "1至4位玩家時分割畫面", "rallyTime": "時段", "rallyTimeRandom": "隨機", "rallyTimeDay": "白天", "rallyTimeSunset": "黃昏賽", "rallyTimeNight": "夜晚", "game": "遊戲", "minigames": "小遊戲", "rounds": "回合數", "roundsPlayed": "已進行 {n} 回合",
     "timeLimit": "時間限制", "whenTimeUp": "時間到時", "limitAbort": "中止目前遊戲", "limitFinish": "讓這回合玩完",
     "whiteElephant": "交換禮物", "weOn": "遊戲後交換禮物", "stealLimit": "搶奪上限", "stealScope": "上限計算方式",
-    "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數",
+    "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數", "giftPrices": "AI 禮物估價",
     "display": "語言與畫面", "language": "語言", "fullscreen": "全螢幕", "resolution": "解析度", "resNative": "原生（{size}）", "labelStyle": "頭上標籤", "labelName": "只顯示名字", "labelBadge": "徽章加名字", "page": { "game": "遊戲", "display": "畫面與聲音", "hosts": "主持人與派對" },
     "music": "音樂", "sfx": "音效", "commentary": "現場轉播", "crowd": "觀眾聲", "duck": "主持人說話時調低音樂和音效",
     "hotspot": "Wi-Fi 熱點", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼", "applyHotspot": "套用並重啟熱點",

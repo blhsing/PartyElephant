@@ -52,6 +52,7 @@ public static class AdminApi
             }
             Range("minPlayers", 0, 36); Range("practiceCapSeconds", 0, 600); Range("podiumSeconds", 1, 600);
             Range("idleGraceSeconds", 0, 600); Range("rallyLaps", 1, 9);
+            Range("banterQuietSeconds", 0, 120); Range("banterGapSeconds", 0, 600); Range("lobbyChatGapSeconds", 0, 600);
             if (merged["minigames"] is JsonArray games)
             {
                 if (!games.Any(g => g is JsonValue gv && gv.TryGetValue(out string? id) && known.Contains(id!))) errors["minigames"] = "empty";
@@ -124,6 +125,7 @@ public static class AdminApi
             minPlayers = s.MinPlayers, practiceCapSeconds = s.PracticeCapSeconds, podiumSeconds = s.PodiumSeconds,
             idleGraceSeconds = s.IdleGraceSeconds, minigames = games, rallyLaps = s.RallyLaps,
             writerEnabled = s.WriterEnabled, voiceEnabled = s.VoiceEnabled, hostLanguages = s.HostLanguages ?? ["zh-TW"],
+            banterQuietSeconds = s.BanterQuietSeconds, banterGapSeconds = s.BanterGapSeconds, lobbyChatGapSeconds = s.LobbyChatGapSeconds,
             known,
         };
     }

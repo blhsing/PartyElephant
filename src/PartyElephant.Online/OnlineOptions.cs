@@ -44,7 +44,28 @@ public sealed class OnlineOptions
     /// <summary>Session seed (tests).</summary>
     public int? Seed { get; set; }
 
-    public string ResolveDataDir() => Path.GetFullPath(DataDir);
+    /// <summary>
+    /// Where <c>players.db</c> lives when it must not be in <see cref="DataDir"/> (null: in the data folder). On Azure the data
+    /// folder is the network share <c>%HOME%\data\PartyElephantOnline</c>, where SQLite's locking and WAL are unreliable, so the
+    /// live database sits on the instance's local disk (<c>%TEMP%</c>, i.e. <c>D:\local\Temp</c>) and
+    /// <see cref="Store.StoreSnapshots"/> copies a consistent snapshot to <c>{DataDir}\players.db</c>.
+    /// </summary>
+    public string? StoreDir { get; set; }
+    /// <summary>Seconds between snapshots of a changed store (only with <see cref="StoreDir"/>); one more is taken on shutdown.</summary>
+    public double SnapshotSeconds { get; set; } = 60;
+    /// <summary>
+    /// A request header the front end sets to the browser's address and a browser cannot forge (Azure App Service:
+    /// <c>X-Client-IP</c>). Read only on requests from loopback (the front's proxy). Null: the first X-Forwarded-For hop.
+    /// </summary>
+    public string? ClientIpHeader { get; set; }
+
+    public string ResolveDataDir() => Path.GetFullPath(Environment.ExpandEnvironmentVariables(DataDir));
+
+    /// <summary>The live database's folder (<see cref="StoreDir"/>, else the data folder).</summary>
+    public string ResolveStoreDir() => string.IsNullOrWhiteSpace(StoreDir) ? ResolveDataDir() : Path.GetFullPath(Environment.ExpandEnvironmentVariables(StoreDir));
+
+    /// <summary>True when the live database is kept apart from the data folder and snapshotted into it.</summary>
+    public bool SnapshotsStore => !string.Equals(ResolveStoreDir().TrimEnd('\\', '/'), ResolveDataDir().TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
 
     public string? ResolveWebRoot() => WebRoot is not null ? (Directory.Exists(WebRoot) ? WebRoot : null)
         : FindUpward("play", true, besideOnly: true) ?? FindUpward(Path.Combine("web", "play"), true);

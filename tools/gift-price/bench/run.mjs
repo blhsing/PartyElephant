@@ -5,12 +5,16 @@
 // and counts how many attempts each cell took.
 import fs from "node:fs";
 import path from "node:path";
-import { priceGift } from "../price.mjs";
+import { priceGift as priceCodex } from "../price.mjs";
+// arm E needs `npm install` in tools/gift-price (Claude Agent SDK) and a Claude login; loaded only when used
+const callers = { codex: async () => priceCodex, claude: async () => (await import("../price-claude.mjs")).priceGift };
 
 export const ARMS = {
   A: { model: "gpt-6-luna", effort: "low" },
   B: { model: "gpt-6-luna", effort: "medium" },
   C: { model: "gpt-6.1-terra", effort: "low" },
+  D: { model: "gpt-6.2-sol", effort: "low" },
+  E: { model: "claude-haiku-5-5", effort: "low", caller: "claude" },
 };
 
 const a = process.argv.slice(2);
@@ -30,7 +34,8 @@ async function worker() {
   while (next < jobs.length) {
     const { g, arm } = jobs[next++];
     const at = new Date().toISOString();
-    const r = await priceGift({ image: photo(g), ...ARMS[arm], timeoutMs: 90_000 });
+    const { caller = "codex", ...setting } = ARMS[arm];
+    const r = await (await callers[caller]())({ image: photo(g), ...setting, timeoutMs: 90_000 });
     const line = { arm, gift: g, at, ...r };
     fs.appendFileSync(path.join(out, "results.jsonl"), JSON.stringify(line) + "\n");
     console.log(`${arm} gift${g} ${r.ok ? "ok" : "FAIL " + r.kind} ${r.ms} ms ${r.ok ? `${r.items.length}+${r.unpriced} items NT$${r.totalLow}-${r.totalHigh}` : r.error.slice(0, 160)}`);

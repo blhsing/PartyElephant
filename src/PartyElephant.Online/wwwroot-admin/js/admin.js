@@ -363,7 +363,8 @@ function onReset() {
 
 /* ---------- settings ---------- */
 
-const NUMBERS = ['minPlayers', 'practiceCapSeconds', 'podiumSeconds', 'idleGraceSeconds', 'rallyLaps'];
+const NUMBERS = ['minPlayers', 'practiceCapSeconds', 'podiumSeconds', 'idleGraceSeconds', 'rallyLaps',
+  'banterQuietSeconds', 'banterGapSeconds', 'lobbyChatGapSeconds'];
 const FLAGS = ['writerEnabled', 'voiceEnabled'];
 
 async function loadSettings() {

@@ -24,7 +24,9 @@ public partial class WhiteElephantScreen : PeScreen
     private VBoxContainer _queue = null!, _info = null!, _actions = null!;
     private Label _queueTitle = null!, _previewCaption = null!;
     private TextureRect _previewPic = null!;
-    private CandyButton _retake = null!, _crop = null!;
+    private CandyButton _retake = null!, _crop = null!, _hidePrice = null!;
+    private PriceReceipt _receipt = null!;
+    private string _receiptSig = "";
     private readonly Dictionary<int, GiftFrame> _frames = new();
     private List<int> _order = new();
     private string _bannerSig = "", _sideSig = "", _layoutSig = "";
@@ -80,6 +82,8 @@ public partial class WhiteElephantScreen : PeScreen
 
         _retake = new CandyButton(T("we.retake"), Candy.Gold, 24, "camera", OnRetake) { Visible = false };
         _crop = new CandyButton("", Candy.Neutral, 22, "crop", OnCrop) { Visible = false };
+        _hidePrice = new CandyButton("", Candy.Steal, 22, null, OnHidePrice) { Visible = false };
+        AddChild(_hidePrice);
         AddChild(_crop);
         AddChild(_retake);
 
@@ -93,6 +97,8 @@ public partial class WhiteElephantScreen : PeScreen
         var holder = new Control { MouseFilter = MouseFilterEnum.Ignore };
         holder.AddChild(_previewPic);
         holder.AddChild(_previewCaption);
+        _receipt = new PriceReceipt();
+        holder.AddChild(_receipt);
         _preview.AddChild(holder);
         AddChild(_preview);
         AudioService.Music("title");
@@ -154,6 +160,7 @@ public partial class WhiteElephantScreen : PeScreen
                 f.SetGift(gift.GiftId, gift.PhotoVersion, gift.Number, name, portrait, slot, gift.StealCount, gift.Locked,
                     we.StealLimitScope == StealLimitScope.PerGift ? we.StealLimit : 0);
                 f.Cropped = GiftCrop.Using(gift);
+                f.SetPrice(gift.PriceStatus, gift.Price);
                 f.TooltipText = f.Cropped ? T("crop.cropped") : "";
                 if (!wasPhoto && IsInsideTree() && _t > 1) Kit.Punch(f, 1.12f);
             }
@@ -321,7 +328,7 @@ public partial class WhiteElephantScreen : PeScreen
 
     private void BuildSide(SessionView s, WhiteElephantView we)
     {
-        string sig = $"{string.Join(',', we.Queue)}|{we.Wrapped}|{we.StealLimit}|{we.StealLimitScope}|{we.Turn}|{we.RetakeGiftId}|{I18n.Language}|{we.CurrentPlayerId}";
+        string sig = $"{string.Join(',', we.Queue)}|{we.Wrapped}|{we.StealLimit}|{we.StealLimitScope}|{we.Turn}|{we.RetakeGiftId}|{I18n.Language}|{we.CurrentPlayerId}|{we.PriceOff}";
         if (sig == _sideSig) return;
         _sideSig = sig;
         Kit.Clear(_queue);
@@ -351,6 +358,12 @@ public partial class WhiteElephantScreen : PeScreen
             : T(we.StealLimitScope == StealLimitScope.PerOwner ? "we.limitOwner" : "we.limitGift", ("n", we.StealLimit));
         _info.AddChild(Kit.H(8, new Bubble("steal", Pal.Grape, 44), Kit.Wrap(rule, 24, Pal.Snow, true)));
 
+        if (we.PriceOff is not null)
+        {
+            // host-only note: the AI price check failed at the start of the exchange (prices off for this game)
+            _info.AddChild(Kit.H(8, new Bubble("star", Pal.Tangerine, 44), Kit.Wrap(T("price.offNote"), 22, Pal.Snow, true)));
+            _actions.AddChild(new CandyButton(T("price.retry"), Candy.Neutral, 22, "refresh", OnRetryPrices));
+        }
         if (we.RetakeGiftId is not null)
             _actions.AddChild(new CandyButton(T("we.cancelRetake"), Candy.Gold, 24, "camera", () => Client.Retake(null)));
         if (we.Turn == WeTurnState.JumpWindow)
@@ -553,6 +566,25 @@ public partial class WhiteElephantScreen : PeScreen
         Notify.Show(T(use ? "crop.nowCropped" : "crop.nowOriginal", ("n", gift.Number)), NotifyKind.Info);
     }
 
+    private async void OnHidePrice()
+    {
+        if (_hover?.GiftId is not { } gid || Session?.WhiteElephant is not { } we) return;
+        var gift = we.Gifts.FirstOrDefault(g => g.GiftId == gid);
+        if (gift is null) return;
+        bool hide = !gift.PriceHidden;
+        var r = await Client.Request("giftPriceHide", new { giftId = gid, hide });
+        if (!IsInstanceValid(this)) return;
+        if (!r.Ok) { AudioService.Sfx("ui_error"); Notify.Show(T("common.failed"), NotifyKind.Warning); return; }
+        Notify.Show(T(hide ? "price.nowHidden" : "price.nowShown", ("n", gift.Number)), NotifyKind.Info);
+    }
+
+    private async void OnRetryPrices()
+    {
+        var r = await Client.Request("giftPriceRetry");
+        if (!IsInstanceValid(this)) return;
+        if (!r.Ok) Notify.Show(T("price.retryFailed"), NotifyKind.Warning);
+    }
+
     private void OnRetake()
     {
         if (_hover?.GiftId is not { } gid || Session?.WhiteElephant is not { } we) return;
@@ -595,7 +627,7 @@ public partial class WhiteElephantScreen : PeScreen
         }
         if (!blocked)
         {
-            if (_hover is not null && ((_retake.Visible && _retake.GetGlobalRect().Grow(6).HasPoint(mouse)) || (_crop.Visible && _crop.GetGlobalRect().Grow(6).HasPoint(mouse)))) over = _hover;
+            if (_hover is not null && ((_retake.Visible && _retake.GetGlobalRect().Grow(6).HasPoint(mouse)) || (_crop.Visible && _crop.GetGlobalRect().Grow(6).HasPoint(mouse)) || (_hidePrice.Visible && _hidePrice.GetGlobalRect().Grow(6).HasPoint(mouse)))) over = _hover;
             else
                 foreach (var f in _frames.Values)
                     if (f.HasPhoto && f.GetGlobalRect().HasPoint(mouse)) { over = f; break; }
@@ -611,7 +643,9 @@ public partial class WhiteElephantScreen : PeScreen
             _preview.Visible = false;
             _retake.Visible = false;
             _crop.Visible = false;
+            _hidePrice.Visible = false;
             _previewGift = null;
+            _receiptSig = "";
             return;
         }
         var we = s!.WhiteElephant;
@@ -632,6 +666,22 @@ public partial class WhiteElephantScreen : PeScreen
             if (_crop.Text != ct) _crop.Text = ct;
             _crop.ResetSize();
             _crop.GlobalPosition = new Vector2(fr.GetCenter().X - _crop.Size.X / 2, _retake.GlobalPosition.Y + _retake.Size.Y + 8);
+        }
+        // per-gift Hide / Show price (host only), when there is an estimate to hide or a hidden one
+        _hidePrice.Visible = gift.Price is not null || gift.PriceHidden;
+        if (_hidePrice.Visible)
+        {
+            string ht = T(gift.PriceHidden ? "price.show" : "price.hide");
+            if (_hidePrice.Text != ht) _hidePrice.Text = ht;
+            _hidePrice.ResetSize();
+            var below = _crop.Visible ? _crop.GlobalPosition.Y + _crop.Size.Y : _retake.GlobalPosition.Y + _retake.Size.Y;
+            _hidePrice.GlobalPosition = new Vector2(fr.GetCenter().X - _hidePrice.Size.X / 2, below + 8);
+        }
+        string rsig = gift.Price is { } gp ? $"{gp.TotalLow}|{gp.TotalHigh}|{gp.Items.Count}|{gp.Unpriced}|{I18n.Language}" : "";
+        if (rsig != _receiptSig || _previewGift != gift.GiftId)
+        {
+            _receiptSig = rsig;
+            _receipt.Set(gift.Price);
         }
         int photoKey = gift.PhotoVersion;
         if (_previewGift != gift.GiftId || _previewVersion != photoKey)
@@ -667,15 +717,25 @@ public partial class WhiteElephantScreen : PeScreen
         float availW = Math.Max(left, right), availH = Size.Y - margin * 2;
         var tex = _previewPic.Texture;
         float a = tex is null ? 4f / 3f : tex.GetWidth() / (float)Math.Max(1, tex.GetHeight());
-        float innerW = availW - pad * 2, innerH = availH - pad * 2 - caption;
+        float receiptH = _receipt.Visible ? _receipt.Measure() + 16 : 0;
+        float innerW = availW - pad * 2, innerH = availH - pad * 2 - caption - receiptH;
         var ps = a > innerW / innerH ? new Vector2(innerW, innerW / a) : new Vector2(innerH * a, innerH);
-        var size = new Vector2(ps.X + pad * 2, ps.Y + pad * 2 + caption);
+        // the receipt needs some width: the panel widens (photo centred) when the photo is narrow
+        float contentW = _receipt.Visible ? Math.Min(innerW, Math.Max(ps.X, 620)) : ps.X;
+        var size = new Vector2(contentW + pad * 2, ps.Y + pad * 2 + caption + receiptH);
         _preview.Size = size;
         _preview.Position = new Vector2(onLeft ? margin : Size.X - margin - size.X, Mathf.Clamp((Size.Y - size.Y) / 2, margin, Size.Y - margin - size.Y));
-        _previewPic.Position = new Vector2(pad, pad);
+        _previewPic.Position = new Vector2(pad + (contentW - ps.X) / 2, pad);
         _previewPic.Size = ps;
         _previewCaption.Position = new Vector2(pad, pad + ps.Y + 4);
-        _previewCaption.Size = new Vector2(ps.X, caption - 8);
+        _previewCaption.Size = new Vector2(contentW, caption - 8);
+        if (_receipt.Visible)
+        {
+            float rw = Math.Min(contentW - 36, 760);
+            _receipt.Position = new Vector2(pad + (contentW - rw) / 2, pad + ps.Y + caption + 4);
+            _receipt.Size = new Vector2(rw, receiptH - 16);
+            _receipt.QueueRedraw();
+        }
         if (!_preview.Visible)
         {
             _preview.Visible = true;

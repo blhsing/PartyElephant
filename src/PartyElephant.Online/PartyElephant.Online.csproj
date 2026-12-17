@@ -40,6 +40,12 @@
     <InternalsVisibleTo Include="PartyElephant.Online.Tests" />
   </ItemGroup>
 
+  <!-- The service's settings: appsettings.Online.json (OnlineApp.Build loads it after appsettings.json). Not appsettings.json, which
+       would flow into PartyElephant.Cloud's output (it references this project) and collide with the Cloud's own. -->
+  <ItemGroup>
+    <Content Update="appsettings.Online.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- The admin UI (another helper's folder), copied next to the binary when present. -->
     <Content Include="wwwroot-admin\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('wwwroot-admin')" />
