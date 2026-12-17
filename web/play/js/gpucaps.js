@@ -134,8 +134,29 @@ export function setResolutionPref(v) {
   try { localStorage.setItem(RES_KEY, v); } catch { /* */ }
   for (const f of [...resListeners]) { try { f(v); } catch (e) { console.warn('resolution listener', e); } }
 }
-/** Subscribe to resolution changes; returns the unsubscribe function. */
+/** Subscribe to resolution changes; returns the unsubscribe function. The 3D views resize their canvas here, so it also fires when the
+ *  viewport changed (viewportChanged below): every view re-reads its canvas's layout size and sets its buffer and camera aspect from it. */
 export function onResolutionChange(f) { resListeners.add(f); return () => resListeners.delete(f); }
+/**
+ * The viewport changed: a resize, an orientation change, the address bar showing or hiding (visualViewport), the device pixel ratio, or
+ * the turn prompt going away (turnprompt.js). Each view's ResizeObserver already follows its canvas's layout box; this is the second net
+ * for what it cannot see (a turned layout of the same size, a pixel-ratio change) and a pass one frame later, once the layout has settled.
+ */
+let vpRaf = 0;
+export function viewportChanged() {
+  const run = () => { for (const f of [...resListeners]) { try { f(resolutionPref()); } catch (e) { console.warn('resolution listener', e); } } };
+  run();
+  if (typeof requestAnimationFrame === 'function') { cancelAnimationFrame(vpRaf); vpRaf = requestAnimationFrame(() => { vpRaf = 0; run(); }); }
+}
+if (typeof window !== 'undefined' && window.addEventListener) {
+  addEventListener('resize', viewportChanged);
+  addEventListener('orientationchange', viewportChanged);
+  if (window.visualViewport) visualViewport.addEventListener('resize', viewportChanged);
+  if (window.screen && screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', viewportChanged);
+  // the device pixel ratio (a zoom, a display change): a media query on the current ratio, renewed after each change
+  const watchDpr = () => { if (!window.matchMedia) return; const m = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`); const on = () => { m.removeEventListener('change', on); viewportChanged(); watchDpr(); }; if (m.addEventListener) m.addEventListener('change', on); };
+  watchDpr();
+}
 /** A 3D view's canvas pixel ratio: Auto = min(devicePixelRatio, cap) x the view's adaptive scale; otherwise the fixed choice. */
 export function renderDpr(cap, adaptive = 1) {
   const d = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, p = resolutionPref();
