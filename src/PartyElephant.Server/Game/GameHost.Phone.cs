@@ -598,7 +598,7 @@ public sealed partial class GameHost
         if (prepared is null) { SendPhone(connId, new { t = "photoAck", upId, ok = false, error = "notAnImage" }); return; }
         var acc = Session.AcceptPhoto(pid);
         if (acc is null) { SendPhone(connId, new { t = "photoAck", upId, ok = false, error = "notWanted" }); return; }
-        try { _photos.Write(acc.GiftId, prepared); Cropper?.Enqueue(acc.GiftId, acc.PhotoVersion); }
+        try { _photos.Write(acc.GiftId, prepared); Cropper?.Enqueue(acc.GiftId, acc.PhotoVersion); QueuePrice(acc.GiftId); }
         catch (Exception ex) { _log.LogError(ex, "photo write failed"); }
         SendPhone(connId, new { t = "photoAck", upId, ok = true, giftId = acc.GiftId, retake = acc.Retake });
     }

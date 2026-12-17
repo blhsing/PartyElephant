@@ -100,10 +100,19 @@ WhiteElephantView: `order` (turn order, worst-ranked first; quitters excluded), 
 `forbiddenGiftId?` (just taken from the current
 player: no immediate steal-back in this chain), `stealable` (giftIds the current player may steal), `canUnwrap`,
 `gifts` ([GiftView: `giftId`, `number`, `ownerId`, `unwrappedBy`, `stealCount`, `locked`, `photoVersion` (append
-`?v=` to photo URLs to bypass caches after a retake), `ownerHistory`, `cropped` (the auto-crop is shown; photo URLs serve it), `crop?` ({`x`,`y`,`width`,`height`,`imageWidth`,`imageHeight`} on the original; null = no clear object / not computed yet)]), `stealLimit`, `stealLimitScope`
+`?v=` to photo URLs to bypass caches after a retake), `ownerHistory`, `cropped` (the auto-crop is shown; photo URLs serve it), `crop?` ({`x`,`y`,`width`,`height`,`imageWidth`,`imageHeight`} on the original; null = no clear object / not computed yet), `priceStatus` (`none`\|`pending`\|`ready`\|`failed`: the AI price estimate, docs/GIFT_PRICE_PLAN.md; `none` while prices are off), `price?` (GiftPrice {`items` [{`nameZh`, `nameEn`, `quantity`, `low`, `high`} whole NT$ per unit, exactly as estimated], `totalLow`, `totalHigh` (exact Σ quantity × low / high), `unpriced` (items listed but not priced: show the total as "≥ NT$totalLow" and a "+N not priced" line), `model`}; null = none yet, nothing recognised (no tag), hidden by the host or prices off), `priceHidden` (the host hid it)]), `stealLimit`, `stealLimitScope`
 (`perOwner`: a player who has been robbed N times keeps whatever they hold now — their gift is locked;
 `perGift`: a gift stolen N times is locked), `timesRobbed` ({playerId: n}), `retakeGiftId?`, `wrapped`, `log` (acts `unwrap`, `steal`, `jump`),
-`jumpInSeconds`, `nextInLineId?`, `jumpSecondsLeft?`, `jumpEligible` (playerIds), `jumpedBy?`, `jumpedOver?`.
+`jumpInSeconds`, `nextInLineId?`, `jumpSecondsLeft?`, `jumpEligible` (playerIds), `jumpedBy?`, `jumpedOver?`, `giftPrices` (AI gift
+prices are shown and looked up: the `giftPrices` setting is on and the start-up check passed), `priceOff?` (host-only note: `selfTest` = the
+check failed when the exchange started, prices are off for this game; `giftPriceRetry` tries again).
+
+Gift prices (docs/GIFT_PRICE_PLAN.md): every unwrap or retake photo is queued on the laptop for an AI estimate (portable Node +
+`tools/gift-price/price.mjs` + `codex exec`; only the cropped photo, ≤ 1024 px, leaves the laptop), in unwrap order, 2 at a time, 90 s
+timeout, one retry on capacity / exec errors, cached by image + model + effort. The result lands whenever it is ready (`giftPriced`), also
+after a steal, after the exchange (and in the history record) or after a new game (history only). A retake cancels the old lookup. The
+setting `giftPrices` (on by default) and `giftPriceModel` / `giftPriceEffort` (`gpt-6.1-terra` / `low`, docs/GIFT_PRICE_BENCHMARK.md; luna stays selectable in settings.json) are in GameSettings. Phones never
+play a sound for prices.
 
 Jump-in countdown (PLAN §5): before each fresh turn (including the first) the turn state is `jumpWindow` for
 `jumpInSeconds` (paused time does not count). Eligible: players still waiting for their turn, not quit, ranked
@@ -156,7 +165,7 @@ restart}, `roundResults` (RoundResultView), `ready` {playerId, ready}, `pick` {p
 `resumed`, `gfxAdjusting` {playerId, secondsLeft}, `gfxReady` {playerId}, `gfxTimeout` {playerIds}, `timeLimitAbort` {round}, `settingsChanged` {changes: SettingsChange[], adjusted: setting keys clamped by
 the mid-game rules}, `whiteElephantStarted` {order}, `weTurn` {playerId, robbed?, cancelled?}, `weSkipped`,
 `unwrap` {playerId, giftId}, `steal` {playerId, giftId, fromPlayerId}, `photoRequest` {giftId?, forPlayerId,
-retake?}, `photoAdded` {giftId, retake, photoVersion}, `historyChanged` {gameId, giftId, cropped} (a saved history record was updated), `giftCropped` {giftId, cropped, auto, crop, photoVersion} (auto-crop applied, or the host toggled it), `photoProblem` {problem: `photo.crop.noModel`|`photo.crop.failed`} (once; photos stay uncropped), `weJumpWindow` {nextPlayerId, eligible, seconds}, `weJumped`
+retake?}, `photoAdded` {giftId, retake, photoVersion}, `historyChanged` {gameId, giftId, cropped} (a saved history record was updated), `giftCropped` {giftId, cropped, auto, crop, photoVersion} (auto-crop applied, or the host toggled it), `photoProblem` {problem: `photo.crop.noModel`|`photo.crop.failed`} (once; photos stay uncropped), `giftPriceStatus` {giftId, status} (lookup queued: `pending`, or `failed`), `giftPriced` {giftId, priced (false: nothing recognised), items}, `giftPriceHidden` {giftId, hidden}, `giftPricesOff` {reason: `selfTest`\|null}, `priceProblem` {problem: `price.noRuntime`\|`price.noCodex`\|`price.noLogin`\|`price.off`} (the start-up check failed), `weJumpWindow` {nextPlayerId, eligible, seconds}, `weJumped`
 {playerId, overPlayerId}, `whiteElephantDone`, `gameFinished` {gameId}, `newGame`, `botAvatarChanged` {playerId, avatarId} (a human took the bot's avatar), `botRenamed` {playerId, name} (a human took the bot's name),
 `restored`, `networkError` {op, error: i18n key — `NetworkOperationException.ProblemKey` (`net.problem.*`/`net.err.*`), else `net.err.cancelled`/`net.err.unexpected`; details only in the log}. A failed host command replies `error` = such a key (`error.unexpected` for non-network failures).
 
@@ -182,6 +191,8 @@ Display → server: `{t:"host", cmd, id?, …}`:
 | `onlineTest` | - | asks the online service a harmless `players` query with the key; `ok` false with `unreachable` or `notConfigured` |
 | `retake` | `giftId` (null cancels) | the next photo from any phone replaces it |
 | `giftCrop` | `giftId`, `use` (bool), `gameId?` | host only: show the auto-crop (`true`) or the original (`false`); `error: "noCrop"` when the gift has no crop. A gift of the current game changes live (and its history file, if the game has finished); a gift of an earlier game (`gameId`, or derived from the gift id `<gameId>-<n>`) is changed in `history<gameId>.json` (event `historyChanged` {gameId, giftId, cropped}). Logged (`cropOn`/`cropOff`) and in history (`gifts[].cropped`, `crop`). A crop that finishes after the game ended is written into its history record too |
+| `giftPriceHide` | `giftId`, `hide` (bool, default true), `gameId?` | host only: hide or show one gift's AI price everywhere (TV, phones, history). A gift of the current game changes live; an earlier game's in its history file (like `giftCrop`). Logged (`priceHide`/`priceShow`) |
+| `giftPriceRetry` | — | host only: run the start-up check again (after `priceOff: selfTest`) and queue every gift without a price; `ok` false while the check still fails (`error: "noExchange"` outside the exchange) |
 | `weCancelTurn` | — | awaiting photo → back to choosing; jump-in window → same as `weSkipCountdown`; otherwise skip the current player to the end of the queue |
 | `weSkipCountdown` | — | end the jump-in countdown now: the next player in line starts |
 | `newGame` | — | fresh lobby with the connected (non-quit) players, bots and settings; disconnected phones rejoin by `hello` |
@@ -196,7 +207,7 @@ HistoryRecord (`history\<gameId>.json`): `gameId`, `startedAt`, `finishedAt`, `s
 rounds), `ranking` ([{id, name, avatarId, rank, points, squaredPoints, left, kicked, isBot, joinedAt,
 roundPoints}]), `rounds` ([{index, minigameId, placements, finishedAt}]), `settingsChanges` ([{at, round, phase,
 key, oldValue, newValue}], raw JSON values, password masked), `gifts` ([{giftId, photoId, number, finalOwnerId,
-unwrappedBy, stealCount, ownerHistory}]), `whiteElephantLog`, `endedByTimeLimit`.
+unwrappedBy, stealCount, ownerHistory, cropped, crop, price?, priceHidden}]; a price that arrives after the game ended is written in), `whiteElephantLog`, `endedByTimeLimit`.
 
 Gift photos for the display: `GET http://127.0.0.1:47800/photos/{giftId}.jpg?size=thumb|full[&crop=1|0][&v=photoVersion]` (thumb ≤ 320 px,
 full ≤ 1600 px, JPEG, EXIF orientation applied). Health: `GET /health`.

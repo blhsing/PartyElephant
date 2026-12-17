@@ -57,6 +57,8 @@ public sealed class ServerProcess
         if (Args.Has("fresh")) a.Add("--fresh");
         if (Args.Has("no-network")) a.Add("--no-network");
         if (Args.Has("pop-itemtest")) a.Add("--pop-itemtest");
+        if (Args.Int("dev-port") is { } dp) { a.Add("--dev-port"); a.Add(dp.ToString()); } // dev phone port (another server holds 47801 on a shared render host)
+        if (Args.Has("fake-prices")) a.Add("--fake-prices"); // gift prices: a fixed 3-item estimate, no Codex (autoplay screenshots)
         if (Args.Int("seed") is { } seed) { a.Add("--seed"); a.Add(seed.ToString()); }
         if (Args.Value("label-style") is { } ls) { a.Add("--label-style"); a.Add(ls); }
         if (Args.Value("rally-time") is { } rt) { a.Add("--rally-time"); a.Add(rt); }
