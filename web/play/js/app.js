@@ -10,6 +10,7 @@ import { joinScreen, roomScreen, connectScreen, handoffScreen, byeScreen, openBr
 import { makeHeader, makeOverlays, lobbyScreen, waitScreen, playScreen, resultsScreen, podiumScreen, openUplink, rankList, settingsIsOpen, tellSettings } from './screens-game.js';
 import { weScreen, giftGrid } from './screens-we.js';
 import { kartPickScreen } from './pickscreen.js';
+import { keepModelsFor } from './modelcache.js';
 // Party Elephant Online (no room code and the online service answers): js/online/. Laptop mode never calls into it.
 import { initOnline, onlineGate, onlineScreenKey, onlineConnectOptions, onlineHello, onlineMessage, onlineLinkState } from './online/online.js';
 import { signinScreen, olobbyScreen, opodiumScreen, tvScreen } from './online/screens.js';
@@ -73,6 +74,10 @@ function render() {
   if (key !== curKey) {
     if (cur && cur.destroy) { try { cur.destroy(); } catch (e) { console.error(e); } }
     curKey = key;
+    // the kart game's loaded models stay through its practice, race and rounds (and their result screens); they go once the phone is in
+    // another minigame or out of the game (modelcache.js)
+    const mgId = S.st && S.st.minigame && S.st.minigame.id;
+    keepModelsFor((mgId === 'rally' || mgId === 'pop') && ['pick', 'practice', 'countdown', 'playing', 'roundResults'].includes(S.phase) ? mgId : null);
     const name = key.split(/[:|]/)[0];
     cur = SCREENS[name]();
     cur.name = name;

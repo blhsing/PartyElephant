@@ -562,7 +562,7 @@ export function makeDrive(mg, helpers = {}) {
     st.ownSlot = myslot;
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk, ib: st.boxes.shown(), pj: st.pj, cr: st.knocks.at(now) }, dt);
+    st.renderer.render({ me, others: list, preload: S.phase !== 'playing', santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, dusk: st.dk, ib: st.boxes.shown(), pj: st.pj, cr: st.knocks.at(now) }, dt);
     drawOverlay(now, om);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();

@@ -564,7 +564,9 @@ export function createRally3D(opts) {
   const tags = [];
   let W = 0, H = 0, dprCap = opts.dprCap || (opts.weak || (full && full.lite) ? LOW_DPR : 2), res = 1, destroyed = false, lost = false;
   const perf = { frames: 0, slow: 0, fast: 0, ms: 0, last: 0, avgInterval: 16.7, drawMs: 0 };
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (opts.onLost) opts.onLost(); });
+  // a view's own destroy() loses its context on purpose: the event comes after it, when the screen may already run a new view (another
+  // road / arena, another graphics level), which must not be taken for lost
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (!destroyed && opts.onLost) opts.onLost(); });
 
   function resize() {
     // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
@@ -847,6 +849,9 @@ export function createRally3D(opts) {
       const gy = kt.s === 2 ? groundUnder(kt.x, kt.z, kt.y, eclock) : kt.y;
       if (gy != null) shadows.add(kt.x, gy + 0.04, kt.z, kt.h, L.body[0] / 2 + 0.4, L.body[2] / 2 + 0.5, kt.y - gy, 0.55);
     };
+    // before the start (state.preload: the practice and the countdown) every racer's car and avatar loads, seen or not, so the race's first
+    // frame draws the whole grid in full models (models3d.js preloadKart; a no-op once loaded)
+    if (full && state.preload) { full.preloadKart(me.car, avatarOf(-1), true); for (const o of state.others) full.preloadKart(o.car, avatarOf(o.id)); }
     shadows.begin();
     // others first (nearest 12 or fewer by detail), own last
     const maxOthers = opts.maxOthers || ([5, 8, 12][detail] ?? 12);

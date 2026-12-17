@@ -577,7 +577,7 @@ export function makePop(mg, helpers = {}) {
     const roll = touchMode() ? 0 : lands.rollRad();     // the world turns back by the wheel angle: its horizon stays level with the real one
     const zr = sm && sm.zr > 0 ? sm.zr : 0;
     const stick = pr.elementClock() * 60;
-    st.renderer.render({ me, others: list, pj: st.pj, bd: st.bd, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
+    st.renderer.render({ me, others: list, preload: S.phase !== 'playing', pj: st.pj, bd: st.bd, santa: { sleigh: st.santa.sleigh(stick), gifts: st.santa.giftsAt(stick) }, myslot, mypaint, roll, horizon: true, t: now / 1000, eclock: pr.elementClock(), steer: pad.steer, zr }, dt);
     drawOverlay(now);
     if (env.dev || env.qs.has('hud')) {
       const ps = pr.errorStats(), rs = st.renderer.stats();
