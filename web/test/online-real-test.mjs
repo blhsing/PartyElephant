@@ -7,7 +7,8 @@
 //     pick; the rotation podium), and the page's timers never stall there;
 //   - a reload between rounds: the audio waits for a touch; Jingle Rally's practice is the 3D chase view (never the 2D overhead
 //     map), a touch on the drive pad unlocks the audio and its music plays; its settings sheet (landscape, a 3-button nav bar on the
-//     right that Chrome reports as no inset) scrolls with a finger and keeps clear of the bar;
+//     right that Chrome reports as no inset) scrolls with a finger and keeps clear of the bar; a reload mid-race comes back on the drive
+//     screen within the idle grace (not the "next game" screen) and holding the gas moves the kart;
 //   - every settings sheet has the Music row and the page version (pageversion.js), and a newer page on the server offers the
 //     "new version, tap to reload" pill outside a round, never reloading by itself.
 // Screenshots go to <out> (default .local/shots/online-real).
@@ -41,7 +42,7 @@ const bin = path.join(repo, 'src', 'PartyElephant.Online', 'bin', 'Debug', 'net1
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'pe-online-real-'));
 // a short rotation: Sizzle (played out: the round results), Rally (the pick and the practice, then skipped by the admin), Glide
 // (skipped: the podium); 2 players (a bot fills up)
-fs.writeFileSync(path.join(data, 'online-settings.json'), JSON.stringify({ minPlayers: 2, practiceCapSeconds: 60, podiumSeconds: 12, idleGraceSeconds: 60, minigames: ['sizzle', 'rally', 'glide'], rallyLaps: 1, voiceEnabled: true }));
+fs.writeFileSync(path.join(data, 'online-settings.json'), JSON.stringify({ minPlayers: 2, practiceCapSeconds: 60, podiumSeconds: 12, idleGraceSeconds: 15, minigames: ['sizzle', 'rally', 'glide'], rallyLaps: 1, voiceEnabled: true }));
 const svcPort = await freePort();
 const svcLog = fs.createWriteStream(path.join(out, 'service.log'));
 const svc = spawn(bin, [
@@ -230,6 +231,27 @@ try {
         'audio: the manifest and the music file come from the service (m4a as audio/mp4)', mus.map((r) => [r.url.replace(/^.*audio\/online\//, ''), r.status, r.mime]));
       await p.shot('03-rally-practice-land');
       await checkSettings(p, 'rally practice (landscape, nav bar right)', { shot: '04-settings-practice', navRight: 48, scroll: true });
+      // ---- a reload mid-race (the service keeps a dropped phone's kart for the idle grace, 15 s): back on the drive screen, gas moves the kart
+      await admin(p, 'skip');                                   // practice → countdown → the race
+      check(await p.wait("import(new URL('js/store.js', location.href).href).then(({ S }) => S.phase === 'playing')", 20000), 'rally: the race is on', await game(p));
+      await sleep(1500);
+      await call('Page.reload', {}, p.sessionId);
+      const back = await p.wait(`${SCREEN} === 'play' && !!(window.__peRally && window.__peRally.st.serverMe)`, 12000);
+      check(back, 'reload mid-race: back on the drive screen within the grace (not the "next game" screen)', await p.eval(`({ screen: ${SCREEN}, variant: (document.querySelector('.ol-lobby') || { dataset: {} }).dataset.variant })`).catch(() => null));
+      if (back) {
+        await closeRules(p);
+        const g1 = await game(p);
+        check(g1.playing && g1.phase === 'playing', 'reload mid-race: still a racer', g1);
+        const pos = () => p.eval('(() => { const m = window.__peRally.st.serverMe; return m ? { x: m.x, z: m.z } : null; })()');
+        const a = await pos();
+        await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 700, y: 300 }] }, p.sessionId);   // hold the gas (right half)
+        await sleep(3500);
+        const b2 = await pos();
+        await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }, p.sessionId);
+        const moved = a && b2 ? Math.hypot(b2.x - a.x, b2.z - a.z) : 0;
+        check(moved > 3, `reload mid-race: holding the gas moves the kart (${moved.toFixed(1)} m in 3.5 s)`, { a, b: b2 });
+        await p.shot('05-rally-after-reload');
+      }
       await p.size(390, 844, false);
       await skipRound(p);
     } else if (sc === 'play' && g.id !== 'rally' && done.results && ['practice', 'countdown', 'playing'].includes(g.phase)) {
