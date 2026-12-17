@@ -264,6 +264,8 @@ function inputLoop(now) {
   const differs = body !== lastPacket;
   if (!differs && flickHold <= 0 && now - lastSent < 66) return;
   const pkt = { t: 'in', sx: r(c.sx), sy: r(c.sy), b: c.b, tx: r(c.tx), ty: r(c.ty), f, seq: ++seq };
+  // Glide online: what the screen drew (the server judges the own glider's hits on it); not part of the change test above
+  if (cur.ctl.report) try { const rp = cur.ctl.report(); if (rp) Object.assign(pkt, rp); } catch (e) { console.error(e); }
   const sent = LAG ? LAG.send((p) => S.conn.sendInput(p), pkt) : S.conn.sendInput(pkt);
   if (env.dev) { const log = (globalThis.__peIn = globalThis.__peIn || []); log.push({ at: Math.round(now), sx: r(c.sx), sy: r(c.sy), tx: r(c.tx), ty: r(c.ty), b: c.b, sent: !!sent }); if (log.length > 400) log.shift(); }
   if (!sent) return;

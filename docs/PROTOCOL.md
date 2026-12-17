@@ -452,7 +452,9 @@ frame. Each `sz` is loaded and the ticks after it replayed; the difference to wh
 discrete events (lost, a new cube, all done, another face down after a landing) and on misses above 12 cm or 1.2 rad. The flip,
 hop, hit and land effects come from the prediction (the stream's copies are dropped); cooking, burning, `cooked`, `done`, `lost`,
 `newcube`, the state and the cook levels stay the server's (the phone shows the cube moving at once, but searing, the gauge, a
-finished face or a lost cube only when the server says so). Paused or counting down: the prediction holds. `?nopredict` on the phone
+finished face or a lost cube only when the server says so). While the cube is lost (the stream's `s` = 3, or only the prediction lost it) the pose
+drawn is the stream's, the source of the cook levels the cube is painted with: a new cube is raw from its first frame, and a fling the
+server did not lose comes back the way the server has it (blended), never from the counter. Paused or counting down: the prediction holds. `?nopredict` on the phone
 page draws the server's stream only. Sizes: a cooking phone's `sz` ≈ 250 B (max ~300 while tossing), ≈ 7.3 KB/s at 30/s.
 
 Sizzle's **split-screen watch view** (`web/play/js/sizzlewatch.js`): once the player is done or out (not in practice), the own pan in
@@ -499,7 +501,19 @@ the authority for everything but the player's own steering: collisions with obst
 While the server owns the avatar (Glide: state 2 falling / 3 out; Trapdoor: 2 falling, 3 out, 4 on a tilted flap, 5 flung; Bumper: 2
 falling, 3 out, 4 popped up) the phone draws the server's interpolated avatar, eased in from the
 predicted one, and never shows a fall or a knock-out before the server sends it. Glide's phone also draws the swarms at the predicted
-glider's server tick (`tk` + the ticks replayed since), so the glider meets them where the server will have it. Paused or counting
+glider's server tick (`tk` + the ticks replayed since), so the glider meets them where the server will have it; through a stall
+they keep flying on that clock (at most 4 s past the newest data). Glide hits are **judged on the phone's picture**: the Glide
+landscape screen adds to every `in` what its last frame drew, `gk` (the server tick the swarms stood at, 2 decimals), `gx`, `gy`
+(its own glider, cm, sim axes); the online host passes them to `GlideAcademy.ReportView`. For a player whose phone reported in the
+last 10 s (`ReportFreshTicks`), a swarm's arrival tick T is judged on the drawn glider at T (interpolated between the reports
+around it; across a jump of the phone's clock, the first one after T), once a report at or after T has come; at most
+`ReportWaitTicks` = 240 ticks (a stalled link), then on the sim's own position. A drawn position outside the tunnel wall (+0.5 m) is
+not believed. So a hit comes exactly when the phone showed contact (the sim's glider, on packets that arrive late, with jitter or
+not at all during a stall, may be tens of cm to metres elsewhere: `web/test/glide-net-test.mjs`), and its event can come up to the
+wait later than the arrival. Bots, the laptop's phones and a phone without the fields are judged at once on the sim's position, as
+before; the hitboxes are unchanged (`HitRadius` 0.4 m round the glider's centre, a gap's rim forgiven by 0.2 m; the drawn plane is
+larger: 1.36 m wide). The phone shows its own hit (wobble, flash, shake) when the sample with it arrives, not a playback delay
+later. Paused or counting
 down (the sim does not tick): the prediction holds and starts over from the next sample. Both hosts send these fields (they come from
 the sims: `SimBase.AppliedSeq` / `AppliedRun`); the laptop's phones see the views only in online mode or with the test flags.
 `?lag=250&jitter=60` on the phone page adds a simulated round trip (half each way) with jitter to its `in` packets and to every message

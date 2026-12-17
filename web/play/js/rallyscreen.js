@@ -19,7 +19,7 @@ import { play, vibrate, flash, confetti } from './fx.js';
 import { onGraphicsChange } from './gpucaps.js';
 import { TrackModel, mirrorTrack, SURF } from './rallytrack.js';
 import { CARS } from './rallykart.js';
-import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial, KnockStream } from './rallydrive.js';
+import { TouchSteer, packButtons, parseView, OthersStream, Predictor, BTN, talentDial, rallyTalentUsable, KnockStream } from './rallydrive.js';
 import { LIGHTS_ON } from './rallydusk.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent, setItemName, resumeWatch } from './drivepad.js';
 import { turnPrompt } from './turnprompt.js';
@@ -260,7 +260,11 @@ export function makeDrive(mg, helpers = {}) {
     if (me.sx > 0) { if (!(st.sx > 0) || !st.splat) st.splat = { blobs: splatBlobs((now | 0) + 1, over.width / Math.max(1, over.height) || 2), at: now }; st.sx = me.sx; st.sxAt = now; } else st.sx = 0;
     // the boost's source (boostfx.js): a cocoa just used, the talent just fired (its recharge starts)
     if (me && prev && me.it && prev.it) for (let n = 0; n < 2; n++) if (prev.it[n * 3] >= 0 && prev.it[n * 3 + 2] <= 0 && (me.it[n * 3] !== prev.it[n * 3] || me.it[n * 3 + 1] < prev.it[n * 3 + 1])) st.boostSrc.item(prev.it[n * 3], now / 1000);
-    if (me && prev && me.tal >= 0 && me.tc > 1 && !(prev.tc > 0.05)) st.boostSrc.talent(me.tal, now / 1000);
+    if (me && prev && me.tal >= 0 && me.tc > 1 && !(prev.tc > 0.05)) {
+      // the talent fired: a short glow in its colour (the server's haptic buzzes), besides the button emptying into its recharge dial
+      st.boostSrc.talent(me.tal, now / 1000);
+      flash(TALENT_COLOR[me.tal] || '#FFC93C', 0.5);
+    }
     for (const e of itemEvents(me, prev)) {
       switch (e) {
         case 'use': vibrate('itemUse', 0.8); play('tap', 0.7); break;
@@ -459,7 +463,7 @@ export function makeDrive(mg, helpers = {}) {
     }
     root.classList.toggle('ri-danger', (sm.wn & (WN.robin | WN.owl)) !== 0);
     // the talent button follows the view's tal / tc (the same talents as Jingle Pop)
-    paintTalent(items.talent, talentDial(sm), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); setItemName(items.talent.name, t(talentKey(id))); }, getLang());
+    paintTalent(items.talent, talentDial(sm, 40, rallyTalentUsable(sm)), (id) => { items.talent.glyph.replaceChildren(icon3d('talent', TALENT_IDS[id] || TALENT_IDS[0])); items.talent.el.style.setProperty('--tc', TALENT_COLOR[id] || TALENT_COLOR[0]); setItemName(items.talent.name, t(talentKey(id))); }, getLang());
   }
 
   // ------------------------------------------------------------ overlay: kart tags, speed lines (no minimap on the phone: the TV has it)

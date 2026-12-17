@@ -218,9 +218,9 @@ public class CorePerpetualTests
         Assert.False(s.State.ManualPause);
 
         s.SetConnected(a.Id, false);
-        Ticks(s, 30);
+        Ticks(s, Hz + 30);                         // past the reconnect grace (1 s here)
         Assert.False(s.Paused);
-        Assert.Equal(t0 + 60, SimTick(s));
+        Assert.Equal(t0 + 60 + Hz, SimTick(s));
         Assert.True(a.Late);
         Assert.Contains(a.Id, s.State.Perpetual!.Dropped);
         Assert.Empty(s.GetView().PauseReasons);
@@ -257,6 +257,7 @@ public class CorePerpetualTests
         ToPlaying(s);
         s.SetVisible(b.Id, false);                // hidden is still in the round
         s.SetConnected(a.Id, false);
+        Ticks(s, Hz + 1);                          // past the reconnect grace
         Assert.Contains(EventJson(s, "eliminated"), j => j.Contains($"\"playerId\":{a.Id}"));
         s.RunUntil(x => x.Phase == Phase.RoundResults);
         var r = Assert.Single(rounds);
@@ -277,6 +278,7 @@ public class CorePerpetualTests
         s.Tick();
         s.SetReady(b.Id, true);
         s.SetConnected(a.Id, false);
+        Ticks(s, Hz + 1);                          // past the reconnect grace
         Assert.DoesNotContain(a.Id, s.State.Participants);
         s.RunUntil(x => x.Phase == Phase.Countdown, 2 * Hz); // A no longer holds the start
         Assert.DoesNotContain(a.Id, s.State.Participants);
@@ -346,9 +348,10 @@ public class CorePerpetualTests
         s.Join("B");
         ToPlaying(s);
         s.SetConnected(a.Id, false);
-        s.Tick();
+        Ticks(s, Hz + 1);                          // away past the reconnect grace: out of this round
         Assert.Same(a, s.Hello("key-A").Player);
         Assert.True(a.Late);
+        Assert.False(s.GetPlayerView(a.Id)!.Playing);   // the phone shows "next game", not a drive screen with a dead kart
         Assert.True(a.Connected);
         s.SetInput(a.Id, new PlayerInput(1, 0, Buttons.None, 0, 0, 0, 0));
         s.RunUntil(x => x.Phase == Phase.RoundResults);
@@ -380,6 +383,31 @@ public class CorePerpetualTests
         Assert.Contains(c.Id, s.State.Participants);
         Assert.Equal(4, s.State.Participants.Count);
         Assert.Contains(EventJson(s, "playerLeft"), j => j.Contains("\"why\":\"swap\""));
+    }
+
+    [Fact]
+    public void A_page_reload_within_the_grace_keeps_the_player_in_the_round()
+    {
+        // a reload closes the phone's socket and says hello again seconds later: the same player, still racing (input idle meanwhile)
+        var s = New(Po(min: 3, grace: 15), duration: 100_000);
+        var a = s.Join("A");
+        s.Join("B");
+        ToPlaying(s);
+        s.SetInput(a.Id, new PlayerInput(0, 0, Buttons.A, 0, 0, 0, 40));
+        s.SetConnected(a.Id, false);
+        Assert.Equal(PlayerInput.Idle, s.InputOf(a.Id));
+        Ticks(s, 5 * Hz);
+        Assert.Empty(EventJson(s, "eliminated").Where(j => j.Contains($"\"playerId\":{a.Id}")));
+        Assert.Same(a, s.Hello("key-A").Player);
+        s.SetConnected(a.Id, true);                // the host binds the new socket (no change: hello already connected it)
+        Assert.False(a.Late);
+        Assert.DoesNotContain(a.Id, s.State.Perpetual!.Dropped);
+        Assert.True(s.GetPlayerView(a.Id)!.Playing);
+        s.SetInput(a.Id, new PlayerInput(0, 0, Buttons.A, 0, 0, 0, 1));   // the reloaded page counts its packets from 1 again
+        Assert.True(s.InputOf(a.Id).Has(Buttons.A));
+        Ticks(s, 20 * Hz);                         // long past the grace: never dropped
+        Assert.False(a.Late);
+        Assert.DoesNotContain(a.Id, s.State.Perpetual!.Dropped);
     }
 
     [Fact]

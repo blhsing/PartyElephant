@@ -1,13 +1,15 @@
 // Party Elephant phone page: the plain-data half of the Bumper Bash landscape view (bumper3d.js draws it). No DOM, no GL: node tests import it
 // (web/test/bumper3d-test.mjs).
 //   parseBumperView(m)       the server's `view` for bumper (BumperView, docs/PROTOCOL.md "Phone views") -> { k, r, tm, al, balls: Map, ko, ev, r0, pr }
-//   new BumperStream()       a playback buffer: push(view, nowMs) every sample (~15/s), at(nowMs) -> the rink interpolated ~120 ms behind the
+//   new BumperStream()       a playback buffer: push(view, nowMs) every sample (~15/s), at(nowMs) -> the rink interpolated ≥125 ms behind the
 //                            newest sample (positions lerped, a popped ball flies its parabola between samples, a big jump snaps)
 //   EventQueue               each event once (the server repeats them for 20 ticks), released when the playback reaches its tick
 //   shoreLayout(r0, n)       the TV's shore dressing (BumperView.BuildShore): trees, candy canes, string lights, gifts, snowmen
 //   RimPosts                 the candy posts riding the rim (BumperView.UpdatePosts): even spacing, toppling one at a time as the ice shrinks
 //   bumperCamera(...)        the TV's shared camera (BumperView.UpdateCamera) as a pure step
 // Space: the TV's (sim x, y, z) -> (x, y, -z), Y up, the camera on +Z looking toward -Z: stick up rolls away from the camera.
+
+import { PlaybackClock } from './playclock.js';
 
 export const BALL_R = 0.6;                 // BumperBash.BallRadius
 export const WATER_Y = -0.75;              // BumperView.WaterY
@@ -48,13 +50,15 @@ export function parseBumperView(m) {
 }
 
 /**
- * Playback buffer of the 15 Hz samples. The stream clock maps a tick to the local time it is shown at: the earliest-arriving recent sample
- * sets the base (a late packet never drags the picture), plus `delayMs`. A tick that goes back (practice -> the real round, a restart)
- * clears the buffer.
+ * Playback buffer of the 15 Hz samples, played back at least `delayMs` late (more under jitter) on a clock that never goes back
+ * (playclock.js: late samples, a slower path and the burst after a stall do not move the balls back and forth). A tick that goes back
+ * (practice -> the real round, a restart) clears the buffer.
  */
 export class BumperStream {
-  constructor({ delayMs = 125, keep = 12 } = {}) {
-    this.delayMs = delayMs; this.keep = keep; this.samples = []; this.base = null; this.bases = []; this.last = null;
+  /** opts: delayMs (the least delay), adaptive (default true: more under jitter; false: exactly delayMs), keep (samples kept). */
+  constructor({ delayMs = 125, keep = 100, adaptive = true } = {}) {
+    this.delayMs = delayMs; this.keep = keep; this.samples = []; this.last = null;
+    this.clock = new PlaybackClock(adaptive ? { minDelayMs: delayMs } : { minDelayMs: delayMs, maxDelayMs: delayMs });
   }
   get newest() { return this.samples.length ? this.samples[this.samples.length - 1] : null; }
   /** Adds a parsed view (its k must be set). Returns false for a stale or duplicate sample. */
@@ -65,21 +69,17 @@ export class BumperStream {
     else if (nw && v.k <= nw.k) return false;           // late or duplicate (an unreliable channel)
     this.samples.push(v);
     if (this.samples.length > this.keep) this.samples.shift();
-    // base = arrival time minus the sample's own time; keep the earliest of the last ~2 s (the least delayed path)
-    const b = nowMs - (v.k * 1000) / TICK_HZ;
-    this.bases.push({ b, at: nowMs });
-    while (this.bases.length && nowMs - this.bases[0].at > 2000) this.bases.shift();
-    this.base = Math.min(...this.bases.map((x) => x.b));
+    this.clock.arrive(v.k, nowMs);
     return true;
   }
-  reset() { this.samples = []; this.bases = []; this.base = null; this.last = null; }
-  /** The playback tick at local time nowMs (fractional), clamped to the buffer (at most 150 ms past the newest: then it holds). */
+  reset() { this.samples = []; this.last = null; this.clock.reset(); }
+  /** The playback tick at local time nowMs (fractional), clamped to the buffer (at most 3 ticks past the newest: then it holds). */
   tickAt(nowMs) {
-    if (this.base == null || !this.samples.length) return null;
-    let k = ((nowMs - this.base - this.delayMs) * TICK_HZ) / 1000;
-    const lo = this.samples[0].k, hi = this.newest.k;
+    if (!this.samples.length) return null;
+    let k = this.clock.tick(nowMs);
+    if (k == null) return null;
+    const lo = this.samples[0].k;
     if (k < lo) k = lo;
-    if (k > hi + 0.15 * TICK_HZ) k = hi + 0.15 * TICK_HZ;
     return k;
   }
   /** The rink at local time nowMs: { k, r, tm, al, ko, balls: [{ id, s, x, y, z, vx, vz, d, c, alpha }] } or null before any sample. */
@@ -91,7 +91,7 @@ export class BumperStream {
     while (i > 0 && S[i - 1].k > k) i--;
     const b = S[i], a = i > 0 ? S[i - 1] : b;
     const span = Math.max(1, b.k - a.k), t = a === b ? 0 : Math.min(1, Math.max(0, (k - a.k) / span));
-    const over = Math.max(0, k - b.k) / TICK_HZ;            // past the newest sample: extrapolate (≤ 150 ms)
+    const over = Math.max(0, k - b.k) / TICK_HZ;            // past the newest sample: extrapolate (≤ 3 ticks)
     const balls = [];
     for (const [id, cb] of b.balls) {
       const pb = a.balls.get(id) || cb;

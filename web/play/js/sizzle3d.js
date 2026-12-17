@@ -16,7 +16,7 @@
 // further when frames run slow).
 import { inflate } from './inflate.js';
 import { sizzleQuality, onGraphicsChange, renderDpr, onResolutionChange } from './gpucaps.js';
-import { SzStream, SizzlePredictor, PREDICTED_EVENTS } from './sizzlepredict.js';
+import { SzStream, SizzlePredictor, ShownPose, PREDICTED_EVENTS } from './sizzlepredict.js';
 import { DEG, lin1, hex, mIdent, mMul, mTRS, mPersp, v3, mLookAt, qRot, qConj, qAxis, qNorm, qSlerp, qEuler, qMul, clamp, lerp, rand, Geo, ATTR, compile, upload, geoMesh, slotColors } from './gl3d.js';
 
 const ASSET = (p) => new URL('../sizzle3d/' + p, import.meta.url).href;
@@ -835,6 +835,7 @@ export async function createSizzle3D(opts = {}) {
   // opts.predict: the phone's own pan runs on the phone (SizzlePredictor): the pan and the cube answer the player's tilt and flick on the
   // next frame; the server's samples only correct it. Cook levels, the state, finishing and new cubes stay the server's (the stream).
   const pred = opts.predict ? new SizzlePredictor() : null;
+  const shown = new ShownPose();   // predicted pose, or the stream's while the cube is lost (sizzlepredict.js ShownPose)
   const view3 = {
     s: 0, f: 3, q: [0, 0, 0, 1], p: [0, geo[0] / 2, 0], pa: [0, 0, 0, 0, 0], c: [0, 0, 0, 0, 0, 0], nd: 0, oi: 0, have: false,
   };
@@ -856,7 +857,7 @@ export async function createSizzle3D(opts = {}) {
     if (pred) pred.onServer(m, now);
   }
   function resetStream() {
-    stream.reset(); if (pred) pred.reset(); view3.have = false; fx.winner = false; fx.winT = -1; prevState = -1;
+    stream.reset(); if (pred) pred.reset(); shown.reset(); view3.have = false; fx.winner = false; fx.winT = -1; prevState = -1;
   }
 
   /** The stream played back `delayMs` behind the newest data (events fire as playback passes them); the own pan from the predictor. */
@@ -872,11 +873,12 @@ export async function createSizzle3D(opts = {}) {
       pred.advance(now);
       const d = pred.display(now);
       for (const e of pred.takeEvents()) if (PREDICTED_EVENTS.has(e.k)) onEvent(e);
-      if (d && o.s !== 5) {
-        view3.q = d.q; view3.p = d.p; view3.pa = d.pa; dbg.predicted = true;
-        // the cube is moving here already: no searing until it rests again (the server confirms the cooking)
-        if (d.moving && (o.s === 0 || o.s === 1)) view3.s = 2;
-      }
+      // the predicted pose, except while the cube is lost (on the server or only in the prediction): the stream's, whose cook levels
+      // paint the cube, so a new cube is raw from its first frame and a fling the server did not lose never flies off here
+      const sp = shown.pick(o, d, now);
+      view3.q = sp.q; view3.p = sp.p; view3.pa = sp.pa; dbg.predicted = sp.owner === 'pred';
+      // the cube is moving here already: no searing until it rests again (the server confirms the cooking)
+      if (dbg.predicted && d.moving && (o.s === 0 || o.s === 1)) view3.s = 2;
     }
     dbg.px = view3.p[0];
   }
@@ -1234,7 +1236,7 @@ export async function createSizzle3D(opts = {}) {
     predictor: pred,
     setLayout(l) { layout = l; },
     probe: () => dbg,
-    stats: () => ({ w: W, h: H, dprCap, detail, drawMs: +drawMs.toFixed(2), frames, buffered: stream.buf.length, predicted: dbg.predicted, corr: pred ? pred.errorStats() : null, parts: parts.length, have: view3.have, s: view3.s, mood: avatar && avatar.mood, face: avatar && avatar.face, clip: avatar && avatar.cur && avatar.cur.name }),
+    stats: () => ({ w: W, h: H, dprCap, detail, drawMs: +drawMs.toFixed(2), frames, buffered: stream.buf.length, predicted: dbg.predicted, corr: pred ? pred.errorStats() : null, parts: parts.length, have: view3.have, s: view3.s, c: view3.c.slice(), mood: avatar && avatar.mood, face: avatar && avatar.face, clip: avatar && avatar.cur && avatar.cur.name }),
     destroy() {
       destroyed = true;
       offGfx();
