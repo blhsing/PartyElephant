@@ -102,10 +102,11 @@ public sealed partial class OnlineGameHost
     public void OnMessage(string connId, JsonElement message, Func<string?, TmcIdentity?>? validateToken = null)
     {
         var msg = message.Clone();
+        string? type = msg.ValueKind == JsonValueKind.Object ? Str(msg, "t") : null;
         TmcIdentity? helloIdentity = null;
         PlayerPrefs? prefs = null;
         bool banned = false;
-        if (msg.ValueKind == JsonValueKind.Object && Str(msg, "t") == "hello")
+        if (type == "hello")
         {
             helloIdentity = validateToken?.Invoke(Str(msg, "auth"));
             var empId = helloIdentity?.EmployeeId;
@@ -126,7 +127,7 @@ public sealed partial class OnlineGameHost
                 else HandlePhone(c, msg);
             }
             catch (Exception ex) { _log.LogWarning(ex, "bad message from {Conn}", connId); }
-        });
+        }, urgent: type != "in");   // input is read by the next tick: no wake-up for each packet
     }
 
     public void OnDisconnected(string connId)

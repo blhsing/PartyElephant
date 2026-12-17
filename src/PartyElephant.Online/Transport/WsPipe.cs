@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net.WebSockets;
 using System.Text;
 using System.Threading.Channels;
@@ -84,7 +85,14 @@ public sealed class WsPipe
             {
                 if (_ws.State != WebSocketState.Open) break;
                 Interlocked.Decrement(ref _pending);
-                await _ws.SendAsync(Encoding.UTF8.GetBytes(text), WebSocketMessageType.Text, true, ct);
+                // a pooled buffer: TV frames and views are ~5-50 kB, 20-30 a second per watcher
+                var bytes = ArrayPool<byte>.Shared.Rent(Encoding.UTF8.GetMaxByteCount(text.Length));
+                try
+                {
+                    int n = Encoding.UTF8.GetBytes(text, bytes);
+                    await _ws.SendAsync(bytes.AsMemory(0, n), WebSocketMessageType.Text, true, ct);
+                }
+                finally { ArrayPool<byte>.Shared.Return(bytes); }
             }
             // Writer completed by Close(): close the socket so the receive loop ends.
             if (_closeReason is not null && _ws.State == WebSocketState.Open)

@@ -113,11 +113,14 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
 
     // ------------------------------------------------------------------ loop
 
-    /// <summary>Queue work for the loop thread. Thread-safe.</summary>
-    public void Post(Action action)
+    /// <summary>Queue work for the loop thread. Thread-safe. <paramref name="urgent"/> false (a phone's input): the loop is not
+    /// woken for it while it ticks, as the input is only read by the next tick anyway (a phone sends up to 60 a second); an idle
+    /// loop is always woken.</summary>
+    public void Post(Action action, bool urgent = true)
     {
         _actions.Enqueue(action);
-        _wake.Set();
+        Interlocked.MemoryBarrier();   // pairs with RunLoop: either it sees this action before it sleeps, or this sees it idle
+        if (urgent || _idle) _wake.Set();
     }
 
     void IHostsBridgeContext.Post(Action<Session> action) => Post(() => action(Session));
@@ -134,13 +137,75 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
         return tcs.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
     }
 
+    /// <summary>Housekeeping period of the idle loop (the hosts' posted work, a missed wake-up); any posted action wakes it at once.</summary>
+    public const int IdleWakeMs = 250;
+
+    private volatile bool _idle;
+    private long _loopTicks, _loopWakes;
+
+    /// <summary>The loop is asleep: a perpetual game idling in the lobby with no human online (<see cref="CanIdle"/>).</summary>
+    public bool Idle => _idle;
+
+    /// <summary>Fixed steps run so far (the loop thread and <see cref="Step"/>).</summary>
+    public long TickCount => Interlocked.Read(ref _loopTicks);
+
+    /// <summary>The loop over its last 5 s window (admin health, /api/online/loop): ticks and wake-ups per second, the share of the
+    /// window it slept idle, and the CPU the loop thread used (ms per second; null where the OS does not tell).</summary>
+    public sealed record LoopStatsView(bool Idle, double TicksPerSec, double WakesPerSec, double IdleShare, double? CpuMsPerSec, bool HighResTimer);
+
+    public LoopStatsView LoopStats { get; private set; } = new(false, 0, 0, 0, null, false);
+
+    private long _statsAtMs, _statsTicks, _statsWakes, _idleMs, _idleSinceMs = -1;
+    private double? _statsCpuMs;
+
+    private void UpdateLoopStats(bool highRes)
+    {
+        long now = NowMs;
+        if (_idle && _idleSinceMs < 0) _idleSinceMs = now;
+        else if (!_idle && _idleSinceMs >= 0) { _idleMs += now - _idleSinceMs; _idleSinceMs = -1; }
+        if (now - _statsAtMs < 5000) return;
+        if (_idleSinceMs >= 0) { _idleMs += now - _idleSinceMs; _idleSinceMs = now; }
+        double secs = (now - _statsAtMs) / 1000.0;
+        long ticks = TickCount;
+        double? cpu = LoopTimer.CurrentThreadCpuMs();
+        LoopStats = new LoopStatsView(_idle, Math.Round((ticks - _statsTicks) / secs, 1), Math.Round((_loopWakes - _statsWakes) / secs, 1),
+            Math.Round(Math.Min(1, _idleMs / 1000.0 / secs), 3), cpu is { } c && _statsCpuMs is { } c0 ? Math.Round((c - c0) / secs, 2) : null, highRes);
+        _statsAtMs = now; _statsTicks = ticks; _statsWakes = _loopWakes; _statsCpuMs = cpu; _idleMs = 0;
+    }
+
+    /// <summary>
+    /// Nothing for the loop to do until someone arrives: a perpetual game in its idle lobby (no human online, so no rotation; the
+    /// perpetual tick does nothing there, see Session.TickPerpetual) with no posted work. Bots never play alone: a rotation idles by
+    /// itself <see cref="PerpetualOptions.IdleGraceSeconds"/> after the last human left (the loop keeps ticking until then), and
+    /// TV watchers alone do not start one. A hello, a watch, an admin change or a query is a posted action and wakes the loop.
+    /// </summary>
+    private bool CanIdle() => Session.IsPerpetual && Session.Phase == Phase.Lobby && Session.HumansOnline == 0;
+
     private void RunLoop(CancellationToken ct)
     {
+        using var timer = new LoopTimer(_wake);
+        _log.LogInformation("Game loop started ({Timer} timer)", timer.HighResolution ? "high-resolution" : "millisecond");
         long period = Stopwatch.Frequency / SessionOptions.TickRate;
         long next = Stopwatch.GetTimestamp();
         while (!ct.IsCancellationRequested)
         {
             DrainActions();
+            UpdateLoopStats(timer.HighResolution);
+            if (CanIdle())
+            {
+                _idle = true;
+                Interlocked.MemoryBarrier();   // pairs with Post: an action queued before this point is seen below
+                if (_actions.IsEmpty)
+                {
+                    Publish(false, force: true);    // what the drained actions changed (phone states, the TV session, the autosave)
+                    HostsTick(NowMs);              // the hosts' posted work (they are in their idle phase: nothing is said)
+                    _loopWakes++;
+                    timer.WaitMs(IdleWakeMs);
+                }
+                next = Stopwatch.GetTimestamp();   // someone arriving: the first tick runs at once (no catch-up for the sleep)
+                continue;                          // run what was posted (or woke the loop) first, then look again
+            }
+            _idle = false;
             int ticks = 0;
             long now = Stopwatch.GetTimestamp();
             while (now >= next && ticks < 6)
@@ -151,9 +216,10 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
             }
             if (now - next > period * 30) next = now; // far behind (debugger, sleep): don't spiral
             Publish(ticks > 0);
-            long waitMs = Math.Max(0, (next - Stopwatch.GetTimestamp()) * 1000 / Stopwatch.Frequency);
-            if (waitMs > 0) _wake.WaitOne((int)Math.Min(waitMs, 20));
+            _loopWakes++;
+            timer.WaitUntil(next);
         }
+        _idle = false;
     }
 
     /// <summary>Synchronous drive for tests (with <see cref="OnlineOptions.RunLoop"/> off): run queued actions, then
@@ -188,6 +254,7 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
     private void TickOnce()
     {
         long t0 = Stopwatch.GetTimestamp();
+        Interlocked.Increment(ref _loopTicks);
         try { Session.Tick(); }
         catch (Exception ex) { _log.LogError(ex, "Session tick failed"); }
         CollectFeedback();
@@ -249,11 +316,13 @@ public sealed partial class OnlineGameHost : BackgroundService, IHostsBridgeCont
         }
         FlushFeedback(now, force);
         FlushViews(now, force);
-        if (ticked)
-        {
-            try { _hosts.OnTick(Session, now); }
-            catch (Exception ex) { _log.LogWarning(ex, "hosts tick failed"); }
-        }
+        if (ticked) HostsTick(now);
+    }
+
+    private void HostsTick(long now)
+    {
+        try { _hosts.OnTick(Session, now); }
+        catch (Exception ex) { _log.LogWarning(ex, "hosts tick failed"); }
     }
 
     private void Autosave()
