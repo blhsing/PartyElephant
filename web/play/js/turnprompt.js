@@ -23,6 +23,7 @@ import { motion, requestMotion, probeMotion } from './sensors.js';
 import { GravitySource, rotVec } from './rallydrive.js';
 import { screenAngle } from './drivepad.js';
 import { isDesktop } from './tv/gfx.js';
+import { viewportChanged } from './gpucaps.js';
 
 // the same thresholds as controlleroverlay.js orientUi, so both agree on "sideways"
 const SIDE_G = 0.5;        // in-plane gravity (g) needed to judge; flatter holds keep the current pose
@@ -140,6 +141,7 @@ export function turnPrompt({ kind = 'game', host = null, upright = null, exits =
       el.hidden = !show;
       if (kind !== 'tv') document.documentElement.classList.toggle('turn-up', show);
       if (onChange) try { onChange({ shown, rot }); } catch (e) { console.error(e); }
+      if (!show) viewportChanged();      // the view under it is seen again: every 3D view re-reads its canvas size and camera aspect
     }
   }
   const api = {

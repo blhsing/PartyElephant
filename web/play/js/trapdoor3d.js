@@ -1076,7 +1076,10 @@ export async function createTrapdoor3D(opts = {}) {
   const watch = new FrameWatch(5);
   let dprCap = LV.dpr;
   function resize() {
-    const r = canvas.getBoundingClientRect();
+    // the layout size, in the canvas's own axes: a bounding rect is the turned box while orientUi turns the screen (a phone being turned
+    // sideways reports gravity before the browser turns the viewport), and the view stayed stretched once the viewport had turned
+    const r = { width: canvas.clientWidth, height: canvas.clientHeight };
+    if (!r.width || !r.height) { if (!W || !H) { W = canvas.width || 1; H = canvas.height || 1; } return; }     // not laid out yet (hidden)
     const dpr = renderDpr(dprCap);
     const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
     if (w !== canvas.width || h !== canvas.height) { canvas.width = w; canvas.height = h; }
