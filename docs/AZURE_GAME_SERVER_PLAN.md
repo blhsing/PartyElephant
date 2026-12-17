@@ -2,6 +2,11 @@
 
 Status: plan only, nothing built. Written 2026-12-17.
 
+## Decisions (user, 2026-12-17)
+1. **Internet players come first:** the game server moves to Azure; office players accept the longer path.
+2. **No new Azure plan:** the game server runs inside the existing `PartyElephant.Cloud` app on the shared plan (S1, 1 vCPU, 1.75 GB), so the plan's load must come down (see "Load relief").
+3. **Player data moves to Azure:** the store lives with the game server; the intranet bridge only carries sign-in (DirectoryLookup) and voices (TTS).
+
 ## Why
 Today the online game runs on aiservices (`PartyElephantOnline`, `127.0.0.1:18130`). Internet players reach it through a long path:
 
@@ -40,10 +45,23 @@ phones / TV view ──WebSocket (wss)──► Azure: PartyElephant game server
 - **Static files:** the phone page, models and audio (the Cloud app serves these today).
 - **One instance only:** the game state lives in memory. Use no scale-out, ARR affinity on, WebSockets on, Always On, and a health check that doesn't recycle mid-game.
 
+### Hosting under the decisions: inside the existing Cloud app
+- **Where:** the online game host (`PartyElephant.Online` as a library) is hosted inside `PartyElephant.Cloud` at `test-officialwebsite.azurewebsites.net/PartyElephant/`. The "no room id → online" rule and the laptop rooms' relay stay in the same process. The tunnel front and the `/online` forwarding are removed once cut over.
+- **Single instance:** the shared plan already runs one instance; keep it so, and turn on Always On and WebSockets for the site.
+- **Player store on Azure:** SQLite on the instance's fast local disk (`D:\local`), not on the network share `D:\home`, where SQLite locking and WAL are unreliable. A consistent snapshot (SQLite backup API) is copied to `D:\home\data\PartyElephantOnline\` every 60 s and on shutdown, and restored at start when the local copy is missing (a platform move or restart). Worst case, about 60 s of results are lost after a crash. A one-time export from aiservices' `players.db` seeds it at cutover.
+- **Data location:** employee names, avatars and play history then live on Azure (the user's decision). Sign-in passwords never do: they pass through the bridge to DirectoryLookup and are not stored.
+
+### Load relief (required, since the plan isn't upgraded)
+- **The cause:** the stalls come from the shared instance freezing: memory at 85–96%, CPU often at 100%. About 90% of its requests are the DeskFerry room-b relay (`/relay`, 1,000–7,200 requests/min in the root site's `w3wp`).
+- **The relief:** move DeskFerry's room-b traffic to its own Go relay on the OCI VM (`217.142.228.117`, `deskferry-relay.service`), or reduce its polling rate. That removes most of the load at no cost, and helps the laptop party's Azure-relayed phones too. It needs the user's OK, since DeskFerry is the user's tool (and the coordinator uses it to reach room b).
+- **Verify:** the front's `hostLag` monitor (`/_tunnel/status`, now in the Cloud app) shows the instance's freezes. Target: no freeze over 300 ms during a 1-hour soak with a game running.
+- **If freezes remain:** game ticks that run late are caught up deterministically, the phones' prediction hides short gaps, and the TV view's jitter buffer absorbs them. But multi-second freezes would still be felt; then the remaining options are a cheaper dedicated plan (B1/B2) or the OCI VM (below).
+- **Free alternative host:** the OCI VM. A Linux .NET host beside the DeskFerry relay; the VM shape and RAM are unknown, so check them first. It needs HTTPS for the phone page (mixed content), so it would need a domain plus Let's Encrypt, or an Azure front that proxies WebSockets, which brings Azure back into the path. Consider it only if load relief fails.
+
 ### What stays on the intranet, reached through an intranet bridge
 - **DirectoryLookup** (TMC sign-in). Called a few times per player; its latency doesn't matter.
 - **Qwen3-TTS** (aiml03, shared in production). Lines are generated ahead of time; clips are cached on Azure's disk and served from there.
-- **Player store** (names, avatars, karts, history): keep the SQLite file on aiservices, so employees' data stays inside the company. Azure keeps a write-behind queue (results, prefs) and a read cache (profile at sign-in). An outage of the store must never stall the game loop.
+- (The player store moves to Azure, by decision 3; see above.)
 - **The bridge:** reuse the tunnel code with the roles reversed. aiservices still opens the link outbound (the only direction allowed), using the HTTP transport through Skyhigh. On Azure, a small client issues HTTP requests over it to a minimal proxy on aiservices. The proxy allows only DirectoryLookup `/verify`, the TTS speech route, and the store API, with key-authenticated, allow-listed routes. Secrets stay on aiservices where possible: the bridge carries the requests, and the aiservices side adds the Directory and TTS keys itself.
 
 ### Hosting choice on Azure
@@ -58,10 +76,10 @@ phones / TV view ──WebSocket (wss)──► Azure: PartyElephant game server
 
 ## Work items (rough effort)
 0. **Measure first (½ day):** from a phone on company Wi-Fi, run a WebSocket echo to an Azure test endpoint. Check whether the upgrade survives, the round trip, and whether the traffic passes through Skyhigh inspection. Also measure the home internet path, and Azure region round trips from Taiwan (East Asia vs Japan East). **Go/no-go point.**
-1. **Azure plan and site (½ day):** create the dedicated plan and site, with WebSockets, Always On, ARR affinity, one instance, a health check and a deploy script (like `deploy/deploy-azure.ps1`).
-2. **Host `PartyElephant.Online` on App Service (½ day):** configuration via App Settings/Key Vault in place of the Windows-service `secrets.json`, data paths, and logs.
+1. **Load relief (½ day, with the user's OK):** move DeskFerry's room-b relay traffic to the OCI Go relay (or lower its polling), then verify with `hostLag` that the shared instance stops freezing. **This is a second go/no-go point:** if the freezes remain, stop and reconsider the host.
+2. **Host the online game inside `PartyElephant.Cloud` (¾ day):** load `PartyElephant.Online` as a library, configuration via App Settings in place of the Windows-service `secrets.json`, data paths and logs, Always On and WebSockets on the site, and the deploy script updated.
 3. **Intranet bridge (1 day):** the reversed tunnel roles, the allow-listed proxy on aiservices (DirectoryLookup, TTS, store), key auth, timeouts, and health lines on the admin page.
-4. **Store over the bridge (½ day):** a write-behind queue on Azure with retry, a profile read cache, and a migration-free cutover (the SQLite file stays where it is).
+4. **Store on Azure (½ day):** SQLite on `D:\local` with periodic snapshots to `D:\home`, restore at start, and a one-time import from aiservices' `players.db`; an export tool for backups.
 5. **TTS over the bridge (¼ day):** prefetch and cache on Azure; the Director's deadline fallback stays as it is.
 6. **Routing and cutover (¼ day):** redirect the old online entry points; the phone and TV pages get the new WebSocket base URL from `/api/online/config`.
 7. **Tests and soak (½ day):** run the existing online tests against the Azure host; a 1-hour soak with bots and scripted phones from outside and inside the company network; bridge outage drills (directory, TTS and store down, with the game continuing).
@@ -75,7 +93,6 @@ phones / TV view ──WebSocket (wss)──► Azure: PartyElephant game server
 - **Cost** of a dedicated plan.
 - **Data location:** with the player store kept on aiservices, employee data stays inside the company; only transient game state lives on Azure.
 
-## Decisions for you
-1. Should office players keep 3 ms, with the server on the intranet (today's design plus the Azure plan fix), or should internet players come first (this plan)? Work item 0's numbers will tell how much each side gains or loses.
-2. Spend on a dedicated Azure plan, and which region?
-3. Keep the player data on aiservices (recommended) or move it to Azure?
+## Still open
+- **Load relief:** OK to move DeskFerry's room-b relay to the OCI Go relay (or lower its polling)? Without it, the shared plan's freezes would hit the game loop directly.
+- **Timing:** start after the party (12-18), after work items 0 and 1 pass.
