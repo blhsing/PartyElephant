@@ -566,7 +566,7 @@
   "rally.view2d": "2D view: {why}",
   "rally.noWebgl": "WebGL unavailable",
   "rally.ready": "Ready",
-  "rally.notReady": "Not ready",
+  "rally.notReady": "I'm ready",
   "rally.speedLines": "Boost!",
   "rally.pickup": "Item",
   "motion.holdSteer": "Hold your phone sideways like a steering wheel and turn it to steer. Tap the button below to turn on motion.",

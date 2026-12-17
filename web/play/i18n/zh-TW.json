@@ -566,7 +566,7 @@
   "rally.view2d": "2D 畫面：{why}",
   "rally.noWebgl": "無法使用 WebGL",
   "rally.ready": "準備好了",
-  "rally.notReady": "還沒準備好",
+  "rally.notReady": "我準備好了",
   "rally.speedLines": "加速！",
   "rally.pickup": "道具",
   "motion.holdSteer": "像握方向盤一樣把手機橫著拿，轉動手機來轉向。點下面的按鈕開啟動作感應。",
