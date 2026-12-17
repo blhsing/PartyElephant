@@ -38,8 +38,11 @@ about each player's record. The user (employee 902216, ben_hsing@tmcnet.com.tw) 
 2. **Perpetual mode in Core** (`SessionOptions.Perpetual`; `Session.Flow.cs`, `Session.Players.cs`, `Session.Bots.cs`):
    - **Pauses:** no pause for a disconnect, a hidden page, host focus or a manual pause. Graphics adjustments and the settings sheet keep their current holds
      and limits (60 s per opening, 120 s per round, others may skip after 15 s).
-   - **Leaving and rejoining:** a disconnect or quit mid-round removes the player from that round with no pause. A rejoin or new join is `Late` until the next
-     minigame.
+   - **Leaving and rejoining:** a quit mid-round removes the player from that round with no pause; a disconnect does too, once the phone stayed away for
+     the reconnect grace (`IdleGraceSeconds`, 15 s; December 2026: a page reload closes the socket and says hello again seconds later, and the
+     immediate drop left an eliminated kart under a live drive screen, the gas dead). Back within the grace, the same kart races on (its input idle
+     meanwhile). A rejoin after the drop, or a new join, is `Late` until the next minigame, and its phone is told it is not playing (`playing` false:
+     the "joining next game" screen, not a drive screen).
    - **Rotation:** one pass of all enabled minigames, then a timed podium of about 20 s, then a new rotation with scores reset. The ranking covers everyone who
      played at least one round. No White Elephant.
    - **Flow:**

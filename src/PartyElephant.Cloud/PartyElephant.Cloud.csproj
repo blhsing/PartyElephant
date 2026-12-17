@@ -16,6 +16,11 @@
   <ItemGroup>
     <PackageReference Include="Yarp.ReverseProxy" Version="2.3.0" />
   </ItemGroup>
+  <!-- The network probe's page (Probe.cs, /_probe/). -->
+  <ItemGroup>
+    <EmbeddedResource Include="probe.html" LogicalName="PartyElephant.Cloud.probe.html" />
+    <Content Remove="probe.html" />
+  </ItemGroup>
   <!-- The tunnel's HTTP transport: the framing and buffers both ends share (the online service is the client). -->
   <ItemGroup>
     <Compile Include="..\PartyElephant.Online\Tunnel\HttpTunnelWire.cs" Link="Tunnel\HttpTunnelWire.cs" />
