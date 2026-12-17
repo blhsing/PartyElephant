@@ -134,6 +134,7 @@ public sealed partial class Session
             else if (st.Phase == Phase.Finished) GoIdle();
             return true;
         }
+        TickDropGrace();
         if (HumansOnline > 0) { _idleTicks = 0; return false; }
         if (++_idleTicks >= SessionOptions.Ticks(_opt.Perpetual!.IdleGraceSeconds)) { GoIdle(); return true; }
         return false;
@@ -207,6 +208,7 @@ public sealed partial class Session
     {
         var st = State;
         _idleTicks = 0;
+        _dropIn.Clear();
         if (st.RoundIndex >= 0 && st.RoundIndex < st.Order.Count) Pst.LastMinigame = st.Order[st.RoundIndex];
         foreach (var p in st.Players.Where(p => p.Registered && (p.IsBot || p.Left || !p.Connected)).ToList()) RemovePlayer(p, "idle");
         ResetRotationState();
@@ -226,6 +228,7 @@ public sealed partial class Session
     {
         PruneDeparted();
         Pst.Dropped.Clear();
+        _dropIn.Clear();
         SyncFillers();
     }
 
@@ -275,6 +278,31 @@ public sealed partial class Session
         if (InRound(victim)) RemoveFromPlay(victim); // practice: out of the list; a run: eliminated, dropped (unscored)
         RemovePlayer(victim, "seat");
         return LowestFreeSlot() >= 0;
+    }
+
+    /// <summary>Perpetual: players whose phone went away mid-round, and the ticks until they are dropped from it (DropAfterGrace).</summary>
+    private readonly Dictionary<int, int> _dropIn = new();
+
+    /// <summary>Perpetual: a phone gone mid-round is dropped from the round after <see cref="PerpetualOptions.IdleGraceSeconds"/> unless it
+    /// says hello again first (a page reload: the same kart races on, its input idle meanwhile).</summary>
+    private void DropAfterGrace(PlayerState p)
+    {
+        int grace = SessionOptions.Ticks(_opt.Perpetual!.IdleGraceSeconds);
+        if (grace <= 0) DropFromRound(p);
+        else _dropIn[p.Id] = grace;
+    }
+
+    /// <summary>Counts down the reconnect graces (every perpetual tick outside the lobby); a phone still away is dropped from the round.</summary>
+    private void TickDropGrace()
+    {
+        if (_dropIn.Count == 0) return;
+        foreach (var id in _dropIn.Keys.ToList())
+        {
+            int left = _dropIn[id] - 1;
+            if (left > 0) { _dropIn[id] = left; continue; }
+            _dropIn.Remove(id);
+            if (Player(id) is { Connected: false, Left: false, Registered: true } p && State.Phase != Phase.Lobby) DropFromRound(p);
+        }
     }
 
     /// <summary>Perpetual: a disconnect during a round takes the player out of it (no pause); they are Late until the next minigame.</summary>

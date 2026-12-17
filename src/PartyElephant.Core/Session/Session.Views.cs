@@ -71,7 +71,8 @@ public sealed partial class Session
         int slots = RoundsSlots;
         var rp = new int?[slots];
         foreach (var (i, pts) in p.RoundPoints) if (i >= 0 && i < slots) rp[i] = pts;
-        bool playing = IsRoundPhase(State.Phase) && State.Participants.Contains(p.Id);
+        // a perpetual player dropped from the round (away past the reconnect grace) waits for the next minigame: no drive screen with a dead kart
+        bool playing = IsRoundPhase(State.Phase) && State.Participants.Contains(p.Id) && !IsDropped(p.Id);
         return new PlayerView(
             Id: p.Id, Name: p.Name ?? "", AvatarId: p.AvatarId ?? "", Points: p.TotalPoints, Rank: rank,
             Connected: p.Connected, Ready: p.Ready, Left: p.Left, Late: p.Late, IsProvider: p.IsProvider,
