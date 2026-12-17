@@ -22,7 +22,8 @@ const port = Number(args.find((a) => /^\d+$/.test(a))) || 47830;
 const TMC = !args.includes('--no-tmc'), VOICE = !args.includes('--no-voice');
 const BASE = '/PartyElephant/';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.glb': 'model/gltf-binary',
-  '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg' };
+  '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.m4a': 'audio/mp4', '.mp3': 'audio/mpeg',
+  '.bin': 'application/octet-stream' };   // the 3D avatars and clips (sizzle3d/), the podium's avatars
 
 const USERS = { '902216': { name: 'Ben Hsing', pw: 'pw' }, ada: { id: '900123', name: 'Ada Lin', pw: 'pw' } };
 let log, sessions, prefs, fails, phones, game;

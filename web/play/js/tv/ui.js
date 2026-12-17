@@ -7,6 +7,18 @@ export const GAMES = ['rally', 'pop', 'sizzle', 'glide', 'trapdoor', 'bumper'];
 export const KART_GAMES = ['rally', 'pop'];
 const reduced = () => !!(globalThis.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
+const CSS = new URL('../../css/tv.css', import.meta.url);
+/** Loads css/tv.css once (with the page's code version, stamp.mjs); resolves when it has loaded (or failed). The TV view and the phone's online podium. */
+export function loadTvCss() {
+  const old = document.querySelector('link[data-tv-css]');
+  if (old) return old._loaded || Promise.resolve();
+  const v = (document.querySelector('script[type="importmap"]') || {}).dataset?.v;
+  const l = h('link', { rel: 'stylesheet', href: CSS.href + (v ? '?v=' + v : ''), 'data-tv-css': '1' });
+  l._loaded = new Promise((res) => { l.onload = res; l.onerror = res; });
+  document.head.append(l);
+  return l._loaded;
+}
+
 /** The four player colour properties of a 1-based slot. */
 export function colors(slot) {
   const s = slotInfo(slot || 1);

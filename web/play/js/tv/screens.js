@@ -204,22 +204,31 @@ export function resultsScreen(C) {
 }
 
 // ------------------------------------------------------------------ rotation podium
+/** When each place shows, in seconds after the podium phase starts (3rd, 2nd, then the winner with the confetti). */
+export const PODIUM_REVEAL = { 3: 0.7, 2: 2.4, 1: 4.3 };
+/**
+ * The rotation podium. Shared with the phone's online podium (online/podium.js), which passes three optional hooks in C:
+ * C.meId (the phone's own player: data-me="1" on their winner and their Top-10 row), C.onBuild({ winners, rail }) after a rebuild,
+ * C.onReveal(rank, winnerEl) when a place shows. The TV view passes none of them.
+ */
 export function podiumScreen(C) {
   const stage = h('div.tv-podium-stage'), rail = h('aside.tv-top-ten.tv-board'), main = h('main.tv-main.tv-podium', stage, rail);
   const footR = h('div');
   const el = h('section.tv-page', h('header.tv-head', heading(h('span.tv-emblem', icon('crown')), t('tv.winners'), t('tv.rotationComplete'), 'gold'), h('div.tv-metric', icon('star'), h('small', t('tv.finalRanking')))),
     main, h('footer.tv-foot', h('div.tv-foot-left', chip('gift', h('strong', t('tv.newRotation')))), h('div.tv-foot-right', footR)));
-  const REVEAL = { 3: 0.7, 2: 2.4, 1: 4.3 };
+  const REVEAL = PODIUM_REVEAL;
   const winners = new Map();
+  const me = (p) => (C.meId != null && p.id === C.meId ? { 'data-me': '1' } : null);
   let sig = '', confettiOn = false;
   function update() {
     const list = C.rankList();
-    const key = list.slice(0, 10).map((p) => p.id + ':' + p.points + ':' + p.name).join(',') + C.lang;
+    const key = list.slice(0, 10).map((p) => p.id + ':' + p.points + ':' + p.name + ':' + p.avatarId).join(',') + C.lang + ':' + (C.meId ?? '');
     if (key !== sig) {
       sig = key;
+      const was = new Map([...winners].map(([r, w]) => [r, w.dataset.revealed]));
       winners.clear();
       stage.replaceChildren(...list.slice(0, 3).map((p, i) => {
-        const w = h('article.tv-winner', { 'data-rank': String(i + 1), 'data-player': p.id, 'data-revealed': '0', style: colors(C.slot(p.id)) },
+        const w = h('article.tv-winner', { 'data-rank': String(i + 1), 'data-player': p.id, 'data-revealed': was.get(i + 1) || '0', style: colors(C.slot(p.id)), ...me(p) },
           h('div.tv-winner-label', badge(C.slot(p.id), C.tag(p.id)), nameEl(p.name), botMark(p), h('strong.tv-winner-points', t('tv.points', { points: p.points || 0 }))),
           h('div.tv-winner-body', h('img', { src: avatarUrl(p.avatarId, true), alt: '' })), h('div.tv-podium-block', h('strong', String(i + 1))));
         winners.set(i + 1, w);
@@ -227,12 +236,19 @@ export function podiumScreen(C) {
       }));
       const rest = list.slice(3, 10);
       main.dataset.rest = rest.length ? '1' : '0'; rail.hidden = !rest.length;
-      rail.replaceChildren(h('h3', t('tv.topTen')), ...rest.map((p, i) => h('div.tv-top-row', { 'data-player': p.id, style: colors(C.slot(p.id)) }, h('span.tv-num', String(p.rank || i + 4)), badge(C.slot(p.id), C.tag(p.id)), nameEl(p.name), botMark(p), h('strong', String(p.points || 0)))));
+      rail.replaceChildren(h('h3', t('tv.topTen')), ...rest.map((p, i) => h('div.tv-top-row', { 'data-player': p.id, style: colors(C.slot(p.id)), ...me(p) }, h('span.tv-num', String(p.rank || i + 4)), badge(C.slot(p.id), C.tag(p.id)), nameEl(p.name), botMark(p), h('strong', String(p.points || 0)))));
       fitAll(el);
+      if (C.onBuild) C.onBuild({ winners, rail, list });
     }
     const age = C.phaseAge();
-    for (const [rank, w] of winners) {
-      if (w.dataset.revealed === '0' && age >= REVEAL[rank]) { w.dataset.revealed = '1'; if (age - REVEAL[rank] < 1) pulse(w, 'is-revealing'); if (rank === 1 && !confettiOn) { confettiOn = true; C.confetti(true); } }
+    for (const rank of [3, 2, 1]) {   // in reveal order, also when a stalled page catches up on two places at once
+      const w = winners.get(rank);
+      if (w && w.dataset.revealed === '0' && age >= REVEAL[rank]) {
+        w.dataset.revealed = '1';
+        if (age - REVEAL[rank] < 1) pulse(w, 'is-revealing');
+        if (rank === 1 && !confettiOn) { confettiOn = true; C.confetti(true); }
+        if (C.onReveal) C.onReveal(rank, w, age - REVEAL[rank] < 1);
+      }
     }
     const left = C.phaseLeft();
     footR.replaceChildren(...(left != null ? [chip('hourglass', h('strong', t('tv.newRotationIn', { seconds: Math.ceil(left) })))] : []));

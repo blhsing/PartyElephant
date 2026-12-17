@@ -15,27 +15,19 @@ import { TvFeed, tvApiUrl } from './feed.js';
 import { createVoice } from './voice.js';
 import { enableGameAudio } from '../online/gameaudio.js';
 import { tvGfx, detectTvGfx, levelOptions, onTvGfxChange, setTvPref, setTvRes, stepDownTv, FpsMonitor, isDesktop, TV_LEVELS, TV_RES } from './gfx.js';
-import { GAMES, KART_GAMES, colors, setColors, nameEl, gameName, wipe, leave, rng, fitAll, fitText } from './ui.js';
+import { GAMES, KART_GAMES, colors, setColors, nameEl, gameName, wipe, leave, rng, fitAll, fitText, loadTvCss } from './ui.js';
 import { connectingScreen, lobbyScreen, pickScreen, resultsScreen, podiumScreen, fillConfetti } from './screens.js';
 import { kartHud, sizzleWall, scoreStage } from './hud.js';
 import { tvWanted as tvWantedAt } from './entry.js';
 import { turnPrompt, promptable } from '../turnprompt.js';
 import { uiTransform } from '../rallydrive.js';
 
-const CSS = new URL('../../css/tv.css', import.meta.url);
 const HOSTS = { pbp: 2, col: 4 };            // the hosts' chip colours: slot 2 (ice) and 4 (pine)
 
 /** Should this page open the TV view by itself? (entry.js: ?tv=1, or a desktop browser in online mode; never in a laptop room.) */
 export const tvWanted = (loc = globalThis.location) => tvWantedAt(loc, { dev: env.dev });
 
-function loadCss() {
-  if (document.querySelector('link[data-tv-css]')) return Promise.resolve();
-  const v = (document.querySelector('script[type="importmap"]') || {}).dataset?.v;
-  const l = h('link', { rel: 'stylesheet', href: CSS.href + (v ? '?v=' + v : ''), 'data-tv-css': '1' });
-  const p = new Promise((res) => { l.onload = res; l.onerror = res; });
-  document.head.append(l);
-  return p;
-}
+const loadCss = loadTvCss;
 
 let active = null;
 /** Opens the TV view over the page (the phone's own UI is hidden underneath and comes back on exit()). */
