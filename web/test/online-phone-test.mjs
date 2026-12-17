@@ -236,10 +236,12 @@ try {
     // the rotation podium: an older server without phaseEndsMs (whole seconds only) still counts down
     await ctl('state', { phase: 'podium', phaseEndsIn: 18, phaseEndsMs: null, lastResults: null, players: PLAYERS({ ...me, playing: false, rank: 4, points: 9 }) });
     check(await p.wait(`${screen} === 'opodium'`), 'the rotation podium', await p.eval(screen));
-    const q0 = await p.eval(secondsIn('.ol-podium-next'));
+    // (the TV's podium on the phone, online/podium.js: the countdown is the TV's footer chip; web/test/online-podium-test.mjs tests the rest)
+    await p.wait("/\\d/.test((document.querySelector('.ol-tvpod .tv-foot-right') || {}).textContent || '')");
+    const q0 = await p.eval(secondsIn('.ol-tvpod .tv-foot-right'));
     await sleep(2200);
-    const q1 = await p.eval(secondsIn('.ol-podium-next'));
-    check(q0 === 18 && q1 >= 15 && q1 <= 16, 'podium: "next rotation starts in" counts down on the phone (18 → 16)', [q0, q1]);
+    const q1 = await p.eval(secondsIn('.ol-tvpod .tv-foot-right'));
+    check(q0 >= 17 && q0 <= 18 && q1 >= 15 && q1 <= 16, 'podium: "next rotation starts in" counts down on the phone (18 → 16)', [q0, q1]);
     await p.shot('podium');
     // watch the TV view
     await ctl('state', { phase: 'lobby', round: 0, minigame: null, phaseEndsIn: null, players: PLAYERS({ ...me, rank: 0, points: 0 }) });

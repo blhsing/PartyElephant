@@ -2215,6 +2215,31 @@ html.rot180 .ol-drive-slot {
 
 /* ---------- Rotation podium ---------- */
 
+/* The TV's podium on the phone (js/online/podium.js; the stage itself is css/tv.css "Phone podium"). Astra's layout: the phone header
+   stays (name, points, Online badge, the settings gear for the host voice) as a dark compact bar in the TV's night colours. */
+.screen.ol-tvpod {
+  background:
+    radial-gradient(ellipse at 50% 19%, #6553a3 0%, transparent 66%),
+    linear-gradient(165deg, var(--twilight), var(--night) 82%);
+  animation: none;
+}
+body[data-screen="opodium"] .hdr,
+body[data-screen="opodium"] .hdr.me {
+  min-height: calc(var(--sat) + 44px);
+  padding-top: calc(var(--sat) + 3px);
+  padding-bottom: 3px;
+  background: var(--night);
+  color: var(--cream);
+  border-bottom: 1px solid rgba(255, 248, 235, .28);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .24);
+}
+body[data-screen="opodium"] .hdr-name b { font-size: 16px; }
+body[data-screen="opodium"] .hdr-sub { font-size: 12px; }
+body[data-screen="opodium"] .hdr .slot { width: 34px !important; height: 34px !important; padding: 3px; }
+body[data-screen="opodium"] .hdr .av { width: 36px !important; height: 36px !important; }
+body[data-screen="opodium"] .hdr .badge { height: 28px; }
+body[data-screen="opodium"] .hdr .gear { width: 40px; height: 40px; min-width: 36px; min-height: 36px; }
+
 .ol-podium-title {
   display: flex;
   flex-direction: column;

@@ -740,6 +740,8 @@
   "online.podium.title": "Rotation champions",
   "online.podium.next": "Next rotation starts in {n} s",
   "online.podium.nextSoon": "Next rotation starting…",
+  "online.podium.you": "You",
+  "online.podium.youPlace": "You came {place}",
   "conn.online": "Online",
   "conn.online.tip": "Connected to the online game",
   "conn.offline.auth": "Signed out. Please sign in again.",
