@@ -9,6 +9,7 @@
 //   - tunnel radius, speed and distance flown: lerped; events fire once each as playback passes them.
 //   const st = new GlideStream();  st.feed(msg, performance.now());  const s = st.sample(performance.now());
 // Units out: metres, seconds, radians; view space as the TV (GlideView): sim (x, y, z) -> (x, y, -z), the flock flies toward -Z.
+import { PlaybackClock } from './playclock.js';
 export const TICK = 60;
 export const SPAWN_Z = 80;            // GlideAcademy.SpawnZ
 export const FADE_SPAN = 1.6;         // m behind the flock over which a passed obstacle fades out (the TV: 4 m; the phone camera is closer: astra 7.1)
@@ -88,20 +89,25 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const lerpAngle = (a, b, k) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return a + d * k; };
 
 /**
- * The playback buffer. opts: { delayMs (default: 2.2 sample intervals, at least 150 ms), onEvent(e, sample) }.
+ * The playback buffer. opts: { delayMs (a fixed delay; default: adaptive, playclock.js: the sample interval plus the measured jitter,
+ * at least 150 ms), onEvent(e, sample), onOwnEvent(e) (the own glider's 'hit' / 'out' as soon as a sample carrying it arrives) }.
+ * The playback point never goes back (late samples, bursts after a stall: see playclock.js).
  * feed(msg, now) -> the decoded sample (or null when dropped: late / duplicate); sample(now) -> the scene now, or null before any data.
  */
 export class GlideStream {
   constructor(opts = {}) {
     this.fixedDelay = opts.delayMs ?? null;
     this.onEvent = opts.onEvent || null;
+    this.onOwnEvent = opts.onOwnEvent || null;
     this.reset();
   }
   reset() {
-    this.buf = []; this.base = null; this.recentAt = []; this.lastT = -1; this.seen = new Set(); this.evFloor = -1;
+    this.clock = new PlaybackClock(this.fixedDelay != null ? { minDelayMs: this.fixedDelay, maxDelayMs: this.fixedDelay } : { minDelayMs: 150 });
+    this.ownSeen = new Set();
+    this.buf = []; this.lastT = -1; this.seen = new Set(); this.evFloor = -1;
     this.roster = null; this.r0 = null; this.me = -1; this.swarms = new Map(); this.interval = 5; this.renderT = 0;
   }
-  get delayMs() { return this.fixedDelay ?? Math.max(150, (this.interval * 1000 / TICK) * 2.2); }
+  get delayMs() { return this.clock.delayMs; }
   feed(m, now) {
     if (!m) return null;
     const s = decodeView(m);
@@ -114,20 +120,23 @@ export class GlideStream {
     }
     if (s.t <= this.lastT) return null;                     // late or duplicate (unordered channel; the same body repeated)
     this.me = s.me;
-    // our clock's time of tick 0: the earliest (least delayed) recent arrival (as sizzle3d.js); a big jump re-syncs at once
-    const at = now - (s.t * 1000) / TICK;
-    this.recentAt.push(at);
-    if (this.recentAt.length > 12) this.recentAt.shift();
-    if (this.base == null || at < this.base) this.base = at;
-    else if (at > this.base + 400) { this.base = at; this.recentAt = [at]; }
-    else if (this.recentAt.length >= 12) { const lo = Math.min(...this.recentAt); if (lo > this.base + 30) this.base = lo; }
+    this.clock.arrive(s.t, now);
+    // the own glider's hit / knock-out: at once, not a playback delay later (the swarm that hit it is already past on screen)
+    if (this.onOwnEvent && s.ev && s.me >= 0) for (const ev of s.ev) {
+      if (ev.p !== s.me || (ev.k !== 'hit' && ev.k !== 'out')) continue;
+      const key = ev.t + ':' + ev.k;
+      if (this.ownSeen.has(key)) continue;
+      this.ownSeen.add(key);
+      if (this.ownSeen.size > 50) this.ownSeen.delete(this.ownSeen.values().next().value);
+      try { this.onOwnEvent(ev); } catch (err) { console.error(err); }
+    }
     const prev = this.buf[this.buf.length - 1];
     if (prev) { const d = s.t - prev.t; if (d > 0 && d <= 30) this.interval = this.interval * 0.8 + d * 0.2; }
     // the server resends nothing while the view is unchanged (paused): hold the last state until just before this one
     if (prev && s.t - prev.t > 20) this.buf.push({ ...prev, t: s.t - 2, ev: null, hold: true });
     this.buf.push(s);
     this.lastT = s.t;
-    while (this.buf.length > 24) this.buf.shift();
+    while (this.buf.length > 80) this.buf.shift();          // ~6.5 s: a stall's burst is played through, not skipped
     for (const w of s.sw) this.swarms.set(w.id, { s: w, t: s.t, last: s.t });
     return s;
   }
@@ -136,9 +145,9 @@ export class GlideStream {
   sample(now, swarmT = null) {
     const buf = this.buf;
     if (!buf.length) return null;
-    let rt = ((now - this.base - this.delayMs) * TICK) / 1000;
+    let rt = this.clock.tick(now);                           // monotonic; holds a little past the newest sample when starved
     const newest = buf[buf.length - 1];
-    if (rt > newest.t + 30) rt = newest.t + 30;              // starved: run on a little (swarms keep flying), then hold
+    if (rt < buf[0].t) rt = buf[0].t;
     this.renderT = rt;
     let i = 0;
     while (i + 1 < buf.length && buf[i + 1].t <= rt) i++;
@@ -159,7 +168,8 @@ export class GlideStream {
     const cam = [lerp(a.cam[0], b.cam[0], ka), lerp(a.cam[1], b.cam[1], ka), lerp(a.cam[2], b.cam[2], ka)];
     // swarms: every one known, at its exact distance now; dropped once it has faded behind the flock
     const swarms = [];
-    const st = swarmT == null ? rt : Math.min(swarmT, newest.t + 30);
+    // on the predicted glider's clock the swarms keep flying through a stall (their motion is exact; at most 4 s past the data)
+    const st = swarmT == null ? rt : Math.min(swarmT, newest.t + 240);
     for (const [id, e] of this.swarms) {
       const w = e.s, dtS = (st - e.t) / TICK;
       const z = w.z - w.spd * dtS;
@@ -190,7 +200,7 @@ export class GlideStream {
       if (this.seen.size > 300) { this.evFloor = rt - 40; for (const key of this.seen) if (+key.split(':')[0] <= this.evFloor) this.seen.delete(key); }
     }
     while (buf.length > 2 && buf[1].t < rt - 40) buf.shift();
-    return { t: rt, r, v, dz, gliders, swarms, cam, al: (k < 0.5 ? a : b).al, me: this.me, roster: this.roster, r0: this.r0 };
+    return { t: rt, swarmT: st, r, v, dz, gliders, swarms, cam, al: (k < 0.5 ? a : b).al, me: this.me, roster: this.roster, r0: this.r0 };
   }
 }
 

@@ -99,7 +99,12 @@ export function makeItemCluster({ labels, onTap } = {}) {
   const tel = h('div.dr-talent', { role: 'button', 'aria-label': labels && labels.talent ? labels.talent : 'talent' }, h('i.dr-tal-in', tglyph), tname);
   tel.hidden = true;
   const tal = { el: tel, glyph: tglyph, name: tname, ready: false };
-  const tt = tapArea(tel, () => { if (tal.ready && onTap) onTap(); });
+  // a tap while it recharges (or the kart cannot use it this moment) sends nothing: the button gives a short shake so the tap is not lost silently
+  const tt = tapArea(tel, () => {
+    if (tal.ready) { if (onTap) onTap(); return; }
+    tel.classList.remove('nope'); void tel.offsetWidth; tel.classList.add('nope');
+  });
+  tel.addEventListener('animationend', () => tel.classList.remove('nope'));
   tal.tap = { get on() { return tal.ready && !tel.hidden && tt.on; }, sent: () => tt.sent(), release: () => tt.release() };
   const el = h('div.dr-items', tel, slots[0].el, slots[1].el);
   return { el, slots, talent: tal };

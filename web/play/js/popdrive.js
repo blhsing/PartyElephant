@@ -85,8 +85,9 @@ export function slotButtons(tap0, tap1, it, gremlin) {
 }
 /** Talent recharge in Jingle Pop (s; docs/POP.md "Talents"). */
 export const POP_TALENT_CD = 40;
-/** The talent button (rallydrive.js talentDial: null = hidden, else {id, ready, frac}); a knocked-out kart or gremlin has none. */
-export const popTalent = (sm) => (sm && sm.s < 5 ? talentDial(sm, POP_TALENT_CD) : null);
+/** The talent button (rallydrive.js talentDial: null = hidden, else {id, ready, frac}); a knocked-out kart or gremlin has none, a kart
+ *  falling or carried back has it dimmed (the server keeps a press made then for a second, JinglePop.TalentQueueTicks). */
+export const popTalent = (sm) => (sm && sm.s < 5 ? talentDial(sm, POP_TALENT_CD, sm.s < 3) : null);   // falling (3) / carried (4): dimmed
 
 export const itemKey = (id) => (id >= 0 && id < ITEM_IDS.length ? 'pop.item.' + ITEM_IDS[id] : '');
 export const talentKey = (id) => (id >= 0 && id < TALENT_IDS.length ? 'pop.talent.' + TALENT_IDS[id] : '');

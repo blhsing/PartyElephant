@@ -20,11 +20,11 @@ public class MinigameRallyTalentTests
         public readonly List<FrameEvent> Seen = new();
         private readonly HashSet<(int, string, int)> _seen = new();
 
-        public Rig(int n, RallyOptions? options = null)
+        public Rig(int n, RallyOptions? options = null, bool practice = true)
         {
             G = new JingleRally { Options = options ?? new RallyOptions { Santa = false, NoObstacles = true } };
             Players = MinigameSimTests.MakePlayers(n);
-            G.Start(Players, 4, practice: true);
+            G.Start(Players, 4, practice: practice);
             for (int i = 0; i < n; i++) G.DebugGhost(Id(i), 0);
             // park everyone far apart first, so only the karts a test places take part
             for (int i = 0; i < n; i++) G.DebugPlace(Id(i), 400f + 40f * i, 0f, 0f);
@@ -253,23 +253,84 @@ public class MinigameRallyTalentTests
         Assert.True(r.K(0).Boosting);
     }
 
-    [Fact]
-    public void Tow_Hook_and_Switcheroo_with_nobody_in_range_are_not_spent()
+    /// <summary>The user pressed 大風吹 (Switcheroo) and nothing happened: with nobody within 30 m ahead (the leader, or the next kart too
+    /// far) the sim refused it and the button stayed full. Now a charged talent always fires: it is spent (the 40 s recharge starts, event
+    /// `talent`) wherever the kart is, in the practice and in the race.</summary>
+    [Theory]
+    [InlineData("sugarRush", true)] [InlineData("groupHug", true)] [InlineData("iceRink", true)] [InlineData("towHook", true)] [InlineData("sootCloud", true)] [InlineData("switcheroo", true)]
+    [InlineData("sugarRush", false)] [InlineData("groupHug", false)] [InlineData("iceRink", false)] [InlineData("towHook", false)] [InlineData("sootCloud", false)] [InlineData("switcheroo", false)]
+    public void Every_talent_fires_for_the_leader_with_no_rival_near(string talent, bool practice)
     {
-        foreach (var (talent, gap) in new[] { ("towHook", JingleRally.TowRange + 8f), ("switcheroo", JingleRally.SwitchRange + 6f) })
+        var r = new Rig(3, practice: practice);
+        r.Talent(0, talent);
+        r.Place(0, -60f, 0f, 15f);           // in front, the others far behind: nobody within any talent's reach
+        r.Place(1, -150f, 0f, 15f);
+        r.Place(2, -250f, 0f, 15f);
+        r.Step();
+        Assert.Equal(1, r.K(0).Place);
+        r.Use(0); r.Step();
+        Assert.True(r.Saw("talent", 0), $"{talent}: the talent event");
+        Assert.InRange(r.T(0).CooldownSeconds, 39.9f, 40f);
+    }
+
+    [Theory]
+    [InlineData("towHook")] [InlineData("switcheroo")]
+    public void Tow_Hook_and_Switcheroo_with_nobody_ahead_in_range_dash_the_kart_forward(string talent)
+    {
+        foreach (float gap in new[] { -10f, talent == "towHook" ? JingleRally.TowRange + 8f : JingleRally.SwitchRange + 6f })
         {
+            // the kart behind (never a target) or the one ahead out of reach
             var r = new Rig(2);
             r.Talent(0, talent);
-            r.Place(0, -150f, 0f, 0f);
-            r.Place(1, -150f + gap, 0f, 0f);
+            r.Place(0, -150f, 0f, 12f);
+            r.Place(1, -150f + gap, 0f, 12f);
+            var before = r.K(0);
             r.Use(0); r.Step();
-            Assert.False(r.Saw("talent", 0), talent);
-            Assert.Equal(0f, r.T(0).CooldownSeconds);
-            // a kart behind is never the target either
-            r.Place(1, -160f, 0f, 0f);
-            r.Use(0); r.Step();
-            Assert.False(r.Saw("talent", 0), talent + " behind");
+            Assert.True(r.Saw("talent", 0), $"{talent} gap {gap}");
+            Assert.True(r.K(0).Boosting, $"{talent} gap {gap}: a dash forward");
+            Assert.False(r.Saw("switch", 0) || r.Saw("tow", 0), "nobody swapped or hooked");
+            Assert.InRange(r.K(1).Progress, -150f + gap - 0.5f, -150f + gap + 1f);       // the other kart stays where it was
+            Assert.True(r.K(0).Progress > before.Progress, "still in its own place");
+            if (talent == "towHook") Assert.True(r.Saw("slingshot", 0));
+            Assert.InRange(r.T(0).CooldownSeconds, 39.9f, 40f);
         }
+    }
+
+    [Fact]
+    public void Switcheroo_on_a_lone_kart_in_practice_still_fires()
+    {
+        var r = new Rig(1);
+        r.Talent(0, "switcheroo");
+        r.Place(0, -100f, 0f, 10f);
+        r.Use(0); r.Step();
+        Assert.True(r.Saw("talent", 0));
+        Assert.True(r.K(0).Boosting);
+        Assert.InRange(r.T(0).CooldownSeconds, 39.9f, 40f);
+    }
+
+    [Fact]
+    public void A_talent_pressed_while_the_kart_is_falling_is_kept_and_used_once_it_can()
+    {
+        var r = new Rig(2);
+        r.Talent(0, "sugarRush");
+        r.Place(0, -100f, 0f, 10f);
+        r.G.DebugFall(r.Id(0));
+        r.Use(0); r.Step();
+        Assert.False(r.Saw("talent", 0), "not while falling");
+        Assert.Equal(0f, r.T(0).CooldownSeconds);
+        // back on the road within the second: it fires by itself
+        r.Place(0, -100f, 0f, 10f);
+        r.Step(2);
+        Assert.True(r.Saw("talent", 0), "kept and used on the way back");
+        // a press kept longer than TalentQueueTicks is let go
+        var q = new Rig(2);
+        q.Talent(0, "sugarRush");
+        q.Place(0, -100f, 0f, 10f);
+        q.G.DebugFall(q.Id(0));
+        q.Use(0); q.Step(JingleRally.TalentQueueTicks + 2);
+        q.Place(0, -100f, 0f, 10f);
+        q.Step(2);
+        Assert.False(q.Saw("talent", 0));
     }
 
     [Fact]

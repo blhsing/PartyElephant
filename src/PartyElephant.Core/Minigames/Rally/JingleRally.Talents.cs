@@ -10,13 +10,19 @@ namespace PartyElephant.Core.Minigames;
 //   Ice Rink    a 4.5 m ice patch on the road 5 m behind the kart for 8 s: grip x0.25 for every kart but its owner.
 //   Tow Hook    the kart directly ahead within 60 m is tethered for 1.2 s: it is held to 75 % of its speed while the tower is pulled up to it;
 //               when the tether lets go (time, or the tower got past) the tower slingshots (0.8 s boost). The tower still has to overtake.
+//               With nobody to hook (the leader, the next kart too far or already hooked) the slingshot comes at once.
 //   Soot Cloud  the rivals within 12 m are sooted for 3 s (a smudge on the TV and their phone; no effect on the physics).
-//   Switcheroo  swaps places with the kart directly ahead, only when it is within 30 m along the road (else nothing happens, no recharge).
+//   Switcheroo  swaps places with the kart directly ahead when it is within 30 m along the road; else (the leader, the next kart too far)
+//               a 1 s dash forward. A charged talent always fires.
 public partial class JingleRally
 {
     public const float RinkRadius = 4.5f, RinkBack = 5f, RinkSeconds = 8f, RinkGrip = 0.25f;
     public const float TowRange = 60f, TowSeconds = 1.2f, TowHold = 0.75f, TowPull = 9f, SlingshotSeconds = 0.8f, SlingshotStrength = 0.9f;
     public const float SwitchRange = 30f;
+    /// <summary>The Switcheroo with nobody within <see cref="SwitchRange"/> ahead: a dash forward instead (boost seconds, strength).</summary>
+    public const float SwitchDashSeconds = 1f, SwitchDashStrength = 0.9f;
+    /// <summary>A talent press while the kart cannot use it (rolling over, falling, carried back) is kept this long (1 s).</summary>
+    public const int TalentQueueTicks = 60;
     public const float ShoveSpeed = 7f, ShoveMinInto = 2f;
     public const int ShoveCooldownTicks = 30;
     /// <summary>Group Hug never steers a kart off the road: within this many metres of an edge the driver (or bot) keeps the wheel.</summary>
@@ -107,11 +113,22 @@ public partial class JingleRally
         return dx * dx + dz * dz <= (range + 10f) * (range + 10f) ? best : -1;
     }
 
-    /// <summary>Button D (a new press): use the talent if it is charged. A talent that finds nothing to act on (Tow Hook, Switcheroo) is not spent.</summary>
+    /// <summary>A kart that can use its talent right now: racing and on its wheels.</summary>
+    private static bool TalentFree(Kart k) => k.State == KS.Racing && !k.B.Tumbling;
+
+    /// <summary>Button D (a new press): use the talent if it is charged. A charged talent always does something: the Tow Hook and the
+    /// Switcheroo with nobody ahead in range sling the kart forward instead (a boost), so the press is never lost. Pressed while the kart is
+    /// rolling over, falling or carried back by the elf, it is kept for <see cref="TalentQueueTicks"/> and used once the kart can.</summary>
     private void UseTalent(int i)
     {
         var k = _k[i];
-        if (Options.NoTalents || k.State != KS.Racing || k.TalentCd > 0 || k.B.Tumbling) return;
+        if (Options.NoTalents || k.TalentCd > 0) return;
+        if (!TalentFree(k))
+        {
+            if (k.State is KS.Racing or KS.Falling or KS.Carried) k.TalentQueue = TalentQueueTicks;
+            return;
+        }
+        k.TalentQueue = 0;
         switch (k.Talent)
         {
             case KartTalents.SugarRush:
@@ -142,9 +159,16 @@ public partial class JingleRally
             case KartTalents.TowHook:
                 {
                     int t = KartAhead(i, TowRange);
-                    if (t < 0) return;
+                    if (t < 0 || _k[t].TowedBy >= 0)
+                    {
+                        // nobody to hook (the leader, the kart ahead too far or already hooked): the hook bites the road ahead and slings
+                        // the kart on at once
+                        Boost(k, SlingshotSeconds, SlingshotStrength);
+                        Emit("slingshot", i);
+                        Haptic(i, Haptics.Boost, 0.7f);
+                        break;
+                    }
                     var o = _k[t];
-                    if (o.TowedBy >= 0) return;
                     k.TowTarget = t; k.TowTicks = (int)(TowSeconds * Hz);
                     o.TowedBy = i; o.TowCap = MathF.Sqrt(o.Vx * o.Vx + o.Vz * o.Vz) * TowHold;
                     Emit2("tow", i, t);
@@ -163,7 +187,13 @@ public partial class JingleRally
             case KartTalents.Switcheroo:
                 {
                     int t = KartAhead(i, SwitchRange);
-                    if (t < 0) return;
+                    if (t < 0)
+                    {
+                        // nobody within reach ahead (the leader, or the next kart too far): a dash forward instead
+                        Boost(k, SwitchDashSeconds, SwitchDashStrength);
+                        Haptic(i, Haptics.Boost, 0.7f);
+                        break;
+                    }
                     Swap(i, t);
                     Emit2("switch", i, t);
                     Haptic(t, Haptics.Hit, 0.6f);
@@ -357,6 +387,8 @@ public partial class JingleRally
     public void DebugTalentCooldown(int playerId, int ticks) => _k[Index[playerId]].TalentCd = ticks;
     /// <summary>Dev/test only: press the talent button of a kart now (same as a new press of D).</summary>
     public void DebugUseTalent(int playerId) => UseTalent(Index[playerId]);
+    /// <summary>Dev/test only: the kart falls off the road now (the elf carries it back after the fall).</summary>
+    public void DebugFall(int playerId) { int i = Index[playerId]; StartFall(i, _k[i], _k[i].Tp); }
 }
 
 /// <summary>Talent read-out of a Jingle Rally kart (tests, tools). HugBy / HugPartner / TowTarget are player ids (-1 none).</summary>
