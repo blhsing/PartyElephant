@@ -32,7 +32,7 @@ export function mTRS(o, t, q, s) {
 export function mPersp(o, fovy, aspect, near, far) {
   const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
   o.fill(0); o[0] = f / aspect; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
-  mPersp.last = aspect;       // the newest projection's aspect (web/test/view-aspect-test.mjs: it must match the canvas)
+  mPersp.last = aspect; mPersp.n = (mPersp.n || 0) + 1;       // the newest projection's aspect and a count (web/test/view-aspect-test.mjs)
   return o;
 }
 export const v3 = {
