@@ -7,6 +7,8 @@
 //         win, pr, ri, ro, events: [...newly passed events] }
 // Axes: the view's world is the TV's (Godot): sim (x, y, z) -> (x, y, -z); a sim angle t points along (cos t, 0, -sin t).
 
+import { PlaybackClock } from './playclock.js';
+
 export const TICK = 60;
 export const PHASES = ['sweep', 'count', 'drop', 'rest'];
 const TAU = Math.PI * 2;
@@ -98,17 +100,20 @@ export function wheelAngle(a, b, tt) {
 }
 
 /**
- * The `view` stream of one round: samples by their sim tick `n`, played back `delayMs` behind the newest data on a clock synced to the
- * earliest arrival (as sizzle3d.js), so ~10-15 samples a second still move smoothly. A new round or practice -> match (n goes back)
+ * The `view` stream of one round: samples by their sim tick `n`, played back a little late (at least `delayMs`, more under jitter) on a
+ * clock that never goes back (playclock.js: late samples, a slower path and the burst after a stall do not move the players back and
+ * forth), so ~10-15 samples a second still move smoothly. A new round or practice -> match (n goes back)
  * starts over; the constants (ids, slots, radii) come with the first ("full") message of each connection and game.
  */
 export class TrapdoorStream {
   constructor() { this.delayMs = 170; this.reset(); this.meta = null; }
   reset() {
-    this.buf = []; this.base = null; this.recent = []; this.lastN = -1; this.seen = new Set(); this.evFloor = -1; this.renderN = 0;
+    this.clock = new PlaybackClock({ minDelayMs: this.delayMs });
+    this.lastAt = null;
+    this.buf = []; this.lastN = -1; this.seen = new Set(); this.evFloor = -1; this.renderN = 0;
   }
   /** Playback delay: about two send intervals plus jitter (direct 33 ms polls: 4 ticks; relay 50 ms: 6). */
-  setLink(kind) { this.delayMs = kind === 'direct' ? 170 : 240; }
+  setLink(kind) { this.delayMs = kind === 'direct' ? 170 : 240; this.clock.minDelayMs = this.delayMs; }
   get ready() { return !!this.meta && this.buf.length > 0; }
   feed(m, now) {
     if (!m || typeof m !== 'object') return false;
@@ -123,12 +128,8 @@ export class TrapdoorStream {
     if (n < this.lastN - 30) this.reset();                  // the sim restarted (practice -> the round)
     if (n <= this.lastN) return false;                       // duplicate or late
     const t = now ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
-    const at = t - (n * 1000) / TICK;
-    this.recent.push(at);
-    if (this.recent.length > 10) this.recent.shift();
-    if (this.base == null || at < this.base) this.base = at;
-    else if (at > this.base + 400) { this.base = at; this.recent = [at]; }
-    else if (this.recent.length >= 10) { const lo = Math.min(...this.recent); if (lo > this.base + 25) this.base = lo; }
+    this.clock.arrive(n, t);
+    this.lastAt = t;
     const prev = this.buf[this.buf.length - 1];
     // an unchanged stage is resent only every 0.5 s: hold the last state until just before this one
     if (prev && n - prev.n > 14) this.buf.push({ ...prev, n: n - 3, ev: null, held: true });
@@ -137,14 +138,15 @@ export class TrapdoorStream {
       sk: Math.max(1, m.sk | 0), sw: (m.sw || 1571) / 1000, fa: (m.fa || 0) / 1000, p: m.p, ev: Array.isArray(m.ev) ? m.ev : null, win: Array.isArray(m.win) ? m.win : null,
     });
     this.lastN = n;
-    while (this.buf.length > 40) this.buf.shift();
+    while (this.buf.length > 100) this.buf.shift();         // ~6.5 s: a stall's burst is played through, not skipped
     return true;
   }
   /** The state at playback time; events passed since the previous call are in `events` (each once). */
   sample(now) {
     if (!this.ready) return null;
     const buf = this.buf, meta = this.meta;
-    const renderN = ((now - this.base - this.delayMs) * TICK) / 1000;
+    let renderN = this.clock.tick(now);
+    if (renderN < buf[0].n) renderN = buf[0].n;
     this.renderN = renderN;
     let i = 0;
     while (i + 1 < buf.length && buf[i + 1].n <= renderN) i++;
@@ -183,7 +185,7 @@ export class TrapdoorStream {
     return {
       ok: true, n: renderN, w: a.w, wn: meta.wn, ph: a.ph, cd: b && b.ph === a.ph ? a.cd + (b.cd - a.cd) * k : Math.max(0, a.cd - tt),
       ang: wh.ang, av: wh.av, sk: a.sk, sw: a.sw, fa, open: fa > 0.0005, pl, win: last.win && renderN >= last.n - 1 ? last.win : null,
-      pr: meta.pr, ri: meta.ri, ro: meta.ro, starved: !b && renderN > a.n + 20, events,
+      pr: meta.pr, ri: meta.ri, ro: meta.ro, starved: !b && now - this.lastAt > 333, events,
     };
   }
 }
