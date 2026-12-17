@@ -22,6 +22,7 @@ function takePhoto(textKey) {
 }
 /** Why the current player cannot steal this gift (null = can). */
 function lockReason(w, g) {
+  if (g.bonus) return 'bonus';
   if (isMe(g.ownerId)) return 'own';
   if (g.giftId === w.forbiddenGiftId) return 'back';
   if (g.locked) return 'limit';
@@ -65,9 +66,10 @@ export function giftGrid(w, pick) {
     },
       h('div.photo-wrap', photoThumb(g), priceTag(g)), h('span.gift-no', '#' + g.number),
       mine && h('span.gift-mine', t('we.yours')),
-      pick && reason ? h('span.gift-lock', icon('lock'), h('em', t('we.lockShort.' + reason)))
-        : g.locked && w.turn !== 'done' && h('span.gift-locked', { title: t('we.lock.limit') }, icon('lock')),
-      h('span.gift-foot', avOf(g.ownerId, 30), h('b.name', nameOf(g.ownerId)), stealDots(w, g)));
+      g.bonus && h('span.gift-bonus', icon('star'), t('we.bonusBadge')),
+      pick && reason && !g.bonus ? h('span.gift-lock', icon('lock'), h('em', t('we.lockShort.' + reason)))
+        : g.locked && !g.bonus && w.turn !== 'done' && h('span.gift-locked', { title: t('we.lock.limit') }, icon('lock')),
+      h('span.gift-foot', avOf(g.ownerId, 30), h('b.name', nameOf(g.ownerId)), g.bonus ? null : stealDots(w, g)));
   }));
 }
 
@@ -100,12 +102,32 @@ export function weScreen() {
     } else action = h('p.jump-res', t(isMe(next) ? 'we.jumpWaitYou' : 'we.jumpWait'));
     return ['jump' + (eligible ? '.eligible' : ''), t('we.jumpTitle'), 'gold', [head, action]];
   }
+  function bonusCard(w) {
+    const winner = w.bonusWinnerId;
+    const weights = w.bonusWeights || {};
+    const total = Object.values(weights).reduce((a, b) => a + b, 0) || 1;
+    const rows = Object.entries(weights)
+      .map(([id, wt]) => [Number(id), wt / total])
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, p]) => h('div.bonus-odds-row' + (id === winner ? '.won' : '') + (isMe(id) ? '.me' : ''),
+        avOf(id, 28), h('b.name', nameOf(id)),
+        h('span.bonus-bar', h('i', { style: { width: Math.max(3, Math.round(p * 100)) + '%' } })),
+        h('em', Math.round(p * 100) + '%')));
+    return ['bonus', t('we.bonusTitle'), 'gold', [
+      h('div.turn-who', who(winner, 56), h('span', t(isMe(winner) ? 'we.bonusYou' : 'we.bonusWinner', { name: nameOf(winner) }))),
+      h('p.small', t('we.bonusOdds')),
+      h('div.bonus-odds', rows),
+      w.bonusRemaining > 0 && h('p.small', t('we.bonusLeft', { n: w.bonusRemaining })),
+    ]];
+  }
   function buildStatus(w) {
     const cur = w.currentPlayerId;
     const mine = isMe(cur);
-    const myGift = (w.gifts || []).find((g) => isMe(g.ownerId));
+    const myGift = (w.gifts || []).find((g) => !g.bonus && isMe(g.ownerId));
+    const myBonus = (w.gifts || []).find((g) => g.bonus && isMe(g.ownerId));
     let cls = '', title = '', tab = 'red', parts = [];
-    if (w.turn === 'jumpWindow') [cls, title, tab, parts] = jumpCard(w);
+    if (w.turn === 'bonusDraw') [cls, title, tab, parts] = bonusCard(w);
+    else if (w.turn === 'jumpWindow') [cls, title, tab, parts] = jumpCard(w);
     else if (w.turn === 'choosing' && mine && S.wePick) {
       cls = 'pick'; title = t('we.pickTitle'); tab = 'grape';
       parts = [h('p.lead', t('we.pickText')), btn({ label: t('common.back'), icon: 'back', kind: 'cream', small: true, onclick: () => { S.wePick = false; changed(); } })];
@@ -121,13 +143,18 @@ export function weScreen() {
       cls = 'other'; title = t('we.turnOf'); tab = 'ice';
       parts = [h('div.turn-who', who(cur, 56), h('span', t('we.choosing'))),
         w.jumpedBy != null && h('p.small', t('we.jumpedIn', { name: nameOf(w.jumpedBy), over: nameOf(w.jumpedOver) }))];
+    } else if (w.turn === 'awaitingPhoto' && w.bonusPending) {
+      cls = mine ? 'mine shot bonus' : 'other shot bonus'; title = t(mine ? 'we.bonusPhotoMine' : 'we.bonusPhotoOther'); tab = 'gold';
+      parts = [mine ? h('p.lead', t('we.bonusPhotoMineText')) : h('div.turn-who', who(cur, 56), h('span', t('we.bonusUnwrapping'))),
+        btn({ label: t(mine ? 'photo.take' : 'photo.takeFor', { name: nameOf(cur) }), icon: 'camera', kind: mine ? 'red' : 'cream', small: !mine, onclick: () => takePhoto(mine ? 'photo.prompt' : 'photo.promptFor') })];
     } else if (w.turn === 'awaitingPhoto') {
       cls = mine ? 'mine shot' : 'other shot'; title = t(mine ? 'we.photoMine' : 'we.photoOther'); tab = mine ? 'gold' : 'ice';
       parts = [mine ? h('p.lead', t('we.photoMineText')) : h('div.turn-who', who(cur, 56), h('span', t('we.unwrapping'))),
         btn({ label: t(mine ? 'photo.take' : 'photo.takeFor', { name: nameOf(cur) }), icon: 'camera', kind: mine ? 'red' : 'cream', small: !mine, onclick: () => takePhoto(mine ? 'photo.prompt' : 'photo.promptFor') })];
     } else {
       cls = 'done'; title = t('we.doneTitle'); tab = 'green';
-      parts = [pao('bob'), h('p.lead', myGift ? t('we.doneYours', { n: myGift.number }) : t('we.doneText'))];
+      parts = [pao('bob'), h('p.lead', myGift ? t('we.doneYours', { n: myGift.number }) : t('we.doneText')),
+        myBonus && h('p.lead.bonus-done', icon('star'), t('we.bonusYours'))];
     }
     const out = [h('div.giftbox.card.we-card.' + (cls || 'x').replace(/ /g, '.'), h('div.tab.' + tab, title), parts)];
     if (w.retakeGiftId) {
@@ -136,6 +163,9 @@ export function weScreen() {
         btn({ label: t('photo.take'), kind: 'ice', small: true, block: false, onclick: () => takePhoto('photo.promptRetake') })));
     }
     if (w.turn !== 'done' && myGift && !mine) out.push(h('p.mygift', icon('gift'), t('we.youHold', { n: myGift.number })));
+    if (w.turn !== 'done' && myBonus) out.push(h('p.mygift.bonus-hold', icon('star'), t('we.bonusHold', { n: myBonus.number })));
+    if (w.turn !== 'done' && w.turn !== 'bonusDraw' && (w.bonusRemaining || 0) > 0)
+      out.push(h('p.mygift.bonus-left', icon('star'), t('we.bonusLeft', { n: w.bonusRemaining })));
     return out;
   }
 
@@ -153,6 +183,7 @@ export function weScreen() {
         lastTurnKey = turnKey;
       }
       const s = JSON.stringify([w.turn, w.currentPlayerId, w.nextInLineId, w.jumpEligible, w.jumpedBy, w.canUnwrap, (w.stealable || []).length, w.wrapped, w.retakeGiftId,
+        w.bonusWinnerId, w.bonusPending, w.bonusRemaining, w.bonusWeights,
         S.wePick, S.jumpResult, getLang(), (w.gifts || []).filter((g) => isMe(g.ownerId)).map((g) => g.number)]);
       if (s !== sSig) {
         sSig = s;
@@ -181,7 +212,7 @@ export function weScreen() {
         const cur = order.querySelector('.cur'), strip = order.querySelector('.order-strip');
         if (cur && strip) strip.scrollLeft = Math.max(0, cur.offsetLeft - strip.clientWidth / 2 + cur.offsetWidth / 2);
       }
-      const g = JSON.stringify([(w.gifts || []).map((x) => [x.giftId, x.ownerId, x.stealCount, x.locked, x.photoVersion, x.priceStatus, x.priceHidden, x.price && [x.price.totalLow, x.price.totalHigh, x.price.unpriced, (x.price.items || []).length]]), w.stealable, w.forbiddenGiftId, S.wePick, mine, w.turn, w.timesRobbed, w.stealLimit, getLang()]);
+      const g = JSON.stringify([(w.gifts || []).map((x) => [x.giftId, x.ownerId, x.stealCount, x.locked, x.bonus, x.photoVersion, x.priceStatus, x.priceHidden, x.price && [x.price.totalLow, x.price.totalHigh, x.price.unpriced, (x.price.items || []).length]]), w.stealable, w.forbiddenGiftId, S.wePick, mine, w.turn, w.timesRobbed, w.stealLimit, getLang()]);
       if (g !== gSig) {
         gSig = g;
         galleryHead.replaceChildren(h('h3', t('we.gallery')), h('span.count', t('we.galleryCount', { n: (w.gifts || []).length, wrapped: w.wrapped })));

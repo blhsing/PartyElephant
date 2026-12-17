@@ -35,6 +35,10 @@ public sealed record GameSettings
     public StealLimitScope StealLimitScope { get; init; } = StealLimitScope.PerOwner;
     /// <summary>White elephant jump-in countdown before each fresh turn, in seconds (0 = off).</summary>
     public int JumpInSeconds { get; init; } = 5;
+    /// <summary>Santa's Bonus Sack: extra gifts (e.g. from the boss) given away by weighted draw during the
+    /// white elephant exchange, on top of the exchanged gifts. 0 = off (default). One per player at most;
+    /// the odds favour worse-ranked players and cheaper current gifts. Host menu setting.</summary>
+    public int BonusGifts { get; init; }
     /// <summary>White elephant: AI price estimates of the unwrapped gifts on the TV and the phones (on by default; docs/GIFT_PRICE_PLAN.md).</summary>
     public bool GiftPrices { get; init; } = true;
     /// <summary>Codex model of the price lookups (this laptop's preference).</summary>
@@ -115,6 +119,7 @@ public sealed record GameSettings
 
     public const int MaxRounds = 99;
     public const int MaxStealLimit = 99;
+    public const int MaxBonusGifts = 99;
 
     public static GameSettings Default() => new();
 
@@ -173,6 +178,7 @@ public sealed record GameSettings
             TimeLimitMinutes = TimeLimitMinutes is { } t ? Math.Clamp(t, 1, 24 * 60) : null,
             StealLimit = Math.Clamp(StealLimit, 0, MaxStealLimit),
             JumpInSeconds = Math.Clamp(JumpInSeconds, 0, 60),
+            BonusGifts = Math.Clamp(BonusGifts, 0, MaxBonusGifts),
             GiftPriceModel = string.IsNullOrWhiteSpace(GiftPriceModel) || GiftPriceModel.Trim().Length > 64 || GiftPriceModel.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_'))
                 ? DefaultGiftPriceModel : GiftPriceModel.Trim(),
             GiftPriceEffort = GiftPriceEffort is "minimal" or "low" or "medium" or "high" ? GiftPriceEffort : DefaultGiftPriceEffort,

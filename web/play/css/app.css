@@ -542,6 +542,21 @@ input.hx { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; o
 .photo.missing { background: repeating-linear-gradient(45deg, #fff 0 8px, #f4ebdc 8px 16px); }
 .gift-no { position: absolute; left: -6px; top: -8px; min-width: 34px; height: 34px; padding: 0 6px; border-radius: 17px; background: var(--red); color: #fff; border: 2.5px solid var(--ink); display: grid; place-items: center; font-weight: 700; font-size: 15px; z-index: 2; transform: rotate(-8deg); }
 .gift-mine { position: absolute; right: -5px; top: -9px; padding: 1px 9px 2px; border-radius: 12px; background: var(--gold); border: 2.5px solid var(--ink); font-weight: 700; font-size: 13px; z-index: 2; transform: rotate(6deg); }
+.gift-bonus { position: absolute; left: -5px; top: -9px; display: inline-flex; align-items: center; gap: 3px; padding: 1px 9px 2px 6px; border-radius: 12px; background: var(--gold); border: 2.5px solid var(--ink); font-weight: 800; font-size: 12px; letter-spacing: .04em; z-index: 2; transform: rotate(-6deg); }
+.gift-bonus .ic { width: 15px; height: 15px; }
+.bonus-odds { display: flex; flex-direction: column; gap: 5px; margin: 8px 0 4px; max-height: 46vh; overflow-y: auto; }
+.bonus-odds-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 12px; }
+.bonus-odds-row .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bonus-odds-row.me { outline: 2px dashed var(--ink); outline-offset: -2px; }
+.bonus-odds-row.won { background: var(--gold); border: 2.5px solid var(--ink); font-weight: 800; }
+.bonus-bar { flex: 1; height: 12px; border: 2px solid var(--ink); border-radius: 7px; background: #fff; overflow: hidden; }
+.bonus-bar i { display: block; height: 100%; background: var(--grape); }
+.bonus-odds-row.won .bonus-bar i { background: var(--red); }
+.bonus-odds-row em { font-style: normal; font-weight: 700; min-width: 38px; text-align: right; }
+.mygift.bonus-hold, .mygift.bonus-left { color: var(--ink); }
+.mygift .ic { width: 18px; height: 18px; }
+.bonus-done { display: flex; align-items: center; gap: 6px; justify-content: center; font-weight: 700; }
+.bonus-done .ic { width: 20px; height: 20px; }
 /* AI gift price (docs/GIFT_PRICE_PLAN.md §4, astra's design): a perforated cream ticket on the photo's lower-left with a gold count chip */
 .photo-wrap { position: relative; }
 .price-tag { position: absolute; left: 7px; bottom: 8px; max-width: calc(100% - 14px); display: inline-flex; align-items: center; padding: 4px 14px 4px 8px; letter-spacing: -0.2px; background: var(--cream, #FFF6E5); border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 0 0 2px #fff, 0 3px 0 2px rgba(58, 35, 72, .24); font-family: Fredoka, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; font-weight: 600; font-size: 16px; line-height: 20px; color: var(--ink); white-space: nowrap; z-index: 1; transform: rotate(-1.5deg); animation: price-in 280ms cubic-bezier(.34, 1.56, .64, 1); }

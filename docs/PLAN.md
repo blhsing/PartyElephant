@@ -236,6 +236,17 @@ on unwrap, nervous during the jump-in countdown), pause/waiting (sleepy, idle va
   the model is unsure (no clear main object, or the object fills nearly the whole picture) the photo stays uncropped.
   The original is always kept. From the host computer only, each gift has "Show original / Use auto-crop" to
   revert or re-apply the crop; the choice is saved and shown on the TV, phones and in history.
+- **Santa's Bonus Sack**: the host menu sets how many extra gifts (e.g. from the boss) are given away on top of
+  the exchange (default 0 = off). Drops are spread evenly over the unwraps (any left at the end are drawn before
+  the exchange finishes). Each drop is a weighted draw among players who have not won one yet (one per player):
+  everyone starts at weight 1, a worse game rank adds up to 2, holding a cheaper gift than the dearest adds up
+  to 2 (no gift / no price estimate yet counts as the middle), and each time robbed adds 0.5 (at most 1.5).
+  The winner is revealed for 6 s (phones show everyone's odds), then unwraps and photographs the bonus gift like
+  a normal unwrap. A bonus gift is never stealable, does not count as the winner's exchanged gift (they still
+  take their turn), and is marked with a gold star / BONUS badge on the TV, the phones, the finished screen and
+  in history. The host can skip the reveal, or cancel the bonus photo (the gift returns to the sack and is not
+  redrawn until after the next unwrap); a winner who quits is redrawn. Changing the count mid-exchange tops up
+  or trims the sack.
 - TV: grid gallery of players and gifts; hovering a thumbnail opens a large preview panel on whichever side
   leaves the thumbnail visible and gives the bigger panel.
 - Phone: browse unwrapped gifts, zoom photos, and steal when it is your turn.

@@ -21,6 +21,7 @@ public partial class GiftFrame : Control
     private readonly Bubble _number = new("gift", Pal.Gold);
     private readonly Bubble _lock = new("lock", Pal.Grape);
     private readonly Bubble _crop = new("crop", Pal.Ice) { Visible = false };
+    private readonly Bubble _bonus = new("star", Pal.Gold) { Visible = false };
     private readonly Icon _camera = new("camera", 64, Pal.InkSoft);
     private readonly Control _pips = new();
     private readonly SlotMarker _marker = new(0);
@@ -41,6 +42,8 @@ public partial class GiftFrame : Control
     public Texture2D? Thumb => _photo.Texture;
     /// <summary>Small "auto-cropped" badge on the photo corner (PLAN §5 Auto-crop).</summary>
     public bool Cropped { get => _crop.Visible; set => _crop.Visible = value && _mode == Mode.Photo; }
+    /// <summary>This player also won a Santa's Bonus Sack gift (gold star badge, any frame state).</summary>
+    public bool Bonus { get => _bonus.Visible; set { _bonus.Visible = value; Layout(); } }
     /// <summary>Custom photo source (gift id, full size) instead of the game photo cache, e.g. history in a fixed variant.</summary>
     public System.Func<string, bool, System.Threading.Tasks.Task<Texture2D?>>? Loader { get; set; }
     public event Action<GiftFrame, bool>? Hovered;
@@ -89,6 +92,9 @@ public partial class GiftFrame : Control
         _crop.CustomMinimumSize = Vector2.Zero;
         _crop.MouseFilter = MouseFilterEnum.Ignore;
         AddChild(_crop);
+        _bonus.CustomMinimumSize = Vector2.Zero;
+        _bonus.MouseFilter = MouseFilterEnum.Ignore;
+        AddChild(_bonus);
         AddChild(_price);
         _lock.Visible = false;
         _camera.Visible = false;
@@ -298,6 +304,9 @@ public partial class GiftFrame : Control
         float cb = bs * 0.66f;
         _crop.Position = new Vector2(pr.End.X - cb - 4, pr.End.Y - 26 - cb); // above the steal pips
         _crop.Size = new Vector2(cb, cb);
+        _bonus.Position = new Vector2(w - bs * 0.8f, h - bs * 0.8f);
+        _bonus.Size = new Vector2(bs, bs);
+        _bonus.PivotOffset = _bonus.Size / 2;
         _pips.Position = new Vector2(pr.Position.X, pr.End.Y - 26);
         _pips.Size = new Vector2(pr.Size.X, 26);
         PlacePrice();

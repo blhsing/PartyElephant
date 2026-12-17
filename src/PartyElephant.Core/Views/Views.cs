@@ -72,7 +72,9 @@ public sealed record GiftView(
     /// <summary>The estimate to show (null: none yet, nothing recognised, hidden by the host, or prices off).</summary>
     GiftPrice? Price = null,
     /// <summary>The host hid this gift's price.</summary>
-    bool PriceHidden = false);
+    bool PriceHidden = false,
+    /// <summary>A Santa's Bonus Sack gift (never stealable, on top of the exchange).</summary>
+    bool Bonus = false);
 
 public sealed record WhiteElephantView(
     IReadOnlyList<int> Order,
@@ -106,7 +108,19 @@ public sealed record WhiteElephantView(
     /// <summary>Gift prices are shown and looked up (the setting is on and the start-up check passed).</summary>
     bool GiftPrices = false,
     /// <summary>Host-only note: prices are off for this game although the setting is on ("selfTest": the check failed).</summary>
-    string? PriceOff = null);
+    string? PriceOff = null,
+    /// <summary>Santa's Bonus Sack gifts still to give away.</summary>
+    int BonusRemaining = 0,
+    /// <summary>Players who already won a bonus gift.</summary>
+    IReadOnlyList<int>? BonusWinners = null,
+    /// <summary>Winner of the draw being revealed / photographed.</summary>
+    int? BonusWinnerId = null,
+    /// <summary>The photo being awaited is the bonus gift's.</summary>
+    bool BonusPending = false,
+    /// <summary>Seconds left in the draw reveal.</summary>
+    double? BonusSecondsLeft = null,
+    /// <summary>Draw weights by player id (during the reveal: the odds everyone had).</summary>
+    IReadOnlyDictionary<int, double>? BonusWeights = null);
 
 public sealed record SessionView(
     /// <summary>Increments on every state change.</summary>
@@ -158,7 +172,9 @@ public sealed record HistoryGift(
     CropRect? Crop = null,
     /// <summary>AI price estimate (null: none or nothing recognised); a late result is written in after the game.</summary>
     GiftPrice? Price = null,
-    bool PriceHidden = false);
+    bool PriceHidden = false,
+    /// <summary>A Santa's Bonus Sack gift.</summary>
+    bool Bonus = false);
 
 /// <summary>One finished game (history\&lt;gameId&gt;.json).</summary>
 public sealed record HistoryRecord(

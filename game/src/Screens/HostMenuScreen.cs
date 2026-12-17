@@ -460,6 +460,7 @@ public partial class HostMenuScreen : PeScreen
                 frame.SetGift(g.PhotoId, cropped ? 1 : 0, g.Number, owner?.Name ?? "—", owner is null ? null : Kit.Portrait(owner.AvatarId),
                     owner is null ? -1 : slotOf.GetValueOrDefault(owner.Id), g.StealCount, false);
                 frame.Cropped = cropped;
+                frame.Bonus = g.Bonus;
                 if (!GiftCrop.Available(g)) { flow.AddChild(frame); continue; }
                 // auto-crop switch under the photo (PLAN §5 Auto-crop): show the original or use the crop again
                 string giftId = g.GiftId;

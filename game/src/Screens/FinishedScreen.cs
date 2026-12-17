@@ -142,6 +142,7 @@ public partial class FinishedScreen : PeScreen
             frame.SetGift(g.GiftId, g.PhotoVersion, g.Number, owner?.Name ?? "—", owner is null ? null : Kit.Portrait(owner.AvatarId),
                 owner is null ? -1 : slots.GetValueOrDefault(owner.Id), g.StealCount, false);
             frame.Cropped = GiftCrop.Using(g);
+            frame.Bonus = g.Bonus;
             _gifts.AddChild(frame);
             _frameOf[g.GiftId] = frame;
         }

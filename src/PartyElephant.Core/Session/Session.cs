@@ -123,6 +123,8 @@ public sealed partial class Session
         }
         if (st.WhiteElephant is { Turn: WeTurnState.JumpWindow } w)
             w.JumpTicks = SessionOptions.Ticks(st.Settings.JumpInSeconds); // restart the countdown
+        if (st.WhiteElephant is { Turn: WeTurnState.BonusDraw } bw)
+            bw.BonusTicks = SessionOptions.Ticks(BonusRevealSeconds); // restart the reveal
         if (st.Phase is not (Phase.Lobby or Phase.Finished) && !s.IsPerpetual) st.ManualPause = true; // perpetual: never paused
         if (st.Phase == Phase.Lobby) s.SyncBots();
         s.Emit("restored", new { st.GameId, phase = st.Phase });

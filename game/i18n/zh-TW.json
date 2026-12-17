@@ -44,7 +44,7 @@
     "rally": "叮噹飆車", "rallyLaps": "圈數", "rallySplit": "1至4位玩家時分割畫面", "rallyTime": "時段", "rallyTimeRandom": "隨機", "rallyTimeDay": "白天", "rallyTimeSunset": "黃昏賽", "rallyTimeNight": "夜晚", "game": "遊戲", "minigames": "小遊戲", "rounds": "回合數", "roundsPlayed": "已進行 {n} 回合",
     "timeLimit": "時間限制", "whenTimeUp": "時間到時", "limitAbort": "中止目前遊戲", "limitFinish": "讓這回合玩完",
     "whiteElephant": "交換禮物", "weOn": "遊戲後交換禮物", "stealLimit": "搶奪上限", "stealScope": "上限計算方式",
-    "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數", "giftPrices": "AI 禮物估價",
+    "perOwner": "每位玩家", "perGift": "每份禮物", "jumpIn": "插隊倒數", "giftPrices": "AI 禮物估價", "bonusGifts": "加碼禮物（聖誕老公公的袋子）",
     "display": "語言與畫面", "language": "語言", "fullscreen": "全螢幕", "resolution": "解析度", "resNative": "原生（{size}）", "labelStyle": "頭上標籤", "labelName": "只顯示名字", "labelBadge": "徽章加名字", "page": { "game": "遊戲", "display": "畫面與聲音", "hosts": "主持人與派對" },
     "music": "音樂", "sfx": "音效", "commentary": "現場轉播", "crowd": "觀眾聲", "duck": "主持人說話時調低音樂和音效",
     "hotspot": "Wi-Fi 熱點", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼", "applyHotspot": "套用並重啟熱點",
@@ -193,7 +193,11 @@
     "limitNone": "禮物一拆開就鎖定", "queue": "接下來", "skipTurn": "略過這一輪", "skipCountdown": "跳過倒數", "cancelUnwrap": "取消拆禮物",
     "cancelRetake": "取消重拍", "retake": "重拍", "retakeWaiting": "重拍禮物 #{n}：下一張照片會取代它",
     "robbed": "被搶走了！", "notYet": "等待中", "done": "交換完成！", "stolenTimes": "被搶 {n} 次", "gift": "禮物 #{n}",
-    "owner": "目前主人", "retakeHint": "滑鼠移到禮物上可以放大；按相機按鈕重拍"
+    "owner": "目前主人", "retakeHint": "滑鼠移到禮物上可以放大；按相機按鈕重拍",
+    "bonusTitle": "聖誕老公公的 Bonus 袋！", "bonusWinner": "{name} 抽中一份額外禮物！",
+    "bonusHint": "加權抽獎：名次越後、手上禮物越便宜，中獎機率越高",
+    "bonusAwaiting": "{name} 正在拆額外禮物！用任何一支手機幫它拍照",
+    "bonusLeft": "剩下的加碼禮物：{n}", "bonusSkip": "跳過揭曉", "bonusCancel": "取消加碼"
   },
   "finished": {
     "title": "謝謝大家！", "subtitle": "聖誕快樂", "ranking": "最終排名", "gifts": "禮物去向", "newGame": "再玩一局", "history": "歷史紀錄",
@@ -217,7 +221,7 @@
     "settingsChanged": "設定已變更：{list}", "adjusted": "部分設定已依目前進度調整", "copied": "畫面已複製到剪貼簿", "screenshotCopied": "畫面已複製到剪貼簿", "screenshotFailed": "無法複製畫面",
     "setting": {
       "minigames": "小遊戲", "rounds": "回合數", "timeLimitMinutes": "時間限制", "timeLimitMode": "時間到的處理", "whiteElephant": "交換禮物",
-      "rallyLaps": "飆車圈數", "rallySplitScreen": "飆車分割畫面", "rallyTimeOfDay": "飆車時段", "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "labelStyle": "頭上標籤", "musicOn": "音樂",
+      "rallyLaps": "飆車圈數", "rallySplitScreen": "飆車分割畫面", "rallyTimeOfDay": "飆車時段", "stealLimit": "搶奪上限", "stealLimitScope": "上限計算方式", "jumpInSeconds": "插隊倒數", "bonusGifts": "加碼禮物數量", "totalPlayers": "總人數", "botSkill": "機器人強度", "language": "語言", "labelStyle": "頭上標籤", "musicOn": "音樂",
       "musicVolume": "音樂音量", "sfxOn": "音效", "sfxVolume": "音效音量", "commentaryOn": "現場轉播", "commentaryVolume": "現場轉播音量", "crowdVolume": "觀眾聲音量", "hotspotName": "熱點名稱", "hotspotPassword": "熱點密碼",
       "roomCode": "房間代碼", "uplink": "網路來源", "display": "畫面", "requireTmcAuth": "TMC 登入", "tmcAuthSeeded": "TMC 登入", "onlineServiceUrl": "線上服務"
     }

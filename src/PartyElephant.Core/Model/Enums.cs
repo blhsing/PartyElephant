@@ -51,6 +51,8 @@ public enum WeTurnState
     AwaitingPhoto,
     /// <summary>Jump-in countdown before the next player in rank order starts (no current player yet).</summary>
     JumpWindow,
+    /// <summary>Santa's Bonus Sack draw reveal: the weighted-draw winner is shown, then unwraps the bonus gift.</summary>
+    BonusDraw,
     /// <summary>Exchange complete.</summary>
     Done,
 }

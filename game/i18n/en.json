@@ -45,6 +45,7 @@
     "timeLimit": "Time limit", "whenTimeUp": "When time is up", "limitAbort": "Abort the game", "limitFinish": "Let it finish",
     "whiteElephant": "White elephant", "weOn": "Gift exchange after the game", "stealLimit": "Steal limit", "stealScope": "Limit counts",
     "perOwner": "Per player", "perGift": "Per gift", "jumpIn": "Jump-in countdown", "giftPrices": "AI price estimates",
+    "bonusGifts": "Bonus gifts (Santa's sack)",
     "display": "Language & display", "language": "Language", "fullscreen": "Full screen", "resolution": "Resolution", "resNative": "Native ({size})", "labelStyle": "Player labels", "labelName": "Name only", "labelBadge": "Badge + name", "page": { "game": "Game", "display": "Display & sound", "hosts": "Live hosts & party" },
     "music": "Music", "sfx": "Sound", "commentary": "Live commentary", "crowd": "Crowd noise", "duck": "Lower music and sound while hosts speak",
     "hotspot": "Wi-Fi hotspot", "hotspotName": "Hotspot name", "hotspotPassword": "Hotspot password", "applyHotspot": "Apply & restart hotspot",
@@ -193,7 +194,11 @@
     "limitNone": "Gifts lock as soon as they are unwrapped", "queue": "Up next", "skipTurn": "Skip this turn", "skipCountdown": "Skip countdown", "cancelUnwrap": "Cancel unwrap",
     "cancelRetake": "Cancel retake", "retake": "Retake", "retakeWaiting": "Retaking gift #{n}: the next photo replaces it",
     "robbed": "Robbed!", "notYet": "Waiting", "done": "Exchange complete!", "stolenTimes": "stolen {n}×", "gift": "Gift #{n}",
-    "owner": "Owner", "retakeHint": "Hover a gift to enlarge it; the camera button retakes its photo"
+    "owner": "Owner", "retakeHint": "Hover a gift to enlarge it; the camera button retakes its photo",
+    "bonusTitle": "Santa's Bonus Sack!", "bonusWinner": "{name} wins a bonus gift!",
+    "bonusHint": "Weighted draw: worse rank and a cheaper gift mean better odds",
+    "bonusAwaiting": "{name} is unwrapping the bonus gift! Take a photo with any phone",
+    "bonusLeft": "Bonus gifts left: {n}", "bonusSkip": "Skip reveal", "bonusCancel": "Cancel bonus"
   },
   "finished": {
     "title": "Thanks for playing!", "subtitle": "Merry Christmas", "ranking": "Final ranking", "gifts": "Who got what", "newGame": "Play again", "history": "History",
@@ -217,7 +222,7 @@
     "settingsChanged": "Settings changed: {list}", "adjusted": "Some settings were adjusted to fit the game in progress", "copied": "Screen copied to the clipboard", "screenshotCopied": "Screen copied to the clipboard", "screenshotFailed": "Could not copy the screen",
     "setting": {
       "minigames": "minigames", "rounds": "rounds", "timeLimitMinutes": "time limit", "timeLimitMode": "time-up rule", "whiteElephant": "white elephant",
-      "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "rallyTimeOfDay": "rally time of day", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "labelStyle": "player labels", "musicOn": "music",
+      "rallyLaps": "rally laps", "rallySplitScreen": "rally split screen", "rallyTimeOfDay": "rally time of day", "stealLimit": "steal limit", "stealLimitScope": "steal limit scope", "jumpInSeconds": "jump-in countdown", "bonusGifts": "bonus gifts", "totalPlayers": "total players", "botSkill": "bot skill", "language": "language", "labelStyle": "player labels", "musicOn": "music",
       "musicVolume": "music volume", "sfxOn": "sound", "sfxVolume": "sound volume", "commentaryOn": "live commentary", "commentaryVolume": "live commentary volume", "crowdVolume": "crowd noise volume", "hotspotName": "hotspot name", "hotspotPassword": "hotspot password",
       "roomCode": "room code", "uplink": "internet source", "display": "display", "requireTmcAuth": "TMC sign-in", "tmcAuthSeeded": "TMC sign-in", "onlineServiceUrl": "online service"
     }

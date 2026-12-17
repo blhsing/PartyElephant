@@ -21,14 +21,14 @@ public partial class SettingsPanel : ScrollContainer
 {
     private readonly Node _modalHost;
     private readonly Dictionary<string, CandyButton> _games = new();
-    private Stepper _rounds = null!, _limit = null!, _steal = null!, _jump = null!;
+    private Stepper _rounds = null!, _limit = null!, _steal = null!, _jump = null!, _bonus = null!;
     private CandyToggle _limitOn = null!, _we = null!, _music = null!, _sfx = null!, _comm = null!, _full = null!, _duck = null!;
     private CandySlider _musicVol = null!, _sfxVol = null!, _commVol = null!, _crowdVol = null!;
     private Action<int> _modeSel = _ => { }, _scopeSel = _ => { }, _langSel = _ => { }, _labelSel = _ => { };
     private LineEdit _ssid = null!, _pass = null!;
     private CandyButton _apply = null!;
     private Label _hotspotNote = null!, _roundsNote = null!;
-    private Control _stealRow = null!, _scopeRow = null!, _jumpRow = null!, _modeRow = null!, _pricesRow = null!;
+    private Control _stealRow = null!, _scopeRow = null!, _jumpRow = null!, _modeRow = null!, _pricesRow = null!, _bonusRow = null!;
     private CandyToggle _prices = null!;
     private int _lastLimit = 30, _lastTotal = 8;
     private CandyToggle _botsOn = null!;
@@ -235,6 +235,11 @@ public partial class SettingsPanel : ScrollContainer
         _prices = new CandyToggle(true, on => Change(x => x with { GiftPrices = on }));
         _pricesRow = Row(T("settings.giftPrices"), _prices);
         gR.AddChild(_pricesRow);
+        // Santa's Bonus Sack: extra gifts given away by weighted draw during the exchange (0 = off)
+        _bonus = new Stepper("0");
+        _bonus.Step += d => Change(x => x with { BonusGifts = Math.Clamp(x.BonusGifts + d, 0, GameSettings.MaxBonusGifts) });
+        _bonusRow = Row(T("settings.bonusGifts"), _bonus);
+        gR.AddChild(_bonusRow);
 
         gL.AddChild(Kit.Spacer(0, 4));
         gL.AddChild(Section(T("settings.rally"), Pal.Tangerine, "star"));
@@ -745,7 +750,9 @@ public partial class SettingsPanel : ScrollContainer
         _we.SetOn(st.WhiteElephant);
         _we.Disabled = s.Phase is Phase.Podium or Phase.WhiteElephant or Phase.Finished;
         _prices.SetOn(st.GiftPrices);
-        foreach (var r in new[] { _stealRow, _scopeRow, _jumpRow, _pricesRow }) r.Modulate = new Color(1, 1, 1, st.WhiteElephant ? 1 : 0.4f);
+        foreach (var r in new[] { _stealRow, _scopeRow, _jumpRow, _pricesRow, _bonusRow }) r.Modulate = new Color(1, 1, 1, st.WhiteElephant ? 1 : 0.4f);
+        _bonus.Text = st.BonusGifts == 0 ? T("common.off") : st.BonusGifts.ToString();
+        _bonus.SetLimits(st.BonusGifts > 0, st.BonusGifts < GameSettings.MaxBonusGifts);
         _steal.Text = st.StealLimit.ToString();
         _steal.SetLimits(st.StealLimit > 0, st.StealLimit < GameSettings.MaxStealLimit);
         _scopeSel(st.StealLimitScope == StealLimitScope.PerOwner ? 0 : 1);

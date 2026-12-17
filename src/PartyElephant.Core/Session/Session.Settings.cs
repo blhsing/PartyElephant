@@ -60,6 +60,10 @@ public sealed partial class Session
             else SyncBots();
         }
         if (s.Language != old.Language) TranslateBotNames();
+        // Bonus Sack: changing the count mid-exchange tops up / trims the sack (draws already made stand).
+        if (s.BonusGifts != old.BonusGifts && st.Phase == Phase.WhiteElephant && st.WhiteElephant is { } we
+            && we.Turn != WeTurnState.Done)
+            we.BonusRemaining = Math.Max(0, s.BonusGifts - we.BonusDropsDone);
         if (changes.Count == 0) { Touch(); return new(s, [], adjusted); }
         if (Started) st.SettingsLog.AddRange(changes);
         Emit("settingsChanged", new { changes, adjusted });

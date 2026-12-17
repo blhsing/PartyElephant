@@ -101,6 +101,9 @@ public sealed class GiftState
     public int? OwnerId { get; set; }
     public int UnwrappedBy { get; set; }
     public int StealCount { get; set; }
+    /// <summary>A Santa's Bonus Sack gift: on top of the exchange, never stealable, does not count as the
+    /// owner's exchanged gift.</summary>
+    public bool Bonus { get; set; }
     public int PhotoVersion { get; set; }
     public List<int> OwnerHistory { get; set; } = [];
     /// <summary>Auto-crop found for the current photo (null: none yet, or no clear object).</summary>
@@ -143,6 +146,23 @@ public sealed class WhiteElephantState
     public int? JumpedBy { get; set; }
     public int? JumpedOver { get; set; }
     public List<WeLogEntry> Log { get; set; } = [];
+    /// <summary>Santa's Bonus Sack gifts still to give away (starts at the BonusGifts setting).</summary>
+    public int BonusRemaining { get; set; }
+    /// <summary>Bonus draws started so far (the one being revealed / photographed counts).</summary>
+    public int BonusDropsDone { get; set; }
+    /// <summary>Players who already won a bonus gift (one per player).</summary>
+    public List<int> BonusWinners { get; set; } = [];
+    /// <summary>Winner of the draw being revealed / photographed (null otherwise).</summary>
+    public int? BonusWinnerId { get; set; }
+    /// <summary>Ticks left in the draw reveal.</summary>
+    public int BonusTicks { get; set; }
+    /// <summary>The photo being awaited is the bonus gift's (the winner keeps it on top of the exchange).</summary>
+    public bool BonusPending { get; set; }
+    /// <summary>After a host-cancelled bonus, no new draw until this many exchanged gifts are unwrapped.</summary>
+    public int BonusHoldUntilUnwraps { get; set; }
+    /// <summary>The weights the current draw was made with (shown as odds during the reveal; the winner is
+    /// already out of BonusEligible by then, so they are kept here).</summary>
+    public Dictionary<int, double> BonusDrawWeights { get; set; } = new();
     /// <summary>Gift prices are off for this game although the setting is on (the start-up self-test failed:
     /// "selfTest"); the host retries with `giftPriceRetry` or by switching the setting off and on.</summary>
     public string? PriceOff { get; set; }

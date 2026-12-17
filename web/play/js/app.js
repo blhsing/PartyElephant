@@ -129,6 +129,10 @@ function onWe(view) {
   if (mineNow && !mineBefore) { play('your_turn'); flash('#FFC93C', 1); }
   if (view.turn === 'jumpWindow' && prev.turn !== 'jumpWindow' && (view.jumpEligible || []).includes(S.playerId)) play('your_turn', 0.7);
   if (view.turn === 'done' && prev.turn !== 'done') play('ready');
+  if (view.turn === 'bonusDraw' && prev.turn !== 'bonusDraw') {
+    if (isMe(view.bonusWinnerId)) { play('win'); flash('#FFC93C', 1); haptic('yourTurn'); }
+    else play('your_turn', 0.7);
+  }
 }
 function onMessage(m) {
   if (S.online && onlineMessage(m)) return; // say (host voice + caption); welcome is also seen there, then handled below

@@ -61,7 +61,7 @@ public sealed partial class Session
 
     /// <summary>The settings a perpetual game runs with: no White Elephant, no time limit, no host bot total (filler bots instead).</summary>
     private static GameSettings PinPerpetualSettings(GameSettings s) =>
-        s with { WhiteElephant = false, TotalPlayers = null, TimeLimitMinutes = null };
+        s with { WhiteElephant = false, BonusGifts = 0, TotalPlayers = null, TimeLimitMinutes = null };
 
     /// <summary>The minigames of the next rotation: the options' list (known ids only) or every known minigame.</summary>
     public IReadOnlyList<string> RotationMinigames()

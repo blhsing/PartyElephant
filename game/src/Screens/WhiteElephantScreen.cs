@@ -152,7 +152,8 @@ public partial class WhiteElephantScreen : PeScreen
             string name = p?.Name ?? "#" + id;
             var portrait = p is null ? null : Kit.Portrait(p.AvatarId);
             int slot = slots.GetValueOrDefault(id);
-            var gift = we.Gifts.FirstOrDefault(g => g.OwnerId == id);
+            var gift = we.Gifts.FirstOrDefault(g => !g.Bonus && g.OwnerId == id);
+            f.Bonus = we.Gifts.Any(g => g.Bonus && g.OwnerId == id);
             bool current = we.CurrentPlayerId == id;
             if (gift is not null)
             {
@@ -239,7 +240,7 @@ public partial class WhiteElephantScreen : PeScreen
 
     private void BuildBanner(SessionView s, WhiteElephantView we)
     {
-        string sig = $"{we.CurrentPlayerId}|{we.Turn}|{we.NextInLineId}|{we.JumpedBy}|{we.RetakeGiftId}|{we.CanUnwrap}|{I18n.Language}|{s.Players.Count}";
+        string sig = $"{we.CurrentPlayerId}|{we.Turn}|{we.NextInLineId}|{we.JumpedBy}|{we.RetakeGiftId}|{we.CanUnwrap}|{we.BonusWinnerId}|{we.BonusPending}|{I18n.Language}|{s.Players.Count}";
         if (sig == _bannerSig) return;
         _bannerSig = sig;
         Kit.Clear(_bannerRow);
@@ -258,6 +259,16 @@ public partial class WhiteElephantScreen : PeScreen
                 line1 = T("we.turnOf", ("name", p?.Name ?? "?"));
                 line2 = we.JumpedBy == who && we.JumpedOver is { } over ? T("we.jumped", ("name", p?.Name ?? "?")) + "  " + T(we.CanUnwrap ? "we.choose" : "we.mustSteal")
                     : T(we.CanUnwrap ? "we.choose" : "we.mustSteal");
+                break;
+            case WeTurnState.BonusDraw:
+                line1 = T("we.bonusTitle");
+                line2 = T("we.bonusWinner", ("name", p?.Name ?? "?")) + "  " + T("we.bonusHint");
+                icon = "star"; iconColor = Pal.Gold;
+                break;
+            case WeTurnState.AwaitingPhoto when we.BonusPending:
+                line1 = T("we.bonusTitle");
+                line2 = T("we.bonusAwaiting", ("name", p?.Name ?? "?"));
+                icon = "camera"; iconColor = Pal.Gold;
                 break;
             case WeTurnState.AwaitingPhoto:
                 line1 = T("we.turnOf", ("name", p?.Name ?? "?"));
@@ -290,6 +301,7 @@ public partial class WhiteElephantScreen : PeScreen
                 WeTurnState.Choosing when last is { Act: "steal" } && last.FromPlayerId == p.Id => Situation.WeRobbed,
                 WeTurnState.Choosing => Situation.WeTurn,
                 WeTurnState.JumpWindow => Situation.WeNervous,
+                WeTurnState.BonusDraw => Situation.WeTurn,
                 WeTurnState.AwaitingPhoto => Situation.WeUnwrap,
                 _ => Situation.WeWatching,
             };
@@ -328,7 +340,7 @@ public partial class WhiteElephantScreen : PeScreen
 
     private void BuildSide(SessionView s, WhiteElephantView we)
     {
-        string sig = $"{string.Join(',', we.Queue)}|{we.Wrapped}|{we.StealLimit}|{we.StealLimitScope}|{we.Turn}|{we.RetakeGiftId}|{I18n.Language}|{we.CurrentPlayerId}|{we.PriceOff}";
+        string sig = $"{string.Join(',', we.Queue)}|{we.Wrapped}|{we.StealLimit}|{we.StealLimitScope}|{we.Turn}|{we.RetakeGiftId}|{we.BonusRemaining}|{we.BonusPending}|{I18n.Language}|{we.CurrentPlayerId}|{we.PriceOff}";
         if (sig == _sideSig) return;
         _sideSig = sig;
         Kit.Clear(_queue);
@@ -357,6 +369,9 @@ public partial class WhiteElephantScreen : PeScreen
         string rule = we.StealLimit == 0 ? T("we.limitNone")
             : T(we.StealLimitScope == StealLimitScope.PerOwner ? "we.limitOwner" : "we.limitGift", ("n", we.StealLimit));
         _info.AddChild(Kit.H(8, new Bubble("steal", Pal.Grape, 44), Kit.Wrap(rule, 24, Pal.Snow, true)));
+        if (we.BonusRemaining > 0 || we.Turn == WeTurnState.BonusDraw || we.BonusPending)
+            _info.AddChild(Kit.H(8, new Bubble("star", Pal.Gold, 44),
+                Kit.Wrap(T("we.bonusLeft", ("n", we.BonusRemaining + (we.Turn == WeTurnState.BonusDraw || we.BonusPending ? 1 : 0))), 24, Pal.Snow, true)));
 
         if (we.PriceOff is not null)
         {
@@ -368,6 +383,10 @@ public partial class WhiteElephantScreen : PeScreen
             _actions.AddChild(new CandyButton(T("we.cancelRetake"), Candy.Gold, 24, "camera", () => Client.Retake(null)));
         if (we.Turn == WeTurnState.JumpWindow)
             _actions.AddChild(new CandyButton(T("we.skipCountdown"), Candy.Neutral, 24, "play", () => Client.Request("weSkipCountdown")));
+        else if (we.Turn == WeTurnState.BonusDraw)
+            _actions.AddChild(new CandyButton(T("we.bonusSkip"), Candy.Neutral, 24, "play", () => Client.WeCancelTurn()));
+        else if (we.Turn == WeTurnState.AwaitingPhoto && we.BonusPending)
+            _actions.AddChild(new CandyButton(T("we.bonusCancel"), Candy.Neutral, 24, "back", () => Client.WeCancelTurn()));
         else if (we.Turn == WeTurnState.AwaitingPhoto)
             _actions.AddChild(new CandyButton(T("we.cancelUnwrap"), Candy.Neutral, 24, "back", () => Client.WeCancelTurn()));
         else if (we.Turn == WeTurnState.Choosing)
@@ -418,6 +437,13 @@ public partial class WhiteElephantScreen : PeScreen
                     (Players.Find(s, thief)?.AvatarId, Situation.WeSteal), (Players.Find(s, victim)?.AvatarId, Situation.WeRobbed));
                 break;
             }
+            case "bonusDraw":
+                AudioService.Sfx("cheer_big");
+                if (Id("playerId") is { } bw && _frames.TryGetValue(bw, out var bf))
+                { Kit.Punch(bf, 1.25f); Fx.Sparkle(this, Center(bf), Pal.Gold, 30); }
+                Flash(T("we.bonusWinner", ("name", Players.Name(s, Id("playerId")))), Pal.Gold,
+                    (Players.Find(s, Id("playerId"))?.AvatarId, Situation.WeTurn));
+                break;
             case "weJumped":
                 AudioService.Sfx("crowd_ooh");
                 Flash(T("we.jumped", ("name", Players.Name(s, Id("playerId")))), Pal.Ice, (Players.Find(s, Id("playerId"))?.AvatarId, "Taunt"));

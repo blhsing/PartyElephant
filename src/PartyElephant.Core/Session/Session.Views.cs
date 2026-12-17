@@ -90,7 +90,8 @@ public sealed partial class Session
             g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, IsGiftLocked(g), g.PhotoVersion, g.OwnerHistory.ToArray(), g.Cropped, g.Crop,
             PriceStatus: prices ? g.PriceStatus : PriceStatus.None,
             Price: prices && !g.PriceHidden ? g.Price : null,
-            PriceHidden: g.PriceHidden)).ToList();
+            PriceHidden: g.PriceHidden,
+            Bonus: g.Bonus)).ToList();
         string? forbidden = we.Current is { } c && we.TakenFrom.TryGetValue(c, out var f) ? f : null;
         int wrapped = we.Order.Count(id => Player(id) is { Left: false } && !HoldsGift(id));
         bool window = State.Phase == Phase.WhiteElephant && we.Turn == WeTurnState.JumpWindow;
@@ -116,7 +117,13 @@ public sealed partial class Session
             JumpedBy: we.JumpedBy,
             JumpedOver: we.JumpedOver,
             GiftPrices: prices,
-            PriceOff: State.Settings.GiftPrices ? we.PriceOff : null);
+            PriceOff: State.Settings.GiftPrices ? we.PriceOff : null,
+            BonusRemaining: we.BonusRemaining,
+            BonusWinners: we.BonusWinners.ToArray(),
+            BonusWinnerId: we.BonusWinnerId,
+            BonusPending: we.BonusPending,
+            BonusSecondsLeft: we.Turn == WeTurnState.BonusDraw ? we.BonusTicks / (double)SessionOptions.TickRate : null,
+            BonusWeights: we.Turn == WeTurnState.BonusDraw ? new Dictionary<int, double>(we.BonusDrawWeights) : null);
     }
 
     /// <summary>History record of this game (complete once the phase is Finished).</summary>
@@ -134,7 +141,7 @@ public sealed partial class Session
         }).ToList();
         var gifts = (st.WhiteElephant?.Gifts ?? []).Select(g =>
             new HistoryGift(g.Id, g.Id, g.Number, g.OwnerId, g.UnwrappedBy, g.StealCount, g.OwnerHistory.ToArray(), g.Cropped, g.Crop,
-                g.Price, g.PriceHidden)).ToList();
+                g.Price, g.PriceHidden, g.Bonus)).ToList();
         return new HistoryRecord(
             st.GameId, st.StartedAt ?? st.CreatedAt, st.FinishedAt ?? _opt.Clock(), st.Settings,
             st.Rounds.OrderBy(r => r.Index).Select(r => r.MinigameId).ToArray(),
