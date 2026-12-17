@@ -37,6 +37,7 @@ export const STRINGS = {
 
     // Authentication
     "auth.signout": "Sign out",
+    "nav.backToGame": "Back to the game",
     "auth.restricted": "Restricted to authorised administrators.",
 
     "signin.title": "TMC company sign-in",
@@ -308,6 +309,7 @@ export const STRINGS = {
 
     // 登入與權限
     "auth.signout": "登出",
+    "nav.backToGame": "回到遊戲",
     "auth.restricted": "僅限授權管理員使用。",
 
     "signin.title": "TMC 公司帳號登入",
