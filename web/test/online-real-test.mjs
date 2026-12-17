@@ -113,8 +113,8 @@ const SCREEN = "(document.getElementById('screen') && document.getElementById('s
 /** The screen and the seconds its countdown line shows (null when it shows none). */
 const SHOWN = `(() => {
   const sc = ${SCREEN};
-  const sel = { results: '.screen.results p.next', opodium: '.ol-podium-next', pick: '.pk-clock' }[sc];
-  const el = sel && document.querySelector(sel);
+  const sel = { results: '.screen.results p.next', pick: '.pk-clock' }[sc];
+  const el = sc === 'opodium' ? ([...document.querySelectorAll('#screen strong, .ol-podium-next')].find((e) => /(New rotation in|新一輪)/.test(e.textContent)) || null) : sel && document.querySelector(sel);
   const m = el && /(\\d+)/.exec(el.textContent || '');
   return { sc, n: m ? +m[1] : null, text: el ? el.textContent.trim() : null };
 })()`;
