@@ -166,13 +166,16 @@ export function packButtons({ accel, brake, item, item2, talent, auto }) {
 /**
  * The talent button from a view's own record, for any drive game (Jingle Pop now; Jingle Rally once its view carries `tal` / `tc`):
  * null = no talent (the button is hidden, no gap); else { id, ready, frac } with `frac` the recharge done 0..1 (1 = ready), from
- * `tc` (seconds left) over `full` seconds of recharge.
+ * `tc` (seconds left) over `full` seconds of recharge. `usable` false (the kart is falling, carried back or rolling over: the server
+ * cannot use it this moment) keeps a charged talent dimmed and its taps ignored, with its ring full (`ready` false, `frac` 1).
  */
-export function talentDial(me, full = 40) {
+export function talentDial(me, full = 40, usable = true) {
   if (!me || typeof me.tal !== 'number' || me.tal < 0) return null;
-  const tc = Math.max(0, +me.tc || 0), ready = tc <= 0.05;
-  return { id: me.tal, ready, frac: ready ? 1 : Math.max(0, Math.min(1, 1 - tc / full)) };
+  const tc = Math.max(0, +me.tc || 0), charged = tc <= 0.05;
+  return { id: me.tal, ready: charged && !!usable, frac: charged ? 1 : Math.max(0, Math.min(1, 1 - tc / full)) };
 }
+/** Jingle Rally: the own kart can use its talent now (racing on its wheels: not falling `s` 3, carried 4, finished 5, gone 6, or tumbling). */
+export const rallyTalentUsable = (me) => !!me && (me.s | 0) <= 2 && !me.tb;
 
 // ---------------------------------------------------------------- the view message
 /** Normalises a `view` message; returns null for anything that is not one. */

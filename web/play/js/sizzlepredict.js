@@ -631,3 +631,41 @@ export function pickCells(prev, list, n) {
   }
   return cells.filter((x) => x != null);   // a place no one fills closes (the grid shrinks: fewer cooks left than cells)
 }
+
+// ---------------------------------------------------------------- which pose the own pan shows
+/**
+ * The pose drawn for the own pan: the predicted one, except while the cube is lost (the stream says so, or only the prediction does):
+ * losing the cube is the server's call, and the lost cube and the new one belong to the stream, whose cook levels (`c`) the cube is
+ * painted with. So a cube the prediction flung out but the server kept comes back the way the server has it, a new cube never shows
+ * the old cube's seared faces, and the new cube appears in the same frame as its raw faces. A switch between the two sources is
+ * blended (~150 ms); the switch back at a new cube (the stream goes from lost to not lost) is a cut, like the stream's own.
+ *   const sel = new ShownPose(); each frame: const { q, p, pa, owner } = sel.pick(streamSample, predictedDisplay, now);
+ */
+export class ShownPose {
+  constructor(tauMs = 55) { this.tau = tauMs; this.owner = null; this.off = null; this.at = 0; this.last = null; this.prevS = -1; }
+  reset() { this.owner = null; this.off = null; this.last = null; this.prevS = -1; }
+  _off(now) {
+    if (!this.off) return null;
+    const k = Math.exp(-Math.max(0, now - this.at) / this.tau);
+    if (k < 0.01) { this.off = null; return null; }
+    return { p: scale(this.off.p, k), q: qslerp([0, 0, 0, 1], this.off.q, k), pa: this.off.pa.map((v) => v * k) };
+  }
+  /** o: the stream's sample ({s, q, p, pa}); d: SizzlePredictor.display() or null. */
+  pick(o, d, now) {
+    const serverOwned = !d || o.s === 3 || o.s === 5 || d.lost;
+    const owner = serverOwned ? 'server' : 'pred';
+    const src = serverOwned ? o : d;
+    const newCube = this.prevS === 3 && o.s !== 3;
+    this.prevS = o.s;
+    if (newCube) this.off = null;                                   // the new cube drops in: a cut, as the stream's
+    else if (this.owner && owner !== this.owner && this.last) {     // keep what is on screen, fade the difference out
+      this.off = { p: sub(this.last.p, src.p), q: qnorm(qmul(this.last.q, qconj(src.q))), pa: this.last.pa.map((v, i) => v - src.pa[i]) };
+      this.at = now;
+    }
+    this.owner = owner;
+    const f = this._off(now);
+    const shown = f ? { q: qnorm(qmul(f.q, src.q)), p: add(src.p, f.p), pa: src.pa.map((v, i) => v + f.pa[i]) } : { q: src.q, p: src.p, pa: src.pa };
+    this.last = shown;
+    return { ...shown, owner };
+  }
+}

@@ -83,6 +83,7 @@ public sealed partial class Session
         p.Connected = true;
         p.Hidden = false;
         p.PauseWaived = false;
+        _dropIn.Remove(p.Id);   // perpetual: back within the reconnect grace (a page reload): the same kart races on
         // A late player who was away when the exchange started joins it now.
         if (State.Phase == Phase.WhiteElephant && p.Registered && p.Late && !p.Left) AddToWhiteElephant(p);
         Touch();
@@ -193,7 +194,10 @@ public sealed partial class Session
         if (!connected) p.ClearSettings();
         if (!connected && !p.Registered) { State.Players.Remove(p); _inputs.Remove(p.Id); }
         else _inputs.Remove(p.Id);
-        if (!connected && IsPerpetual && p.Registered && !p.Left && State.Phase != Phase.Lobby) DropFromRound(p); // perpetual: out of this round, no pause
+        // perpetual: out of this round (no pause), but only once the phone stayed away for the reconnect grace: a page reload closes the
+        // socket and says hello again a few seconds later, and dropping at once left the player's kart eliminated under a live drive screen
+        if (connected) _dropIn.Remove(p.Id);
+        else if (IsPerpetual && p.Registered && !p.Left && State.Phase != Phase.Lobby) DropAfterGrace(p);
         Emit(connected ? "playerConnected" : "playerDisconnected", new { playerId });
     }
 

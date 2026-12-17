@@ -539,7 +539,14 @@ export async function createGlide3D(opts = {}) {
   const gl3 = new Map();     // glider id -> view-side state { slot, colors, avatar, name, wob, ko, trail, seen, prevS, alpha, lives, tag }
   const seenPatterns = new Set(), seenSwarms = new Set(), bannerQ = [];
   let practice = !!opts.practice, fbState = '', banner = null, winner = null;
-  const stream = new GlideStream({ onEvent: (e) => onEvent(e) });
+  // the own glider's hit is shown as soon as the server's sample with it arrives (onOwnEvent), not a playback delay later; the
+  // playback copy is skipped then
+  const ownHits = new Set();
+  const stream = new GlideStream({
+    onEvent: (e) => { if (e.k === 'hit' && e.p === stream.me && ownHits.has(e.t)) return; onEvent(e); },
+    onOwnEvent: (e) => { if (e.k !== 'hit' || !gl3.has(e.p)) return; ownHits.add(e.t); if (ownHits.size > 20) ownHits.delete(ownHits.values().next().value); onEvent(e); },
+  });
+  let drawnOwn = null;   // { k: the swarm tick drawn, x, y: the own glider drawn } (the server judges hits on it: report())
   let scene = null;
   const dbg = { renderT: 0, swarms: 0, gliders: 0, balls: 0, walls: 0 };
 
@@ -837,6 +844,10 @@ export async function createGlide3D(opts = {}) {
       const gi = scene.gliders.findIndex((g) => g.me);
       const o = ownHook.own(now, gi >= 0 ? scene.gliders[gi] : null);
       if (o && gi >= 0) scene.gliders[gi] = { ...scene.gliders[gi], ...o };
+    }
+    {
+      const me = scene.gliders.find((g) => g.me);
+      drawnOwn = me && me.s <= 1 && Number.isFinite(scene.swarmT) ? { k: scene.swarmT, x: me.x, y: me.y } : null;
     }
     dbg.renderT = scene.t; dbg.swarms = scene.swarms.length; dbg.gliders = scene.gliders.length;
     // view-side glider state (knock-outs, wobble, trails)
@@ -1219,6 +1230,9 @@ export async function createGlide3D(opts = {}) {
     /** Own-avatar prediction hook (glidescreen.js): own(now, streamMe) returns the own glider's fields to draw instead of the stream's
      *  (null: the stream's); clock(now) the server tick the swarms are drawn at (null: the stream's playback point). */
     setOwn(hook) { ownHook = hook || null; },
+    /** What the last frame drew: { k (the server tick the swarms stood at), x, y (the own glider, m) } or null (not flying, no data).
+     *  Sent with every `in` (gk, gx, gy): the server judges the own glider's hits on this picture (GlideAcademy.ReportView). */
+    drawnOwn() { return drawnOwn; },
     /** practice: respawns instead of "out"; fb: the server's cue state ('won' shows the win line). */
     setState(st = {}) {
       if (st.practice != null) practice = !!st.practice;

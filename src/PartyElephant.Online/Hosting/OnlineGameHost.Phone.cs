@@ -245,6 +245,9 @@ public sealed partial class OnlineGameHost
                 var input = new PlayerInput(Clamp(Float(m, "sx")), Clamp(Float(m, "sy")), (Buttons)(uint)(Int(m, "b") ?? 0),
                     Clamp(Float(m, "tx")), Clamp(Float(m, "ty")), Math.Max(0f, float.IsFinite(Float(m, "f")) ? Float(m, "f") : 0f), seq);
                 Session.SetInput(pid, input);
+                // Glide's own-glider picture (PROTOCOL "Own-avatar prediction"): the drawn swarm tick and the drawn glider (cm)
+                if (m.TryGetProperty("gk", out var gk) && gk.ValueKind == JsonValueKind.Number && Session.CurrentMinigame is PartyElephant.Core.Minigames.GlideAcademy glide)
+                    glide.ReportView(pid, (float)gk.GetDouble(), Float(m, "gx") / 100f, Float(m, "gy") / 100f);
                 break;
             }
             case "setName":
