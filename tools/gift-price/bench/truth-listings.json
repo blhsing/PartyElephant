@@ -1,0 +1,864 @@
+{
+ "P1": {
+  "product": "THERMOS (膳魔師) stainless vacuum bottle/flask with carry handle, 1.2-1.5 L (proxy for discontinued JP Shuttle Wide flask)",
+  "query_used": "膳魔師 保溫壺 1500ml / 膳魔師 1200ml / THERMOS 1200ml 保溫瓶 / 膳魔師 1.2L (PChome API, momo search API)",
+  "listings": [
+   {
+    "site": "PChome",
+    "name": "THERMOS 膳魔師 不鏽鋼真空保溫壼1500ml(THS-1501-BBK)(黛藍色)",
+    "price": 1699,
+    "url": "https://24h.pchome.com.tw/prod/DECL0D-A900ACETG"
+   },
+   {
+    "site": "PChome",
+    "name": "THERMOS 膳魔師 不鏽鋼真空保溫壼1500ml-淺墨藍(THS-1501-PBL)",
+    "price": 1699,
+    "url": "https://24h.pchome.com.tw/prod/DEBW4V-A900KDQHN"
+   },
+   {
+    "site": "momo",
+    "name": "【THERMOS 膳魔師】不鏽鋼黛藍風韻按壓式真空保溫壼1500ml(THS-1501-BBK)",
+    "price": 1699,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=7185902"
+   },
+   {
+    "site": "momo",
+    "name": "【THERMOS 膳魔師】淺墨藍不鏽鋼按壓式真空保溫壼1500ml(THS-1501-PBL)",
+    "price": 1699,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=9755726"
+   },
+   {
+    "site": "PChome",
+    "name": "THERMOS 膳魔師 真空保溫瓶1200ml(IS212)",
+    "price": 2115,
+    "url": "https://24h.pchome.com.tw/prod/DECL0D-A900HC2FP"
+   },
+   {
+    "site": "momo",
+    "name": "【THERMOS 膳魔師】可進洗碗機不鏽鋼真空保溫瓶1200ml(IS212)",
+    "price": 2115,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=12675990"
+   },
+   {
+    "site": "momo (mall store)",
+    "name": "【THERMOS 膳魔師】ICONSERIES真空保冷瓶1.2L",
+    "price": 1409,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00083110007001"
+   },
+   {
+    "site": "momo (mall store)",
+    "name": "【THERMOS 膳魔師】真空保溫壺 THY-1500系列-1500ml (2色任選)",
+    "price": 1490,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00049020003161"
+   }
+  ],
+  "median": 1699,
+  "p25": 1646.8,
+  "p75": 1803,
+  "n": 8,
+  "notes": "No Shuttle-Wide-style 1.2-1.5 L handled flask (or SK2010 Stainless King 1.2L) currently listed on PChome/momo; used the closest current Thermos 1.2-1.5 L stainless vacuum vessels with a handle: THS-1501 1500ml handled vacuum jug (x4), IS212 1200ml vacuum bottle (x2), ICON series 1.2L, THY-1500 1500ml jug. Excluded 2-item bundles, Winnie-the-Pooh special edition (2880), food jars (燜燒提鍋), cold-only plastic 輕水瓶, multi-size range listings (JOY 750-1500, TTG 1-2L). Shopee blocked (API 403) and no current Shopee hits via search."
+ },
+ "P2": {
+  "product": "Yankee Candle Classic large jar candle 623 g / 22 oz (any scent)",
+  "query_used": "YANKEE CANDLE 623g (momo API), WebSearch site:shopee.tw / momomall, BigGo 'Yankee Candle 蠟燭623G'",
+  "listings": [
+   {
+    "site": "momo",
+    "name": "【YANKEE CANDLE】香氛蠟燭 623g (多款任選)",
+    "price": 659,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00088580000017"
+   },
+   {
+    "site": "momo",
+    "name": "【YANKEE CANDLE】YANKEE(甜蜜的家)香氛蠟燭 623g",
+    "price": 849,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00013870001194"
+   },
+   {
+    "site": "momo",
+    "name": "【YANKEE CANDLE】YANKEE CANDLE 香氛蠟燭 623g-仲夏之夜",
+    "price": 780,
+    "url": "https://www.momoshop.com.tw/TP/TP0001387/goodsDetail/TP00013870000173"
+   },
+   {
+    "site": "momo (摩天商城)",
+    "name": "Yankee candle 瓶中燭 白茶 WHITE TEA 623G 香氛蠟燭",
+    "price": 659,
+    "url": "https://m.momomall.com.tw/m/s/104943/1049430003634/"
+   },
+   {
+    "site": "momo (摩天商城)",
+    "name": "YANKEE CANDLE 洋基蠟燭 SUN & SAND 陽光沙灘 623g",
+    "price": 749,
+    "url": "https://m.momomall.com.tw/m/s/100348/1003480005159/"
+   },
+   {
+    "site": "Shopee",
+    "name": "YANKEE CANDLE 香氛蠟燭 623g (大) 仲夏之夜/水中花園/花園野餐/盛開茶花『WNP』 (range 580-649)",
+    "price": 580,
+    "url": "shopee.tw (search snippet, shop WNP)"
+   },
+   {
+    "site": "Shopee",
+    "name": "【玩趣倉庫】香氛蠟燭 Yankee Candle 洋基蠟燭 大罐 623G 22oz",
+    "price": 679,
+    "url": "shopee.tw (search snippet, shop 玩趣倉庫)"
+   },
+   {
+    "site": "Shopee Mall",
+    "name": "Yankee Candle 香氛蠟燭 仲夏夜之夢 瓶中燭 623g(大)【Suny Buy】",
+    "price": 840,
+    "url": "https://biggo.com.tw (BigGo id 243629895.7896774143)"
+   },
+   {
+    "site": "Shopee Mall",
+    "name": "YANKEE CANDLE 香氛蠟燭(623g)-花香調/果香調多款香味可選 (PrettyGo, from 698)",
+    "price": 698,
+    "url": "https://biggo.com.tw (BigGo id 10594066.1405652316)"
+   }
+  ],
+  "median": 698,
+  "p25": 659,
+  "p75": 780,
+  "n": 9,
+  "notes": "Not on PChome (only car fresheners). Excluded 623g+104g 2-pack (1498), mixed 411g/623g listing (479), WoodWick line, warmer bundles. Shopee prices from search/BigGo snippets (not live-verified); WNP listing is a 580-649 range, low end used."
+ },
+ "P3": {
+  "product": "JBL Charge 4 portable Bluetooth speaker (black), new",
+  "query_used": "JBL Charge 4 (PChome API, momo API), WebSearch, Feebee/BigGo 'JBL Charge 4'",
+  "listings": [
+   {
+    "site": "Shopee",
+    "name": "【竭力萊姆】全新 原裝正版 JBL CHARGE 5 CHARGE 4 大電量 (Charge 4 灰色 variant)",
+    "price": 5280,
+    "url": "https://biggo.com.tw (BigGo id 4088231.22914457364)"
+   },
+   {
+    "site": "Shopee",
+    "name": "JBL Charge 4 防水攜帶式藍芽喇叭 臺灣總代理公司貨 原廠保固一年〔樂四季音響〕 (FindPrice, Sep 2025)",
+    "price": 8800,
+    "url": "https://www.findprice.com.tw/g/jbl%20%E8%97%8D%E8%8A%BD%E5%96%87%E5%8F%AD%20charge%204"
+   },
+   {
+    "site": "Coupang (off-list site)",
+    "name": "JBL CHARGE 5 CHARGE 4 原裝正版 一年保固 大電量 (CHARGE 4灰色)",
+    "price": 4980,
+    "url": "https://biggo.com.tw (BigGo id 623096620679232)"
+   },
+   {
+    "site": "Rakuten (off-list site)",
+    "name": "CHARGE 4 JBL 可攜式防水藍牙喇叭 (pink)",
+    "price": 6450,
+    "url": "https://biggo.com.tw (BigGo id yespower_6244929139)"
+   }
+  ],
+  "median": 5865,
+  "p25": 5205,
+  "p75": 7037.5,
+  "n": 4,
+  "notes": "SCARCE: Charge 4 is discontinued; no new listings on PChome or momo (both return only Charge 6 / accessories). Only 2 Shopee listings found (one dated Sep 2025, 8,800 = old list-ish price; original TW list price 7,900); padded with Coupang and Rakuten new listings, flagged as off-list sites. Treat as low-confidence; Charge 5 / Charge 6 references included. Shopee itself blocks automated access (API 403); Shopee data via BigGo/FindPrice snippets.",
+  "charge5_reference": {
+   "listings": [
+    {
+     "site": "Shopee Mall",
+     "name": "JBL CHARGE 5 可攜式藍芽喇叭 英大公司貨保固一年 (湖水綠) 仕洋音響",
+     "price": 3900,
+     "url": "https://biggo.com.tw (BigGo id 231182409.52551283466)"
+    },
+    {
+     "site": "PChome (sold out, Qty 0)",
+     "name": "JBL Charge 5 可攜式防水藍牙喇叭",
+     "price": 6990,
+     "url": "https://24h.pchome.com.tw/prod/DCAIDC-A900I20NN"
+    },
+    {
+     "site": "Yahoo拍賣 (off-list)",
+     "name": "特價 JBL CHARGE 5 英大公司貨保固一年",
+     "price": 5990,
+     "url": "https://biggo.com.tw (BigGo id 100691629705)"
+    },
+    {
+     "site": "誠品線上 (off-list)",
+     "name": "JBL Charge 5可攜式防水藍牙喇叭/ 灰色",
+     "price": 7900,
+     "url": "https://biggo.com.tw (BigGo id 2682340947009)"
+    }
+   ],
+   "median": 6490,
+   "p25": 5467.5,
+   "p75": 7217.5,
+   "n": 4,
+   "notes": "Charge 5 also discontinued: momo i_code 9740364 page is delisted (last seen NT$5,490 in Oct 2025), PChome sold out at 6,990 (list 8,800). Excluded refurbished (福利品) and used units."
+  },
+  "charge6_reference": {
+   "listings": [
+    {
+     "site": "PChome",
+     "name": "JBL Charge 6 可攜式防水藍牙喇叭｜黑色",
+     "price": 6280,
+     "url": "https://24h.pchome.com.tw/prod/DCAIEF-A900JKH12"
+    },
+    {
+     "site": "PChome",
+     "name": "JBL Charge 6 可攜式防水藍牙喇叭｜白色",
+     "price": 6280,
+     "url": "https://24h.pchome.com.tw/prod/DCAIEF-A900JKH16"
+    },
+    {
+     "site": "PChome",
+     "name": "JBL Charge 6 可攜式防水藍牙喇叭(英大公司貨)",
+     "price": 6980,
+     "url": "https://24h.pchome.com.tw/prod/DCAIDC-A900ITV6A"
+    },
+    {
+     "site": "PChome",
+     "name": "JBL Charge 6 可攜式防水藍牙喇叭",
+     "price": 6980,
+     "url": "https://24h.pchome.com.tw/prod/DCAIDC-A900IT2C5"
+    },
+    {
+     "site": "PChome",
+     "name": "JBL CHARGE 6 可攜式防水藍牙喇叭",
+     "price": 6980,
+     "url": "https://24h.pchome.com.tw/prod/DMAAHG-A900ITGWI"
+    }
+   ],
+   "median": 6980,
+   "p25": 6280,
+   "p75": 6980,
+   "n": 5,
+   "notes": "Current successor model, for reference."
+  }
+ },
+ "P4": {
+  "product": "Plain classic yellow rubber bath duck, single (~8-10 cm)",
+  "query_used": "黃色小鴨 洗澡玩具 / 洗澡小鴨 / 橡皮鴨 (PChome, momo), BigGo '黃色小鴨 洗澡玩具', WebSearch site:shopee.tw",
+  "listings": [
+   {
+    "site": "momo",
+    "name": "【Playgro 培高】洗澡小鴨密封版",
+    "price": 135,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=14182946"
+   },
+   {
+    "site": "Shopee Mall",
+    "name": "美國滿趣健 munchkin 鴨子洗澡玩具 黃色小鴨鴨 (chicco官方直營)",
+    "price": 99,
+    "url": "biggo.com.tw search 黃色小鴨 洗澡玩具 (Shopee Mall)"
+   },
+   {
+    "site": "Shopee Mall",
+    "name": "Toyroyal 樂雅 軟膠玩具-黃色小鴨 (麗兒采家)",
+    "price": 92,
+    "url": "biggo.com.tw search 黃色小鴨 洗澡玩具 (Shopee Mall)"
+   },
+   {
+    "site": "Shopee",
+    "name": "正版 黃色小鴨 (售價為一隻的價格, box 6x6 cm)",
+    "price": 69,
+    "url": "https://shopee.tw/amp/%E6%AD%A3%E7%89%88-%E9%BB%83%E8%89%B2%E5%B0%8F%E9%B4%A8-%E6%88%96-%E9%BB%91%E8%89%B2%E5%B0%8F%E9%B4%A8-i.66077148.7490383676"
+   },
+   {
+    "site": "Shopee",
+    "name": "黃色小鴨 基隆紀念版",
+    "price": 50,
+    "url": "shopee.tw (related-item snippet)"
+   }
+  ],
+  "median": 92,
+  "p25": 69,
+  "p75": 99,
+  "n": 5,
+  "notes": "Singles only in stats. Small multi-packs (12/20 ducks, ~5 cm, NT$11-15 each) shown separately as multipack_reference, not in stats; MOONEYES branded duck (400) excluded as a collectible. PChome has no single classic duck. Shopee data via snippets (not live-verified); 69 and 50 listings are smaller than 8 cm / souvenir versions. Low confidence on exact size match.",
+  "multipack_reference": [
+   {
+    "site": "momo",
+    "name": "【888ezgo】12入黃色小鴨洗澡玩具啾啾（安全漆ST607） 169/12",
+    "price": 14.1,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=14051712"
+   },
+   {
+    "site": "PChome",
+    "name": "888ezgo 888便利購 12入黃色小鴨洗澡玩具啾啾(安全漆ST607) 175/12",
+    "price": 14.6,
+    "url": "https://24h.pchome.com.tw/prod/DEAS0F-A900IUXW8"
+   },
+   {
+    "site": "momo",
+    "name": "黃色小鴨發聲洗澡玩具 x20入 224/20",
+    "price": 11.2,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=15867317"
+   }
+  ]
+ },
+ "P5": {
+  "product": "Nintendo Switch 2 console, Taiwan official (台灣公司貨), console only",
+  "query_used": "Switch 2 主機 台灣公司貨 (PChome API, momo API)",
+  "listings": [
+   {
+    "site": "PChome",
+    "name": "Nintendo 任天堂 NS2 Switch2 主機 (台灣公司貨)",
+    "price": 14980,
+    "url": "https://24h.pchome.com.tw/prod/DGBJRG-A900KGVSW"
+   },
+   {
+    "site": "PChome",
+    "name": "Nintendo 任天堂 Switch 2 (NS2) 單主機 台灣公司貨",
+    "price": 15980,
+    "url": "https://24h.pchome.com.tw/prod/DGBJRG-A900J97OQ"
+   },
+   {
+    "site": "PChome",
+    "name": "Nintendo 任天堂 Switch 2 (NS2) 單主機 台灣公司貨",
+    "price": 15880,
+    "url": "https://24h.pchome.com.tw/prod/DGBJRG-A900KNFCH"
+   },
+   {
+    "site": "PChome",
+    "name": "Nintendo 任天堂 Switch 2 NS2 遊戲主機 台灣公司貨",
+    "price": 15880,
+    "url": "https://24h.pchome.com.tw/prod/DGBJKQ-A900IJ0FT"
+   },
+   {
+    "site": "PChome",
+    "name": "Nintendo 任天堂 Switch 2 (NS2) 瑪利歐賽車世界盒裝主機 (不含遊戲) 台灣公司貨",
+    "price": 14980,
+    "url": "https://24h.pchome.com.tw/prod/DGBJRG-A900J2NTG"
+   },
+   {
+    "site": "momo",
+    "name": "【Nintendo 任天堂】Switch 2 主機(台灣公司貨)",
+    "price": 14680,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=13883480"
+   },
+   {
+    "site": "momo",
+    "name": "【Nintendo 任天堂】Switch 2 主機(台灣公司貨)",
+    "price": 15880,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=13875042"
+   },
+   {
+    "site": "momo",
+    "name": "【Nintendo 任天堂】Switch 2 主機(台灣公司貨).",
+    "price": 15280,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=15899694"
+   },
+   {
+    "site": "momo",
+    "name": "【Nintendo 任天堂】Switch 2 主機(台灣公司貨).",
+    "price": 15280,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=15899700"
+   },
+   {
+    "site": "momo",
+    "name": "【Nintendo 任天堂】Switch 2 主機(台灣公司貨)",
+    "price": 15980,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=13883976"
+   },
+   {
+    "site": "momo (mall store)",
+    "name": "【就是要玩】NS2 Switch 2 主機 台灣公司貨",
+    "price": 15580,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00059560006870"
+   },
+   {
+    "site": "momo (mall store)",
+    "name": "NS2 Switch 2 主機 台灣公司貨 原廠保固一年",
+    "price": 15580,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00041420001208"
+   },
+   {
+    "site": "momo (mall store)",
+    "name": "【Nintendo 任天堂】Switch 2 主機(台灣公司貨)",
+    "price": 14712,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00108280000018"
+   }
+  ],
+  "median": 15580,
+  "p25": 14980,
+  "p75": 15880,
+  "n": 13,
+  "notes": "Excluded game bundles (Pokopia, Monster Hunter, Sports Resort, Zelda 40th etc.), accessory/peripheral combo sets. Shopee not checked live (blocked); PChome+momo give plenty."
+ },
+ "P7": {
+  "product": "Plain cotton canvas tote bag (帆布托特包), single, generic",
+  "query_used": "帆布托特包 / 帆布托特包 素面 / 帆布袋 托特 素面 純棉 (PChome, momo), WebSearch site:shopee.tw",
+  "listings": [
+   {
+    "site": "momo",
+    "name": "厚實帆布托特包/帆布手提袋/斜背帆布包/素面A4帆布袋",
+    "price": 299,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00008050000022"
+   },
+   {
+    "site": "momo",
+    "name": "【FUYA】韓系素面簡約帆布托特包",
+    "price": 304,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=14331693"
+   },
+   {
+    "site": "momo",
+    "name": "【JC Collection】歐美時尚帆布素面大容量手提側肩斜背托特包",
+    "price": 290,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00037310003569"
+   },
+   {
+    "site": "momo",
+    "name": "帆布包 純棉 帆布袋 寬底素面托特包",
+    "price": 599,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00008560000173"
+   },
+   {
+    "site": "PChome",
+    "name": "無品牌 帆布包 純棉 帆布袋 寬底素面托特包",
+    "price": 599,
+    "url": "https://24h.pchome.com.tw/prod/DIDV2R-A900HM6SQ"
+   },
+   {
+    "site": "momo",
+    "name": "【MUJI 無印良品】水洗棉橫型托特包",
+    "price": 249,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=15783094"
+   },
+   {
+    "site": "momo",
+    "name": "【JOEKI】素面帆布袋托特袋 帆布包 手提袋",
+    "price": 29,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00013960001772"
+   },
+   {
+    "site": "PChome",
+    "name": "SOVIE 韓系素面簡約帆布托特包",
+    "price": 320,
+    "url": "https://24h.pchome.com.tw/prod/DIBMZ1-A900J4GY9"
+   },
+   {
+    "site": "PChome",
+    "name": "New Balance 紐巴倫 帆布托特包/手提袋 LAB51503AS4-F",
+    "price": 352,
+    "url": "https://24h.pchome.com.tw/prod/DIBMZ1-A900JG0OQ"
+   },
+   {
+    "site": "Shopee",
+    "name": "經典帆布托特包 (range 139-199)",
+    "price": 139,
+    "url": "shopee.tw (search snippet)"
+   },
+   {
+    "site": "Shopee",
+    "name": "新款帆布手提托特包",
+    "price": 179,
+    "url": "shopee.tw (search snippet)"
+   },
+   {
+    "site": "Shopee",
+    "name": "手提簡約素色背心帆布袋",
+    "price": 150,
+    "url": "shopee.tw (search snippet)"
+   }
+  ],
+  "median": 294.5,
+  "p25": 171.8,
+  "p75": 328,
+  "n": 12,
+  "notes": "Simple unbranded/basic canvas totes; excluded designer brands (LV, Coach, Chloe, agnes b.), multi-pocket commuter bags, 2-piece sets, bulk/custom-print wholesale. Shopee entries are search snippets (not live-verified). JOEKI 29 is a thin basic tote."
+ },
+ "P8": {
+  "product": "Starbucks 24 oz (710 ml) studded/Bling TOGO cold cup, gold (亮金/金黃), plastic, single",
+  "query_used": "星巴克 刺蝟杯 / 星巴克 冷水杯 710ml (PChome), STARBUCKS TOGO冷水杯 Bling (momo), BigGo '星巴克 亮金 TOGO冷水杯', WebSearch",
+  "listings": [
+   {
+    "site": "Shopee",
+    "name": "台灣星巴克 24OZ Bling 亮黑/亮金 Togo 冷水杯 刺刺杯 (現貨)",
+    "price": 350,
+    "url": "https://biggo.com.tw (BigGo id 6289264.17759127575)"
+   },
+   {
+    "site": "Shopee",
+    "name": "全新現貨 星巴克 Bling 閃亮黃/亮金 TOGO 24OZ 刺刺杯",
+    "price": 650,
+    "url": "https://biggo.com.tw (BigGo id 138724592.24669903738)"
+   },
+   {
+    "site": "Shopee",
+    "name": "台灣星巴克 2022 Bling 亮金 榴槤杯 24oz 刺刺杯",
+    "price": 880,
+    "url": "https://biggo.com.tw (BigGo id 3729558.13682314192)"
+   },
+   {
+    "site": "Shopee",
+    "name": "台灣星巴克 24OZ Bling 亮金 TOGO (出清)",
+    "price": 599,
+    "url": "https://biggo.com.tw (BigGo id 6222862.14664103902)"
+   },
+   {
+    "site": "Shopee",
+    "name": "隨行杯系列 星巴克 24OZ Bling 亮金 TOGO 冷水杯",
+    "price": 1000,
+    "url": "https://biggo.com.tw (BigGo id 6629567.15086445128)"
+   },
+   {
+    "site": "Starbucks TW official (likely sold out)",
+    "name": "24OZ Bling金黃TOGO冷水杯",
+    "price": 980,
+    "url": "https://www.starbucks.com.tw/onlineshopping/product.jspx?product=5051"
+   }
+  ],
+  "median": 765,
+  "p25": 611.8,
+  "p75": 955,
+  "n": 6,
+  "notes": "Gold Bling cups are past-season Starbucks TW merch; none currently on PChome; momo only has other colors at collector prices (26th-anniv 湖水綠 2900, 虹彩紅 2390, excluded). Original official price ~NT$980 (7-11 online sold 亮金 at 550, promo-tied). Shopee prices from BigGo snippets of active listings. Excluded stainless/glass cups, 3-color sets, delisted listings."
+ },
+ "P9": {
+  "product": "Grey cotton ankle socks, one pair (generic)",
+  "query_used": "灰色 短襪 棉 / 灰色 短襪 棉襪 / 灰色短襪 (PChome, momo)",
+  "listings": [
+   {
+    "site": "momo",
+    "name": "【MUJI 無印良品】男棉保暖厚織直角短襪 25-27cm (灰色) 1雙",
+    "price": 99,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=14556780"
+   },
+   {
+    "site": "momo",
+    "name": "【MUJI 無印良品】男圈絨直角短襪25-27cm(灰色/墨灰) 1雙",
+    "price": 99,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=15762478"
+   },
+   {
+    "site": "momo",
+    "name": "【MUJI 無印良品】女足口柔軟直角短襪23-25cm(灰色) 1雙",
+    "price": 99,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=15535419"
+   },
+   {
+    "site": "momo",
+    "name": "【La Morongo 樂木嚴選】仕女素色純棉灰色短襪一雙",
+    "price": 214,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=13133901"
+   },
+   {
+    "site": "momo",
+    "name": "【蒂巴蕾】動勁能消臭抗菌足弓加壓氣墊機能襪-短襪_鐵灰色(1雙組)",
+    "price": 109,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=10467495"
+   },
+   {
+    "site": "momo",
+    "name": "TheOnly 日系ins透氣純棉短筒襪 黑白灰色 (per pair)",
+    "price": 29,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00097980000139"
+   },
+   {
+    "site": "momo",
+    "name": "【本之豐】12雙組 萊卡抗菌消臭素色男性休閒襪 短襪 (灰色) 788/12",
+    "price": 65.7,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=12733145"
+   },
+   {
+    "site": "momo",
+    "name": "【ELF 三合豐】12雙組 男性精梳棉毛巾氣墊短襪(深灰色) 960/12",
+    "price": 80,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=4643488"
+   },
+   {
+    "site": "PChome",
+    "name": "【幕日嚴選】5雙入 短襪 低筒襪 棉襪 358/5",
+    "price": 71.6,
+    "url": "https://24h.pchome.com.tw/prod/DICG7J-A900I2KLG"
+   },
+   {
+    "site": "PChome",
+    "name": "【護足專家】NIQAL男士純棉運動消臭短襪 3入組 459/3",
+    "price": 153,
+    "url": "https://24h.pchome.com.tw/prod/DDBKCQ-A900J3CQV"
+   }
+  ],
+  "median": 99,
+  "p25": 73.7,
+  "p75": 106.5,
+  "n": 10,
+  "notes": "Per-pair prices; multi-packs of identical socks divided by pair count. Excluded children's socks, five-toe socks, knee/crew socks, mixed-color packs where color not selectable. Shopee not used (blocked; search snippets not specific)."
+ },
+ "P10": {
+  "product": "Plain/generic ceramic coffee mug ~300-400 ml (陶瓷馬克杯), single",
+  "query_used": "陶瓷馬克杯 / 素面 陶瓷馬克杯 / 純色 陶瓷馬克杯 / 白色馬克杯 350ml (PChome, momo)",
+  "listings": [
+   {
+    "site": "momo",
+    "name": "子彈型白色馬克杯 素面馬克杯 陶瓷杯 圓筒馬克杯 350ML",
+    "price": 90,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00061160000099"
+   },
+   {
+    "site": "momo",
+    "name": "四方造型馬克杯 陶瓷杯 素面杯 白色馬克杯",
+    "price": 90,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=TP00061160000103"
+   },
+   {
+    "site": "momo",
+    "name": "【SKYOCEAN】北歐風簡約純色陶瓷馬克杯 啞光灰藍",
+    "price": 249,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=12122582"
+   },
+   {
+    "site": "PChome",
+    "name": "ibili 西班牙 Marken石陶馬克杯(幾何圖形350ml)",
+    "price": 259,
+    "url": "https://24h.pchome.com.tw/prod/DEAAC5-A900KIOWU"
+   },
+   {
+    "site": "PChome",
+    "name": "La Cafetiere 英國 石陶馬克杯(水藍350ml)",
+    "price": 352,
+    "url": "https://24h.pchome.com.tw/prod/DEAAC5-A900KJAS0"
+   },
+   {
+    "site": "PChome",
+    "name": "iSFun 可愛小熊 高顏質陶瓷馬克杯茶杯330ml",
+    "price": 399,
+    "url": "https://24h.pchome.com.tw/prod/DIAEZN-A900JI1GQ"
+   },
+   {
+    "site": "PChome",
+    "name": "Mikasa Dinnerware 美國 石陶馬克杯(香草奶蓋400ml)",
+    "price": 475,
+    "url": "https://24h.pchome.com.tw/prod/DEAAC5-A900KCS82"
+   }
+  ],
+  "median": 259,
+  "p25": 169.5,
+  "p75": 375.5,
+  "n": 7,
+  "notes": "Excluded premium brands (Le Creuset 760-1155, STAUB 798-1190, 波蘭陶 1208), mugs with lids/tea infusers, sets/gift boxes, magnetic stirring cups, >450 ml mugs. Shopee: only case-of-36 blank mugs (~53-76 each) and ranges found in snippets, not used."
+ },
+ "P11": {
+  "product": "Ceramic mug with violin-shaped handle and printed music notes, white, ~300-400 ml, single",
+  "query_used": "小提琴 馬克杯 / 音符 馬克杯 (PChome, momo APIs), BigGo '小提琴 馬克杯', WebSearch site:shopee.tw",
+  "listings": [
+   {
+    "site": "Shopee",
+    "name": "【手繪樂器圖案】馬克杯 音符杯 樂器手柄 (variant 小提琴手柄（自由音符）, range 442-486)",
+    "price": 442,
+    "url": "https://biggo.com.tw (BigGo id 6773949.26290194837)"
+   },
+   {
+    "site": "Shopee",
+    "name": "桃園出貨 陶瓷音符杯子 樂器手柄 (variant 小提琴手柄（自由音符）, range 519-599)",
+    "price": 519,
+    "url": "https://biggo.com.tw (BigGo id 14868630.53362113486)"
+   },
+   {
+    "site": "Coupang (off-list site)",
+    "name": "陶瓷音樂馬克杯 小提琴造型把手設計",
+    "price": 770,
+    "url": "https://biggo.com.tw (BigGo id 739773886890048)"
+   },
+   {
+    "site": "Yahoo拍賣 (off-list site)",
+    "name": "馬克杯帶手柄新奇音樂陶瓷杯 創意音符 240ml (小提琴風格)",
+    "price": 249,
+    "url": "https://biggo.com.tw (BigGo id 101633947735)"
+   }
+  ],
+  "median": 480.5,
+  "p25": 393.8,
+  "p75": 581.8,
+  "n": 4,
+  "notes": "No violin-handle mug on PChome or momo (momo only has a plain music-note mug, Lesser&Pavey 音符馬克杯 250, not counted). Only 2 Shopee listings explicitly have the violin handle (low end of their variant price ranges used); padded with Coupang and Yahoo listings, flagged as off-list sites. Excluded delisted Shopee 60 and full 3D violin-body cup (1500). Low confidence."
+ },
+ "P12": {
+  "product": "Stash Moroccan Mint green tea, 100-count box (individually foil-wrapped bags)",
+  "query_used": "Stash 摩洛哥薄荷 / Stash 茶包 / Stash Moroccan Mint (PChome, momo APIs), WebSearch",
+  "listings": [
+   {
+    "site": "Stash TW official distributor shop (babicorpshop.com)",
+    "name": "Stash Tea 思達茶摩洛哥薄荷綠茶盒裝20入 (in stock, list 280) -> x5 = 100-bag equivalent",
+    "price": 1190,
+    "url": "https://www.babicorpshop.com/zh-TW/products/stash-tea-moroccan-mint-green-tea"
+   },
+   {
+    "site": "Stash TW official distributor (babicorp)",
+    "name": "思達茶摩洛哥薄荷綠茶 6盒箱購 (120包) 1260/6 per 20-box -> x5 = 100-bag equivalent",
+    "price": 1050,
+    "url": "https://babicorp.com/tw/product.html?bID=23"
+   },
+   {
+    "site": "momo (search snippet, not found in live momo API today)",
+    "name": "摩洛哥薄荷綠茶(1.3gx20袋x盒) -> x5 = 100-bag equivalent",
+    "price": 1395,
+    "url": "https://m.momoshop.com.tw/search.momo?searchKeyword=%E7%84%A1%E5%92%96%E5%95%A1%E5%9B%A0%E8%8C%B6"
+   },
+   {
+    "site": "7-ELEVEN online (off-list site)",
+    "name": "[Stash]思達茶摩洛哥薄荷綠茶 1盒20包 -> x5 = 100-bag equivalent",
+    "price": 750,
+    "url": "https://shop.7-11.com.tw/shop/rui005.faces?ID=140800309378"
+   },
+   {
+    "site": "博客來 (off-list site, older price)",
+    "name": "《STASH》摩洛哥薄荷綠茶 -> x5 = 100-bag equivalent",
+    "price": 750,
+    "url": "https://www.books.com.tw/products/N000536059"
+   }
+  ],
+  "median": 1050,
+  "p25": 750,
+  "p75": 1190,
+  "n": 5,
+  "notes": "The 100-count box is NOT sold in TW (no listing on PChome, momo, Shopee or the TW distributor; PChome only has Stash decaf herbal teas at 244/box). Main stats are a 100-bag EQUIVALENT = 5 x the TW 20-bag box price (sites as listed, 7-11 and books.com.tw are off-list); see reference_20ct for per-box stats and reference_us_100ct for the real 100-count (Amazon US US$24.05). Low confidence for the 100-count itself.",
+  "reference_20ct": {
+   "listings": [
+    {
+     "site": "Stash TW official distributor shop (babicorpshop.com)",
+     "name": "Stash Tea 思達茶摩洛哥薄荷綠茶盒裝20入 (in stock, list 280)",
+     "price": 238,
+     "url": "https://www.babicorpshop.com/zh-TW/products/stash-tea-moroccan-mint-green-tea"
+    },
+    {
+     "site": "Stash TW official distributor (babicorp)",
+     "name": "思達茶摩洛哥薄荷綠茶 6盒箱購 (120包) 1260/6 per 20-box",
+     "price": 210,
+     "url": "https://babicorp.com/tw/product.html?bID=23"
+    },
+    {
+     "site": "momo (search snippet, not found in live momo API today)",
+     "name": "摩洛哥薄荷綠茶(1.3gx20袋x盒)",
+     "price": 279,
+     "url": "https://m.momoshop.com.tw/search.momo?searchKeyword=%E7%84%A1%E5%92%96%E5%95%A1%E5%9B%A0%E8%8C%B6"
+    },
+    {
+     "site": "7-ELEVEN online (off-list site)",
+     "name": "[Stash]思達茶摩洛哥薄荷綠茶 1盒20包",
+     "price": 150,
+     "url": "https://shop.7-11.com.tw/shop/rui005.faces?ID=140800309378"
+    },
+    {
+     "site": "博客來 (off-list site, older price)",
+     "name": "《STASH》摩洛哥薄荷綠茶",
+     "price": 150,
+     "url": "https://www.books.com.tw/products/N000536059"
+    }
+   ],
+   "median": 210,
+   "p25": 150,
+   "p75": 238,
+   "n": 5,
+   "notes": "Per 20-bag box. Only the 20-bag box is sold in TW."
+  },
+  "reference_us_100ct": {
+   "site": "Amazon US",
+   "name": "STASH Moroccan Mint Green Tea, 100 Bags Bulk Pack (B003D4MUYY)",
+   "price_usd": 24.05,
+   "url": "https://www.amazon.com/dp/B003D4MUYY",
+   "note": "~NT$750-790 at ~31-33 TWD/USD before shipping/import; not a TW listing"
+  }
+ },
+ "P13": {
+  "product": "UNO Attack! (Mattel, 擊卡樂, card launcher game), new",
+  "query_used": "UNO 攻擊 / UNO Attack / UNO 發射器 (PChome, momo APIs), BigGo 'uno 擊卡樂', Feebee 'uno發牌器'",
+  "listings": [
+   {
+    "site": "Shopee",
+    "name": "【Sunny Buy】◎現貨◎ Uno Attack 桌遊 112張卡片+發牌器",
+    "price": 1850,
+    "url": "https://feebee.com.tw/bid/uno%E7%99%BC%E7%89%8C%E5%99%A8/"
+   },
+   {
+    "site": "Shopee",
+    "name": "現貨 日本 MATTEL Uno Attack 桌遊 兩副牌+發牌器",
+    "price": 1499,
+    "url": "https://feebee.com.tw/bid/uno%E7%99%BC%E7%89%8C%E5%99%A8/"
+   },
+   {
+    "site": "Shopee",
+    "name": "全新Uno侏羅紀擊卡樂 (Jurassic edition)",
+    "price": 1000,
+    "url": "https://biggo.com.tw (BigGo id 5832641.2001858451)"
+   },
+   {
+    "site": "Sunny Buy own web shop (off-list)",
+    "name": "【Sunny Buy】Uno Attack (#18243)",
+    "price": 1500,
+    "url": "https://www.sunnybuy.com.tw/product-page/sunny-buy-uno-attack-18243"
+   }
+  ],
+  "median": 1499.5,
+  "p25": 1374.3,
+  "p75": 1587.5,
+  "n": 4,
+  "notes": "SCARCE: the TW-distributed 新UNO擊卡樂 (orig. list 999-1299) appears discontinued; PChome has none, momo only has UNO Flip Attack (1415, different game, excluded). Most BigGo Shopee listings (699-1599) are delisted, excluded; also excluded used/box-damaged units. Current new listings are imports (1499-1850) plus one Jurassic edition (1000). Low confidence."
+ },
+ "P14": {
+  "product": "GODIVA assorted praline box, ~10 pieces (closest 10-12 piece boxes)",
+  "query_used": "GODIVA 10顆 / 12顆 / 9顆 (PChome, momo APIs), godiva.com.tw category pages",
+  "listings": [
+   {
+    "site": "momo",
+    "name": "【GODIVA】聖誕音樂鐵盒綜合巧克力禮盒12顆裝",
+    "price": 1147,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=13427254"
+   },
+   {
+    "site": "momo",
+    "name": "【GODIVA】歡聚系列綜合巧克力圓形禮盒12顆裝",
+    "price": 1275,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=14268405"
+   },
+   {
+    "site": "momo",
+    "name": "【GODIVA】聖誕綜合巧克力樹形禮盒11顆裝",
+    "price": 1030,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=13667871"
+   },
+   {
+    "site": "momo",
+    "name": "【GODIVA】聖誕巧克力星形禮盒11顆裝",
+    "price": 1274,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=13667872"
+   },
+   {
+    "site": "momo",
+    "name": "【GODIVA】金裝心形巧克力禮盒12顆裝",
+    "price": 1564,
+    "url": "https://www.momoshop.com.tw/goods/GoodsDetail.jsp?i_code=13772700"
+   },
+   {
+    "site": "GODIVA official (godiva.com.tw)",
+    "name": "聖誕倒數日曆綜合巧克力禮盒10顆裝",
+    "price": 950,
+    "url": "https://www.godiva.com.tw/product/classify_4/page_1"
+   },
+   {
+    "site": "GODIVA official (godiva.com.tw)",
+    "name": "聖誕音樂鐵盒綜合巧克力禮盒12顆裝",
+    "price": 1350,
+    "url": "https://www.godiva.com.tw/product/classify_4/page_1"
+   },
+   {
+    "site": "GODIVA official (godiva.com.tw)",
+    "name": "歡聚系列綜合巧克力圓形禮盒12顆裝",
+    "price": 1250,
+    "url": "https://www.godiva.com.tw/product/classify_4/page_2"
+   },
+   {
+    "site": "GODIVA official (godiva.com.tw)",
+    "name": "金裝心形巧克力禮盒12顆裝",
+    "price": 1590,
+    "url": "https://www.godiva.com.tw/product/classify_4/page_3"
+   }
+  ],
+  "median": 1274,
+  "p25": 1147,
+  "p75": 1350,
+  "n": 9,
+  "notes": "No standard 10-piece (2x5) praline box currently sold in TW (the 2026 Valentine 10-pc tin is out of season). Used 10-12 piece assorted boxes: 10-pc advent calendar, 11-pc tree/star, 12-pc music tin, round, gold heart. Excluded premium red jewel box 12 (1895-1980), G Cube truffle 10-pc tins (850, truffles not pralines), 8-pc boxes. PChome has no Godiva box in this size. P6 unchanged."
+ },
+ "_meta": {
+  "collected": "2026-12-17",
+  "method": "PChome search API, momo search API (apisearch.momoshop.com.tw textSearch), WebSearch/WebFetch of BigGo/Feebee/FindPrice for Shopee; percentiles by linear interpolation; shipping excluded",
+  "shopee_access": "Shopee API returns 403 (blocked); Shopee prices are search/price-comparison snippets"
+ }
+}
