@@ -126,6 +126,8 @@ public partial class JinglePop : SimBase, IKartGround
         /// <summary>Tow Hook: the kart reeling this one in (-1 none).</summary>
         public int TowedBy = -1;
         public int Wound, DashTicks, DashCd, GremTarget = -1, GremWait;
+        /// <summary>Ticks a gremlin has been stalled against something (JinglePop.GremlinStall).</summary>
+        public int StallTicks;
         public float FromX, FromY, FromZ, ToX, ToY, ToZ, ToPsi;
         public int Place;
         public RallySurface Surface;
@@ -323,6 +325,17 @@ public partial class JinglePop : SimBase, IKartGround
         if (k.State is KS.Alive) { k.Balloons = 0; Knockout(i, -1, PopCause.Zone); }
         BecomeGremlin(i, k); k.X = x; k.Z = z; k.Y = _m.Data.SpawnY; k.StateTicks = 0;
     }
+    /// <summary>Test only: a gremlin (or a kart made one now) comes back at the rim as after its wait (RespawnGremlin).</summary>
+    public void DebugRespawnGremlin(int playerId)
+    {
+        int i = Index[playerId]; var k = _k[i];
+        if (k.State is KS.Alive) { k.Balloons = 0; Knockout(i, -1, PopCause.Zone); }
+        RespawnGremlin(i, k);
+    }
+    /// <summary>Test only: how deep (m) the kart or gremlin is inside the deepest solid collider (the safety net's measure, <see cref="FreeEmbedded"/>).</summary>
+    public float DebugSolidDepth(int playerId) { var k = _k[Index[playerId]]; return SolidDepth(k, RestBody(k, k.X, k.Z), out _, out _); }
+    /// <summary>Test only: the safety net (<see cref="FreeEmbedded"/>) alone, outside a tick.</summary>
+    public void DebugFreeEmbedded() => FreeEmbedded();
     public int DebugBoxCount => _m.Boxes.Length;
     public void DebugClock(int ticks) { }
     public int ProjectileCount => _projs.Count;
@@ -345,6 +358,7 @@ public partial class JinglePop : SimBase, IKartGround
             LooseStep(dt);
             Collide();
         }
+        FreeEmbedded();
         for (int i = 0; i < N; i++) PostKart(i);
         UpdateItems();
         LooseTick();
@@ -1770,9 +1784,11 @@ public partial class JinglePop : SimBase, IKartGround
             float ang = ang0 + MathF.Tau * t / 72f, r = Math.Clamp(r0, 8f, limit);
             float x = MathF.Sin(ang) * r, z = -MathF.Cos(ang) * r;
             var g = _m.GroundAt(x, z, _m.Data.SpawnY + 0.5f, _dyn);
-            if (!g.Has || MathF.Abs(g.Y - _m.Data.SpawnY) > 0.7f || _m.Scenery.Blocked(x, z, g.Y, 2f)) continue;
+            if (!g.Has || MathF.Abs(g.Y - _m.Data.SpawnY) > 0.7f || !SpotClear(x, z, g.Y, SpawnClear)) continue;
             tx = x; tz = z; found = true;
         }
+        // still nothing (a ring covered end to end): the nearest clear spot to the ring point straight in from the fall
+        if (!found && NearestClear(MathF.Sin(ang0) * Math.Clamp(r0, 8f, limit), -MathF.Cos(ang0) * Math.Clamp(r0, 8f, limit), _m.Data.SpawnY, SpawnClear, out float nx, out float nz)) { tx = nx; tz = nz; }
         var gg = _m.GroundAt(tx, tz, _m.Data.SpawnY + 0.7f, _dyn);
         k.ToX = tx; k.ToZ = tz; k.ToY = gg.Has ? gg.Y : _m.Data.SpawnY; k.ToPsi = MathF.Atan2(-tx, tz);
         k.State = KS.Carried; k.StateTicks = 0; k.Vx = k.Vz = k.Vy = 0; k.Om = 0;
@@ -1798,6 +1814,8 @@ public partial class JinglePop : SimBase, IKartGround
     private void FinishCarry(int i, Kart k)
     {
         k.State = KS.Alive; k.StateTicks = 0;
+        // the spot was clear when the carry began; a spinning solid may have come round onto it since
+        if (!SpotClear(k.ToX, k.ToZ, k.ToY, KartRadius + 0.1f) && NearestClear(k.ToX, k.ToZ, k.ToY, SpawnClear, out float cx, out float cz)) { k.ToX = cx; k.ToZ = cz; }
         k.X = k.ToX; k.Z = k.ToZ; k.Y = k.ToY; k.Psi = k.ToPsi;
         k.B.Reset();
         k.Vx = k.Vz = k.Vy = 0; k.Om = 0; k.Grounded = true; k.VyG = 0; k.AirTicks = 0; k.AirStartY = k.Y;
@@ -1835,25 +1853,165 @@ public partial class JinglePop : SimBase, IKartGround
                 k.StateTicks++;
                 if (k.StateTicks >= k.GremWait) RespawnGremlin(i, k);
                 return;
+            case KS.Gremlin:
+                GremlinStall(k);
+                return;
         }
     }
 
-    /// <summary>Spawn slot <paramref name="s"/> of the ring (PopArenaModel.Spawn), slid along the ring off a hill, a block floor or a prop that covers it.</summary>
+    /// <summary>Spawn slot <paramref name="s"/> of the ring (PopArenaModel.Spawn), slid along the ring off a hill, a block floor, a solid or a prop
+    /// that covers it; failing that the nearest clear spot (<see cref="NearestClear"/>).</summary>
     private (float X, float Z, float H) SpawnSlot(int s, int ring)
     {
         var (x, z, h) = _m.Spawn(s, ring);
         float y = _m.Data.SpawnY;
-        if (!_m.Scenery.Blocked(x, z, y, SpawnClear)) return (x, z, h);
+        if (SpotClear(x, z, y, SpawnClear)) return (x, z, h);
         float r = MathF.Sqrt(x * x + z * z), a0 = MathF.Atan2(x, -z);
         for (int t = 1; t <= 60; t++)
         {
             float a = a0 + (t % 2 == 1 ? 1 : -1) * ((t + 1) / 2) * 0.02f;
             float nx = MathF.Sin(a) * r, nz = -MathF.Cos(a) * r;
-            if (!_m.Scenery.Blocked(nx, nz, y, SpawnClear)) return (nx, nz, MathF.Atan2(-nx, nz));
+            if (SpotClear(nx, nz, y, SpawnClear)) return (nx, nz, MathF.Atan2(-nx, nz));
         }
+        if (NearestClear(x, z, y, SpawnClear, out float fx, out float fz)) return (fx, fz, MathF.Atan2(-fx, fz));
         return (x, z, h);
     }
-    private const float SpawnClear = 1.6f;
+    /// <summary>Clearance (m) of a start slot's centre from every collider: the kart's radius and a margin.</summary>
+    public const float SpawnClear = KartRadius + SpawnMargin;
+    /// <summary>The margin (m) beyond a kart's or gremlin's radius that every placement (starts, carries back, gremlins) keeps from the colliders.</summary>
+    public const float SpawnMargin = 0.75f;
+
+    /// <summary>True when a kart centred at (x, z) with its ground at <paramref name="y"/> keeps <paramref name="clear"/> from every solid (at its pose
+    /// now; a gate that is open or a smashed solid is no obstacle) and from the scenery (<see cref="PopScenery.Blocked"/>: raised ground, landmarks,
+    /// props). Elements are left to the callers that care (<see cref="PlaceFree"/>).</summary>
+    private bool SpotClear(float x, float z, float y, float clear)
+    {
+        for (int n = 0; n < _m.Solids.Length; n++)
+        {
+            var s = _m.Solids[n];
+            if (_dyn.SolidGone[n] || y + PopScenery.KartTop < s.Y0 || y > s.Y1) continue;
+            if (_sgate[n] >= 0 && !_dyn.GateShut[_sgate[n]]) continue;
+            if (PopGeom.Contains(s with { X = _sx[n], Z = _sz[n], Heading = _sh[n] }, x, z, clear)) return false;
+        }
+        return !_m.Scenery.Blocked(x, z, y, clear);
+    }
+
+    /// <summary>Ring steps (m), rings and directions per ring of the search for the nearest clear spot (<see cref="NearestClear"/>).</summary>
+    public const float ClearStep = 0.5f;
+    public const int ClearRings = 40, ClearDirs = 24;
+
+    /// <summary>The nearest spot to (x0, z0) on open ground at about <paramref name="y"/>, inside the rim, that keeps <paramref name="clear"/> from
+    /// every collider (<see cref="SpotClear"/>): rings of <see cref="ClearStep"/> m round it, nearest first. False when there is none within 20 m.</summary>
+    private bool NearestClear(float x0, float z0, float y, float clear, out float x, out float z)
+    {
+        float rim = MathF.Min(_m.RimRadius, _m.Radius) - clear;
+        for (int s = 0; s <= ClearRings; s++)
+            for (int d = 0; d < (s == 0 ? 1 : ClearDirs); d++)
+            {
+                float a = MathF.Tau * d / ClearDirs;
+                x = x0 + MathF.Sin(a) * ClearStep * s; z = z0 - MathF.Cos(a) * ClearStep * s;
+                if (x * x + z * z > rim * rim) continue;
+                var g = _m.GroundAt(x, z, y + 0.5f, _dyn);
+                if (!g.Has || MathF.Abs(g.Y - y) > 0.7f) continue;
+                if (SpotClear(x, z, g.Y, clear)) return true;
+            }
+        x = x0; z = z0;
+        return false;
+    }
+
+    // ---------------- never inside a solid ----------------
+
+    /// <summary>How deep (m) a kart or gremlin may be inside a solid collider (a solid, a prop, a landmark: the scenery that is not raised ground)
+    /// before <see cref="FreeEmbedded"/> moves it out. The contact solve keeps them under 1 cm; this is the safety net.</summary>
+    public const float EmbedDepth = 0.15f;
+    /// <summary>Steps (m), rings and directions of the search for the nearest free spot of an embedded kart (<see cref="FreeEmbedded"/>).</summary>
+    public const float EmbedStep = 0.25f;
+    public const int EmbedRings = 48, EmbedDirs = 16;
+
+    /// <summary>The contact body of a kart (or gremlin) at (x, z), at rest.</summary>
+    private static KartContact.Body RestBody(Kart k, float x, float z)
+        => k.State == KS.Gremlin ? KartContact.Body.Circle(GremlinRadius, GremlinMass, x, z, 0f, 0f) : KartContact.Body.Kart(k.B.Shape, k.Car.Weight_, x, z, k.Psi, 0f, 0f, 0f);
+
+    /// <summary>How deep (m) the body <paramref name="b"/> of kart <paramref name="k"/> is inside the deepest solid collider that stops it at its
+    /// height (solids at their pose, the props and the landmarks; raised ground is the wall test's), and that collider's centre.</summary>
+    private float SolidDepth(Kart k, in KartContact.Body b, out float cx, out float cz)
+    {
+        float worst = 0f; cx = 0f; cz = 0f;
+        var items = _m.Scenery.Items;
+        foreach (int n in _m.Scenery.Near(b.X, b.Z))
+        {
+            ref readonly var it = ref items[n];
+            if (it.Ground) continue;
+            float x = it.X, z = it.Z, psi = it.Psi;
+            if (it.Solid >= 0)
+            {
+                int s = it.Solid;
+                if (_dyn.SolidGone[s] || (_sgate[s] >= 0 && !_dyn.GateShut[_sgate[s]])) continue;
+                x = _sx[s]; z = _sz[s]; psi = _sh[s];
+            }
+            float dx = b.X - x, dz = b.Z - z, br = it.Bound + b.Bound;
+            if (dx * dx + dz * dz >= br * br) continue;
+            if (!KartContact.Manifold(b, PopScenery.Body(it, x, z, psi, 0f), out _, out _, out float d, out float px, out float pz) || d <= worst) continue;
+            if (!_m.Scenery.Stops(it, k.Y, px, pz, b.X, b.Z)) continue;
+            worst = d; cx = x; cz = z;
+        }
+        return worst;
+    }
+
+    /// <summary>
+    /// The safety net after the contact solve: a kart or gremlin found more than <see cref="EmbedDepth"/> inside a solid collider (whatever put it
+    /// there) goes to the nearest spot free of every solid collider: out from the collider's centre first, then turned by 22.5 degree steps to
+    /// either side, in rings of <see cref="EmbedStep"/> m, inside the rim and on ground at its height. Its velocity is kept. The phone port is
+    /// popkart.js _freeEmbedded.
+    /// </summary>
+    private void FreeEmbedded()
+    {
+        for (int i = 0; i < N; i++)
+        {
+            var k = _k[i];
+            if (k.State is not (KS.Alive or KS.Gremlin) || k.B.Tumbling) continue;
+            if (SolidDepth(k, RestBody(k, k.X, k.Z), out float cx, out float cz) < EmbedDepth) continue;
+            if (!NearestFree(k, cx, cz, out float fx, out float fz)) continue;
+            k.X = fx; k.Z = fz;
+        }
+    }
+
+    private bool NearestFree(Kart k, float cx, float cz, out float x, out float z)
+    {
+        float sx = k.X - cx, sz = k.Z - cz, sl = MathF.Sqrt(sx * sx + sz * sz);
+        if (sl < 1e-4f) { sx = -k.X; sz = -k.Z; sl = MathF.Sqrt(sx * sx + sz * sz); if (sl < 1e-4f) { sx = 0f; sz = 1f; sl = 1f; } }
+        sx /= sl; sz /= sl;
+        float rim = _m.RimRadius - k.Radius;
+        bool walled = _m.Data.Rim.Kind == "wall" && k.Y < 3.5f;     // (as Rim)
+        for (int s = 1; s <= EmbedRings; s++)
+            for (int d = 0; d < EmbedDirs; d++)
+            {
+                float ang = (d + 1) / 2 * (MathF.Tau / EmbedDirs) * (d % 2 == 1 ? 1f : -1f), c = MathF.Cos(ang), sn = MathF.Sin(ang);
+                x = k.X + (sx * c - sz * sn) * EmbedStep * s; z = k.Z + (sx * sn + sz * c) * EmbedStep * s;
+                if (walled && x * x + z * z > rim * rim) continue;
+                if (k.Grounded) { var g = _m.GroundAt(x, z, k.Y + PopArenaModel.StepUp, _dyn); if (!g.Has || MathF.Abs(g.Y - k.Y) > 0.7f) continue; }
+                if (SolidDepth(k, RestBody(k, x, z), out _, out _) < CarryTolerance) return true;
+            }
+        x = k.X; z = k.Z;
+        return false;
+    }
+
+    /// <summary>A gremlin always drives (no brake, no reverse), and at a standstill it cannot turn: one that ran head-on into a trunk, a pole or the
+    /// glass stayed there (the carousel turned it about the tree with it, still facing the trunk). Like a wind-up toy that bumps into something, a
+    /// gremlin that spends <see cref="GremlinStallTicks"/> ticks under <see cref="GremlinStallSpeed"/> forward, without getting back up to
+    /// <see cref="GremlinStallClear"/> in between (a gremlin on full lock pressed against a carousel pole bobs between 0 and 2 m/s), turns round.
+    /// The phone port is popkart.js _gremlinStall.</summary>
+    public const float GremlinStallSpeed = 1.5f, GremlinStallClear = 5f;
+    public const int GremlinStallTicks = 30;
+
+    private void GremlinStall(Kart k)
+    {
+        float vf = k.Vx * MathF.Sin(k.Psi) - k.Vz * MathF.Cos(k.Psi);
+        if (!k.Accel || !k.Grounded || vf >= GremlinStallClear) { k.StallTicks = 0; return; }
+        if (vf >= GremlinStallSpeed || ++k.StallTicks < GremlinStallTicks) return;
+        k.StallTicks = 0;
+        k.Psi += MathF.PI; k.Om = 0f;
+    }
 
     private void ReviveInPractice(int i, Kart k)
     {

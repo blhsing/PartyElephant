@@ -249,6 +249,12 @@ object BuildSuite(int players)
     // gremlin: the run of a knocked-out kart, dashing with C
     scenarios.Add(Drive("gremlin_run", "dasher", At(0, 29f, MathF.PI * 1.5f), [(60, 0f, 0), (1, 0f, C), (80, 0.3f, 0), (1, 0f, A), (100, -0.4f, 0), (60, 0f, 0)], gremlin: true));
     scenarios.Add(Drive("gremlin_wall", "dasher", AtHub(MathF.PI * 0.5f), [(200, 0f, 0), (1, 0f, C), (160, 0f, 0)], gremlin: true));
+    // a gremlin head-on against the carousel tree (stalled, it turns round: JinglePop.GremlinStall), straight and on full lock
+    scenarios.Add(Drive("gremlin_tree_stall", "dasher", At(0f, -2.35f, MathF.PI), Go(200, 0f, 0), gremlin: true));
+    scenarios.Add(Drive("gremlin_tree_lock", "dasher", At(0f, -2.35f, MathF.PI), Go(200, 1f, 0), gremlin: true));
+    // the safety net: a kart and a gremlin found inside the tree's trunk go to the nearest free spot (JinglePop.FreeEmbedded)
+    scenarios.Add(Drive("embedded_tree_kart", "dasher", At(0.3f, 0.2f, 0.7f), Go(60, 0.3f, A)));
+    scenarios.Add(Drive("embedded_tree_gremlin", "dasher", At(-0.4f, 0.6f, 0.7f), Go(60, 0.3f, 0), gremlin: true));
 
     // the Shake: a normal game, idle until it starts (20 % of the 210 s), then driving through the 5 s
     scenarios.Add(Drive("shake_drive", "dasher", At(0, 29f, MathF.PI * 1.5f), [(60, 0f, A), (60, 0.4f, A), (120, -0.3f, A), (100, 0f, A), (160, 0.5f, A | B)], idle: (int)(0.2f * data.TimeLimit * 60f) - 50, practice: false));

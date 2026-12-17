@@ -18,6 +18,8 @@ export const SCENERY_MARGIN = 0.3, TRAIN_PAIR_MARGIN = 8, ARM_PAIR_MARGIN = 2, G
 /** JinglePop.WallProbe, WallProbes, WallBounce and JingleRally.SlopePull (change both). */
 export const WALL = { probe: 0.6, probes: 8, bounce: 0.2 }, SLOPE_PULL = 0.6;
 export const CARRY = { step: 0.25, tolerance: 0.02, steps: 40 };
+/** JinglePop.EmbedDepth, EmbedStep, EmbedRings, EmbedDirs (the safety net, _freeEmbedded) and GremlinStallSpeed, GremlinStallClear, GremlinStallTicks (change both). */
+export const EMBED = { depth: 0.15, step: 0.25, rings: 48, dirs: 16 }, GREMLIN_STALL = { speed: 1.5, clear: 5, ticks: 30 };
 export const P = {
   gravity: 22, shakeGravity: 0.35, shakeGrip: 0.5, shakePull: 2.5, kartRadius: 0.85, gremlinRadius: 0.5, gremlinTop: 27,
   brakeDecel: 24, reverseAccel: 10, reverseMax: 9, yawResponse: 14, driftMinSpeed: 10, driftEndSpeed: 7, invulnTicks: 90, popSpinTicks: 30,
@@ -65,7 +67,7 @@ export class PopKartSim {
     this.stripMult = 1; this.stripTicks = 0; this.stripCd = 0;
     this.hazardCd = 0; this.padCd = 0; this.giftCount = 0; this.giftReady = {}; this.pressHit = {};
     this.balloons = 3; this.shieldTicks = 0; this.shakeTicks = 0;
-    this.dashTicks = 0; this.dashCd = 0;
+    this.dashTicks = 0; this.dashCd = 0; this.stallTicks = 0;
     this.steer = 0; this.accel = false; this.brake = false; this._prevBrake = false; this._prevAny = false;
     this.surface = 0; this.events = [];
     this.rinks = [];                            // [{x, y, z, owner}] ice rinks of the others (grip x0.25 inside 7.5 m)
@@ -90,7 +92,9 @@ export class PopKartSim {
     } else { this.drifting = false; this.driftCharge = 0; this.driftTier = 0; }
     this.boostTicks = ticksOf(me.bo || 0); if (this.boostTicks > 0 && this.boostStr === 0) this.boostStr = 0.85; if (this.boostTicks === 0) this.boostStr = 0;
     if (me.gc != null) this.giftCount = me.gc;
+    const was = this.state;
     this.state = me.s === 7 ? 'gremlin' : me.s <= 2 && !me.tb ? 'alive' : 'lost';
+    if (this.state !== 'gremlin' || was !== 'gremlin') this.stallTicks = 0;      // (the server's count is not sent: a running gremlin keeps its own)
     if (this.state === 'lost') { this.stripMult = 1; this.stripTicks = 0; }
     this.syncGuards(me);
     if (me.st != null && this.state !== 'lost') this.syncStrip(me.st);
@@ -168,6 +172,58 @@ export class PopKartSim {
       const rv = this.rivals && !this.ghost && this.ghostTicks === 0 ? this.rivals(i) : [], tr = this._trains(), ar = this._arms(), sc = this._scenery();
       if (rv.length || tr.length || ar.length || sc.length) this._collide(rv, tr, sc, ar);
     }
+    if (this.state === 'alive' || this.state === 'gremlin') this._freeEmbedded();
+    if (this.state === 'gremlin') this._gremlinStall();
+  }
+
+  /** JinglePop.SolidDepth: how deep the body `b` is inside the deepest solid collider (solids at their pose, props, landmarks; not raised
+   *  ground) that stops it at its height, and that collider's centre: [depth, cx, cz]. */
+  _solidDepth(b) {
+    const m = this.m, dyn = this.dyn;
+    let worst = 0, cx = 0, cz = 0;
+    for (const it of m.scenery) {
+      if (it.ground) continue;
+      let x = it.x, z = it.z, psi = it.psi;
+      if (it.solid >= 0) {
+        const so = m.solids[it.solid];
+        if (dyn.solidGone[it.solid] || (so._gi >= 0 && !dyn.gateShut[so._gi])) continue;
+        if (so.spin !== 0) { const p = this._sp[it.solid] || m.solidPose(so, this.clock * DT); x = p[0]; z = p[1]; psi = p[2]; }
+      }
+      const dx = b.x - x, dz = b.z - z, br = it.bound + b.bound;
+      if (dx * dx + dz * dz >= br * br) continue;
+      const mf = manifold(b, bodyStatic(it, x, z, psi, 0));
+      if (!mf || mf.depth <= worst || !m.sceneryStops(it, this.y, mf.px, mf.pz, b.x, b.z)) continue;
+      worst = mf.depth; cx = x; cz = z;
+    }
+    return [worst, cx, cz];
+  }
+  _restBody(x, z) { return this.state === 'gremlin' ? bodyCircle(P.gremlinRadius, GREMLIN_MASS, x, z, 0, 0) : bodyKart(this.body.shape, this.car.mass, x, z, this.psi, 0, 0, 0); }
+  /** JinglePop.FreeEmbedded: the safety net after the contact solve; a kart or gremlin more than EMBED.depth inside a solid collider goes to the
+   *  nearest spot free of them (out from the collider's centre first, then 22.5 degree steps to either side, rings of EMBED.step m). */
+  _freeEmbedded() {
+    const [d0, cx, cz] = this._solidDepth(this._restBody(this.x, this.z));
+    if (d0 < EMBED.depth) return;
+    let sx = this.x - cx, sz = this.z - cz, sl = Math.hypot(sx, sz);
+    if (sl < 1e-4) { sx = -this.x; sz = -this.z; sl = Math.hypot(sx, sz); if (sl < 1e-4) { sx = 0; sz = 1; sl = 1; } }
+    sx /= sl; sz /= sl;
+    const m = this.m, rim = m.rimRadius - (this.state === 'gremlin' ? P.gremlinRadius : P.kartRadius), walled = m.rim.kind === 'wall' && this.y < 3.5;
+    for (let s = 1; s <= EMBED.rings; s++)
+      for (let d = 0; d < EMBED.dirs; d++) {
+        const ang = Math.floor((d + 1) / 2) * ((Math.PI * 2) / EMBED.dirs) * (d % 2 === 1 ? 1 : -1), c = Math.cos(ang), sn = Math.sin(ang);
+        const x = this.x + (sx * c - sz * sn) * EMBED.step * s, z = this.z + (sx * sn + sz * c) * EMBED.step * s;
+        if (walled && x * x + z * z > rim * rim) continue;
+        if (this.grounded) { const g = m.groundAt(x, z, this.y + STEP_UP, this.dyn); if (!g.has || Math.abs(g.y - this.y) > 0.7) continue; }
+        if (this._solidDepth(this._restBody(x, z))[0] < CARRY.tolerance) { this.x = x; this.z = z; return; }
+      }
+  }
+  /** JinglePop.GremlinStall: a gremlin (always on the gas, no reverse, no turning at a standstill) stalled against something for
+   *  GREMLIN_STALL.ticks under GREMLIN_STALL.speed (not back up to GREMLIN_STALL.clear in between) turns round, like a wind-up toy. */
+  _gremlinStall() {
+    const vf = this.vx * Math.sin(this.psi) - this.vz * Math.cos(this.psi);
+    if (!this.accel || !this.grounded || vf >= GREMLIN_STALL.clear) { this.stallTicks = 0; return; }
+    if (vf >= GREMLIN_STALL.speed || ++this.stallTicks < GREMLIN_STALL.ticks) return;
+    this.stallTicks = 0;
+    this.psi += Math.PI; this.om = 0;
   }
 
   /** This kart's own bound: the car's, or the gremlin's circle. */
