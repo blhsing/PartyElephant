@@ -190,6 +190,10 @@ public static class OnlineApp
         var tmp = new ConfigurationBuilder().AddJsonFile(secrets, optional: true, reloadOnChange: false).Sources[0];
         sources.Insert(Math.Min(at, sources.Count), tmp);
 
+        // Online:Mode=bridge: aiservices after the game moved to Azure. The intranet bridge agent and the TV relay only; no game
+        // loop, no sign-in, no player API, no admin (Bridge/BridgeAgent.cs, docs/INTRANET_BRIDGE.md).
+        if (Bridge.BridgeAgent.IsBridgeMode(builder.Configuration)) return Bridge.BridgeAgent.Build(builder);
+
         var services = builder.Services;
         // Online:Game=off (after the cutover to Azure): the process stays up for the tunnel and the intranet bridge's aiservices
         // end, without the game loop, the store, the API, the phone page and the admin
@@ -235,7 +239,7 @@ public static class OnlineApp
         !string.Equals(config[$"{OnlineOptions.Section}:Game"]?.Trim(), "off", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The phone page (web/play) at the root and the phone 3D views' models at /models/ (the admin UI: <see cref="MapOnlineGame"/>).</summary>
-    private static void ServeStatic(WebApplication app, OnlineOptions options)
+    internal static void ServeStatic(WebApplication app, OnlineOptions options, bool admin = false)
     {
         var types = ContentTypes();
         if (options.ResolveModelsRoot() is { } modelsRoot)

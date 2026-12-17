@@ -29,6 +29,10 @@
 
   powershell -NoProfile -ExecutionPolicy Bypass -File deploy\online\Install-Online.ps1               # the real service
   powershell -NoProfile -ExecutionPolicy Bypass -File deploy\online\Install-Online.ps1 -Placeholder  # smoke-test stand-in
+  powershell -NoProfile -ExecutionPolicy Bypass -File deploy\online\Install-Online.ps1 -Mode bridge  # after the game moved to Azure
+  -Mode bridge (docs/INTRANET_BRIDGE.md): the same service and package run as the intranet bridge agent and the intranet TV
+  relay (service environment PEONLINE_Online__Mode=bridge): no game loop, no sign-in, no player API. -Mode game (the default)
+  removes that setting again.
   Undo: Install-Online.ps1 -Uninstall (removes the service and D:\PartyElephantOnline; keeps the data folder unless
   -RemoveData is given).
 #>
@@ -38,6 +42,7 @@ param(
     [switch]$Uninstall,
     [switch]$RemoveData,
     [int]$Port = 18130,
+    [ValidateSet('game', 'bridge')][string]$Mode = 'game',
     [string]$CredentialsPath = 'D:\source\credentials\README.md',
     [string]$Target = '172.16.10.192',
     [string]$RoomB = (Join-Path $PSScriptRoot '..\..\.local\roomb.ps1'),
@@ -48,7 +53,7 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 
 # The part that runs where the inventory is (this PC or room b). Values are passed as parameters; it reads the secrets itself.
 $installer = @'
-param([string]$Zip, [int]$Port, [string]$CredentialsPath, [string]$Target, [bool]$Uninstall, [bool]$RemoveData,
+param([string]$Zip, [int]$Port, [string]$Mode, [string]$CredentialsPath, [string]$Target, [bool]$Uninstall, [bool]$RemoveData,
       [string]$Sha256, [long]$Length, [string]$RunId)
 $ErrorActionPreference = 'Stop'
 if (-not $Uninstall) {
@@ -124,8 +129,8 @@ try {
             if ($try -eq 3) { throw "The package did not arrive whole on $Target after 3 tries; nothing was changed." }
         }
     }
-    Invoke-Command -Session $session -ArgumentList $Port, $secrets, $Uninstall, $RemoveData, $incoming -ScriptBlock {
-        param([int]$Port, [hashtable]$Secrets, [bool]$Uninstall, [bool]$RemoveData, [string]$Incoming)
+    Invoke-Command -Session $session -ArgumentList $Port, $secrets, $Uninstall, $RemoveData, $incoming, $Mode -ScriptBlock {
+        param([int]$Port, [hashtable]$Secrets, [bool]$Uninstall, [bool]$RemoveData, [string]$Incoming, [string]$Mode)
         $ErrorActionPreference = 'Stop'
         $ProgressPreference = 'SilentlyContinue'
         $name = 'PartyElephantOnline'
@@ -181,8 +186,10 @@ try {
             & sc.exe config $name binPath= "`"$exe`"" start= auto obj= $account | Out-Null
         }
         # Service environment (REG_MULTI_SZ): loopback address, data folder, production settings.
-        Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$name" -Name Environment -Type MultiString -Value @(
-            "ASPNETCORE_URLS=http://127.0.0.1:$Port", "PE_ONLINE_DATA=$data", 'DOTNET_ENVIRONMENT=Production', 'ASPNETCORE_ENVIRONMENT=Production')
+        $environment = @("ASPNETCORE_URLS=http://127.0.0.1:$Port", "PE_ONLINE_DATA=$data", 'DOTNET_ENVIRONMENT=Production', 'ASPNETCORE_ENVIRONMENT=Production')
+        # -Mode bridge: the intranet bridge agent and TV relay instead of the game (docs/INTRANET_BRIDGE.md)
+        if ($Mode -eq 'bridge') { $environment += 'PEONLINE_Online__Mode=bridge' }
+        Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$name" -Name Environment -Type MultiString -Value $environment
 
         # Data folder: Administrators and SYSTEM full control, the service modifies (SQLite, logs).
         New-Item -ItemType Directory -Path (Join-Path $data 'logs') -Force | Out-Null
@@ -219,7 +226,7 @@ try {
             try { $wc = New-Object Net.WebClient; $wc.Proxy = $null; $health = $wc.DownloadString("http://127.0.0.1:$Port/PartyElephant/api/health") | ConvertFrom-Json; break } catch { }
         }
         $ws = Get-CimInstance Win32_Process -Filter "Name = 'PartyElephant.Online.exe'" | Select-Object -First 1
-        "$name $((Get-Service $name).Status) on 127.0.0.1:$Port; health: $(if ($health) { $health | ConvertTo-Json -Compress -Depth 4 } else { 'no answer' })"
+        "$name $((Get-Service $name).Status) on 127.0.0.1:$Port (mode $Mode); health: $(if ($health) { $health | ConvertTo-Json -Compress -Depth 4 } else { 'no answer' })"
         if ($ws) { "memory: $([int]((Get-Process -Id $ws.ProcessId).WorkingSet64 / 1MB)) MB" }
         if (-not $health) { throw "PartyElephantOnline did not answer /PartyElephant/api/health" }
         "INSTALL OK"
@@ -267,7 +274,7 @@ try {
     $sha = if ($zip) { (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash } else { '' }
 
     if (Test-Path -LiteralPath $CredentialsPath) {
-        & ([scriptblock]::Create($installer)) -Zip $zip -Port $Port -CredentialsPath $CredentialsPath -Target $Target `
+        & ([scriptblock]::Create($installer)) -Zip $zip -Port $Port -Mode $Mode -CredentialsPath $CredentialsPath -Target $Target `
             -Uninstall ([bool]$Uninstall) -RemoveData ([bool]$RemoveData) -Sha256 $sha -Length $length -RunId $runId 2>&1 | Tee-Object -Variable out | Out-Host
     } else {
         if (-not (Test-Path -LiteralPath $RoomB)) { throw "No inventory at $CredentialsPath and no room b helper at $RoomB" }
@@ -290,7 +297,7 @@ try {
                 }
             }
         }
-        $call = "try { & { $installer } -Zip $(& $q $remoteZip) -Port $Port -CredentialsPath $(& $q $CredentialsPath) -Target $(& $q $Target) " +
+        $call = "try { & { $installer } -Zip $(& $q $remoteZip) -Port $Port -Mode $Mode -CredentialsPath $(& $q $CredentialsPath) -Target $(& $q $Target) " +
             "-Uninstall `$$([bool]$Uninstall) -RemoveData `$$([bool]$RemoveData) -Sha256 $(& $q $sha) -Length $length -RunId $(& $q $runId) } " +
             "finally { Remove-Item -LiteralPath $(& $q $stage) -Recurse -Force -ErrorAction SilentlyContinue }"
         & $RoomB -Command $call 2>&1 | Tee-Object -Variable out | Out-Host

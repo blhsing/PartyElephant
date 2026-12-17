@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
+using PartyElephant.Cloud.Bridge;
 using PartyElephant.Cloud.Tunnel;
 using PartyElephant.Online;
 
@@ -115,7 +116,7 @@ public static class CloudApp
         // Party Elephant Online in tunnel mode: the tunnel listener and the forwarding of /online, /api/online and /admin
         // (Tunnel/TunnelFront.cs). In local mode the front stays for /_tunnel/status (the hostLag monitor) but forwards nothing.
         builder.AddTunnelFront(forwardOnline: !local);
-        // intranet bridge: builder.Services.AddIntranetBridge(builder.Configuration);
+        builder.Services.AddIntranetBridge(builder.Configuration);   // intranet bridge (Bridge/, docs/INTRANET_BRIDGE.md)
         if (local)
         {
             builder.Configuration.Sources.Insert(0, new Microsoft.Extensions.Configuration.Memory.MemoryConfigurationSource
@@ -157,7 +158,7 @@ public static class CloudApp
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TunnelFront.KeepAlive });
         // Before the compression, the static files and the local endpoints: forwarded responses go out as the online service sent them.
         app.UseTunnelFront();
-        // intranet bridge: app.UseIntranetBridge();
+        app.UseIntranetBridge();   // the bridge link endpoints (no-op unless configured)
         app.MapProbe();   // the network probe at /_probe/ (Probe.cs; docs/AZURE_NETWORK_MEASUREMENTS.md)
         if (local) app.MapOnlineGame();
         app.UseResponseCompression();

@@ -172,6 +172,13 @@ public sealed class HttpTunnelSessions : IDisposable
 
     public void Dispose() => _sweep.Dispose();
 
+    /// <summary>Forgets every session at once, as a restarted front would (their next request answers 404); tests of link outages.</summary>
+    public void AbortAll()
+    {
+        foreach (var id in _sessions.Keys.ToList())
+            if (_sessions.TryRemove(id, out var s)) s.Abort();
+    }
+
     private void Sweep()
     {
         foreach (var (id, s) in _sessions)
