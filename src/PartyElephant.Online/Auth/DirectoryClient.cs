@@ -26,25 +26,31 @@ public interface IDirectoryClient
 /// </summary>
 public sealed class DirectoryClient : IDirectoryClient
 {
+    /// <summary>The named <see cref="IHttpClientFactory"/> client. On Azure the intranet bridge (PartyElephant.Cloud/Bridge)
+    /// configures it and adds the key on aiservices; the Windows service configures it as a direct connection.</summary>
+    public const string HttpClientName = "directory";
+
     private readonly HttpClient? _http;
+    private readonly Uri? _base;
     private readonly ILogger<DirectoryClient> _log;
 
     /// <summary>Last check that reached the service (for the admin health view).</summary>
     public DateTimeOffset? LastReached { get; private set; }
     public string? LastProblem { get; private set; }
 
-    public DirectoryClient(IConfiguration config, Microsoft.Extensions.Options.IOptions<OnlineOptions> options, ILogger<DirectoryClient> log)
+    /// <param name="http">The <c>"directory"</c> client; without a factory a direct connection.</param>
+    public DirectoryClient(IConfiguration config, Microsoft.Extensions.Options.IOptions<OnlineOptions> options, ILogger<DirectoryClient> log,
+        IHttpClientFactory? http = null)
     {
         _log = log;
-        var url = options.Value.DirectoryUrl;
-        var key = config["Directory:Key"];
-        if (string.IsNullOrEmpty(url) || string.IsNullOrEmpty(key)) { LastProblem = "not configured"; return; }
-        _http = new HttpClient(new SocketsHttpHandler { UseProxy = false })
-        {
-            BaseAddress = new Uri(url.EndsWith('/') ? url : url + "/"),
-            Timeout = TimeSpan.FromSeconds(20),
-        };
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        // Directory:Url overrides Online:DirectoryUrl (absolute URLs either way; the bridge forwards by client name, not by host)
+        var url = config["Directory:Url"] is { Length: > 0 } u ? u : options.Value.DirectoryUrl;
+        if (string.IsNullOrEmpty(url)) { LastProblem = "not configured"; return; }
+        _base = new Uri(url.EndsWith('/') ? url : url + "/");
+        _http = http?.CreateClient(HttpClientName) ?? new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        _http.Timeout = TimeSpan.FromSeconds(20);
+        // no key on Azure: the bridge's aiservices end adds it
+        if (config["Directory:Key"] is { Length: > 0 } key) _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
     }
 
     public bool Enabled => _http is not null;
@@ -52,13 +58,13 @@ public sealed class DirectoryClient : IDirectoryClient
     /// <summary>Admin health: is DirectoryLookup reachable (any HTTP answer from its address counts; no credentials are sent)?</summary>
     public async Task<Hosting.HealthCheck> CheckAsync(CancellationToken ct)
     {
-        if (_http is null) return Hosting.HealthCheck.Down("no Directory:Key");
+        if (_http is null) return Hosting.HealthCheck.Down("no Online:DirectoryUrl");
         var sw = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(5));
-            using var r = await _http.GetAsync("directory/v1/health", cts.Token);
+            using var r = await _http.GetAsync(new Uri(_base!, "directory/v1/health"), cts.Token);
             long ms = sw.ElapsedMilliseconds;
             string detail = $"HTTP {(int)r.StatusCode}" + (LastProblem is { } p ? $"; last sign-in check: {p}" : LastReached is { } at ? $"; last sign-in check OK {at:HH:mm}" : "");
             return (int)r.StatusCode >= 500 || LastProblem is not null ? Hosting.HealthCheck.Degraded(detail, ms)
@@ -75,7 +81,7 @@ public sealed class DirectoryClient : IDirectoryClient
         if (_http is null) return new(DirectoryOutcome.Unavailable);
         try
         {
-            using var response = await _http.PostAsJsonAsync("directory/v1/verify", new { account, password }, ct);
+            using var response = await _http.PostAsJsonAsync(new Uri(_base!, "directory/v1/verify"), new { account, password }, ct);
             if (!response.IsSuccessStatusCode)
             {
                 LastProblem = $"HTTP {(int)response.StatusCode}";

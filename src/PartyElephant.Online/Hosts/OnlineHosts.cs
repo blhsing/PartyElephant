@@ -60,15 +60,17 @@ public sealed class OnlineHosts : IOnlineHosts
 
     public OnlineHosts(HostsOptions options, ISpeechRenderer? renderer = null, IHostsHistory? history = null,
         VoiceCatalogue? catalogue = null, EvergreenBank? evergreen = null, Func<ITextModel?>? writerFactory = null,
-        int? seed = null, Func<double>? clock = null, bool prefetch = true, Action<string>? log = null)
+        int? seed = null, Func<double>? clock = null, bool prefetch = true, Action<string>? log = null, HttpClient? speechHttp = null)
     {
         _opt = options;
         _cat = catalogue ?? VoiceCatalogue.Load(options.VoicesPath);
         _evergreen = evergreen ?? (File.Exists(options.EvergreenPath) ? EvergreenBank.Load(options.EvergreenPath) : EvergreenBank.Empty);
+        // speechHttp: the host's "tts" client (on Azure the intranet bridge's, whose aiservices end adds the key). Without one
         // the speech service is on the internal network: always direct, never through the machine's proxy settings (a service
         // account may inherit WinINet auto-detection, which would send these calls to the outbound proxy)
+        if (speechHttp is not null) speechHttp.Timeout = Timeout.InfiniteTimeSpan;   // each render has its own deadline
         _renderer = renderer ?? new HttpSpeechRenderer(
-            new HttpClient(new SocketsHttpHandler { UseProxy = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan },
+            speechHttp ?? new HttpClient(new SocketsHttpHandler { UseProxy = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = Timeout.InfiniteTimeSpan },
             new Uri(options.TtsUrl), options.TtsKey, new ReferenceClips(options.RefsDir));
         _history = history;
         if (writerFactory is null) { _writerHttp = options.WriterHttp(); writerFactory = () => options.WriterModelFor(_writerHttp); }
