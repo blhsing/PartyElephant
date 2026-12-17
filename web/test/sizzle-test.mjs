@@ -7,7 +7,7 @@
 // node web/test/sizzle-test.mjs [--verbose]
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
-import { PanSim, SzStream, SizzlePredictor, qangle, qnorm, HZ, PREDICTED_EVENTS } from '../play/js/sizzlepredict.js';
+import { PanSim, SzStream, SizzlePredictor, ShownPose, qangle, qnorm, HZ, RIM_R, ST_LOST, ST_PLAY, PREDICTED_EVENTS } from '../play/js/sizzlepredict.js';
 
 const verbose = process.argv.includes('--verbose');
 const V = JSON.parse(fs.readFileSync(new URL('sizzle-vectors.json', import.meta.url), 'utf8'));
@@ -92,7 +92,11 @@ const M = (v) => Math.round(v * 1000);
  * One simulated session. script(tMs) -> {tx, ty, flick}. Returns per-frame records of the shown pan (old stream and predictor) and of
  * the ideal pan (the same sim run on the phone's own inputs with no network at all).
  */
-function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, script, seed = 1 }) {
+// serverFlick: what the server makes of a flick (a stand-in for a fling the phone and the server see differently); newCube: a lost cube
+// is replaced after 66 ticks as SizzleCube.NewCube does, and the cook levels `c` reset (the cube starts seared: cook0)
+function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, script, seed = 1, serverFlick = (g) => g, newCube = false, cook0 = [0, 0, 0, 0, 0, 0] }) {
+  let srvC = cook0.slice(), lostTicks = 0, gen = 0;
+  const sel = new ShownPose();
   const rand = rng(seed);
   const server = new PanSim(), ideal = new PanSim();
   const pred = new SizzlePredictor(), stream = new SzStream(130);
@@ -131,12 +135,17 @@ function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, s
       nextSrv += 1000 / HZ;
       srvTick++;
       srvRun = srvInput.seq !== srvPrev ? 1 : Math.min(30, srvRun + 1);
-      server.step(srvInput, srvPrev, null); srvPrev = srvInput.seq;
+      server.step(srvInput.f ? { ...srvInput, f: serverFlick(srvInput.f) } : srvInput, srvPrev, null); srvPrev = srvInput.seq;
+      if (newCube && server.st === ST_LOST && ++lostTicks >= 66) {
+        lostTicks = 0; gen++; srvC = [0, 0, 0, 0, 0, 0];
+        const ph = server.ph; ph.reset(); ph.X = [ph.X[0], ph.X[1] + 0.3, ph.X[2]]; ph.Touching = 0;
+        server.st = ST_PLAY; server.resting = false; server.airborne = false; server.dropping = true; server.restTicks = 0;
+      }
       idealCur && ideal.step(idealCur, idealPrev, null); idealPrev = idealCur.seq;
       if (now - lastViewAt >= viewMs) {
         lastViewAt = now;
         const ph = server.ph;
-        const m = { k: srvTick, s: server.code(), f: server.down, q: ph.Q.map(M), p: ph.X.map(M), pa: ph.pa().map(M), c: [0, 0, 0, 0, 0, 0], nd: 0, oi: 0, ph: ph.exportState(server.restBits()), ak: srvInput.seq, an: srvRun };
+        const m = { k: srvTick, s: server.code(), f: server.down, q: ph.Q.map(M), p: ph.X.map(M), pa: ph.pa().map(M), c: srvC.slice(), nd: 0, oi: 0, g: gen, ph: ph.exportState(server.restBits()), ak: srvInput.seq, an: srvRun };
         if (rand() >= loss) downQ.push({ at: now + oneWay(), m: JSON.parse(JSON.stringify(m)) });
       }
     }
@@ -147,7 +156,8 @@ function simulate({ rttMs, jitterMs, loss = 0, viewMs = 50, durationMs = 8000, s
       nextFrame += 1000 / 30;
       pred.advance(now);
       const d = pred.display(now), o = stream.sample(now);
-      frames.push({ now, pred: d, old: o, ideal: { pa: ideal.ph.pa(), p: ideal.ph.X.slice(), q: ideal.ph.Q.slice() }, server: { pa: server.ph.pa(), p: server.ph.X.slice() } });
+      const shown = o ? sel.pick(o, d, now) : null;
+      frames.push({ now, pred: d, old: o, shown, oc: o && o.c, os: o && o.s, ideal: { pa: ideal.ph.pa(), p: ideal.ph.X.slice(), q: ideal.ph.Q.slice() }, server: { pa: server.ph.pa(), p: server.ph.X.slice() } });
     }
   }
   return { frames, pred };
@@ -213,6 +223,34 @@ for (const r of lat) {
     check(e.p95 * 30 < 2, `20 s of flicks, ${L.name}: p95 correction under 2 cm`, (e.p95 * 30).toFixed(2));
     check(e.snaps <= 5, `20 s of flicks, ${L.name}: few snaps`, String(e.snaps));
     void gap;
+  }
+}
+
+// ---------------------------------------------------------------- 3. a lost cube and the new one (the user's "the fried sides remained")
+{
+  const fling = (t) => ({ tx: 0.25, ty: 0, flick: t >= 1500 && t < 1517 ? 4.4 : 0 });
+  for (const L of LINKS) {
+    // the server loses the cube too: after the new cube drops in, no frame may show a cube in the pan painted with the old seared faces
+    const { frames } = simulate({ ...L, script: fling, durationMs: 5000, newCube: true, cook0: [150, 0, 0, 200, 120, 0], seed: 3 });
+    const seared = (c) => c && c.some((v) => v > 0);
+    const lostAt = frames.find((f) => f.os === 3)?.now ?? Infinity, rawAt = frames.find((f) => f.now > lostAt && f.oc && !seared(f.oc))?.now ?? Infinity;
+    const bad = frames.filter((f) => f.now > lostAt && f.shown && seared(f.oc) && Math.hypot(f.shown.p[0] - f.shown.pa[2], f.shown.p[2] - f.shown.pa[4]) < RIM_R && f.shown.p[1] > -0.05 && f.shown.p[1] < 0.6);
+    const after = frames.filter((f) => f.now > rawAt + 400 && f.shown);
+    check(lostAt < Infinity && rawAt < Infinity, `new cube, ${L.name}: the stream shows the loss, then a raw cube`, `lost ${lostAt.toFixed(0)} ms, raw ${rawAt.toFixed(0)} ms`);
+    check(bad.length === 0, `new cube, ${L.name}: never the old seared faces on a cube in the pan`, `${bad.length} frames ${JSON.stringify(bad.slice(0, 2).map((f) => ({ t: Math.round(f.now), s: f.os, owner: f.shown.owner, p: f.shown.p.map((v) => +v.toFixed(3)), pa: f.shown.pa.map((v) => +v.toFixed(3)), predLost: f.pred && f.pred.lost })))}`);
+    check(after.length > 0 && after.every((f) => f.shown.owner === 'pred'), `new cube, ${L.name}: the new cube is predicted again`);
+  }
+  // (a slow link: the prediction runs long enough on its own for the cube to leave the pan before the server's answer comes)
+  for (const L of [{ name: 'rtt 600 ms, jitter 100', rttMs: 600, jitterMs: 100 }, { name: 'rtt 800 ms, jitter 150', rttMs: 800, jitterMs: 150 }]) {
+    // the phone's prediction flings the cube out, the server keeps it (it took the flick as a soft one): the shown cube never goes off
+    // the pan to the counter and then snaps back seared; it follows the server's toss instead
+    const { frames } = simulate({ ...L, script: fling, durationMs: 4500, serverFlick: () => 1.6, cook0: [150, 0, 0, 200, 120, 0], seed: 4 });
+    const predLost = frames.find((f) => f.pred && f.pred.lost);
+    const offPan = frames.filter((f) => f.shown && f.shown.p[1] < 0.05);
+    const end = frames[frames.length - 1].shown;
+    check(!!predLost, `mispredicted fling, ${L.name}: the prediction alone loses the cube`);
+    check(offPan.length === 0, `mispredicted fling, ${L.name}: the shown cube never lands off the pan`, `${offPan.length} frames`);
+    check(Math.hypot(end.p[0] - end.pa[2], end.p[2] - end.pa[4]) < RIM_R && end.owner === 'pred', `mispredicted fling, ${L.name}: it ends in the pan, predicted again`);
   }
 }
 
