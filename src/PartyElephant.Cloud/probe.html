@@ -204,6 +204,7 @@ async function run() {
     page: { secure: location.protocol === "https:", effectiveType: c && c.effectiveType || null, downlinkMbps: c && c.downlink || null, rttHintMs: c && c.rtt || null } } };
   status("Done. Thank you!");
   $("copy").hidden = false;
+  $("status").scrollIntoView({ behavior: "smooth", block: "start" });
   for (const i of document.querySelectorAll("input")) i.disabled = false;
   $("go").disabled = false; $("go").textContent = "Run again";
   try {
