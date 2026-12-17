@@ -460,12 +460,22 @@ A still cube's state is kept while it creeps by at most 0.0003 (solver residue),
 The phone runs the same physics (a line-for-line port, parity checked by `web/test/sizzle-test.mjs` on `web/test/sizzle-vectors.json`
 from `tools/sizzle-phone`) on the packets it sends, at once: the pan tilts and the cube is tossed, flies, hits and lands on the next
 frame. Each `sz` is loaded and the ticks after it replayed; the difference to what was on screen fades out (~150 ms); it snaps on
-discrete events (lost, a new cube, all done, another face down after a landing) and on misses above 12 cm or 1.2 rad. The flip,
+discrete events (lost, a new cube, all done) and on misses above 30 cm. The flip,
 hop, hit and land effects come from the prediction (the stream's copies are dropped); cooking, burning, `cooked`, `done`, `lost`,
 `newcube`, the state and the cook levels stay the server's (the phone shows the cube moving at once, but searing, the gauge, a
 finished face or a lost cube only when the server says so). While the cube is lost (the stream's `s` = 3, or only the prediction lost it) the pose
 drawn is the stream's, the source of the cook levels the cube is painted with: a new cube is raw from its first frame, and a fling the
-server did not lose comes back the way the server has it (blended), never from the counter. Paused or counting down: the prediction holds. `?nopredict` on the phone
+server did not lose comes back the way the server has it (blended), never from the counter.
+**Numbered flicks** (Sizzle's `in`): the phone numbers each flick (`b` = 1..255, wrapping) and sends the number and the strength `f`
+in every packet until a `sz` acknowledges one of them (`ak` ≥ the first packet carrying it; with no `ak` from an old server, 4
+packets as before). `SizzleCube` tosses once per new number; a numbered flick that arrives while the pan's toss still runs waits for
+it (`SizzleCube.HoldFlickTicks` = 30 ticks at most; `sz.hf` = [strength × 100, ticks left] while one waits, for the replay). `b` = 0
+(bots, an old phone): a flick counts on the packet that brings it. The phone's replay anchors on a toss: while the server's pan tosses
+for a number the phone tossed too, the sample matches the phone's tick of that toss plus the toss's age (`ph` carries the last
+number seen in `ph[12]` × 65536). After a server stall (the online instance freezes for 0.2–0.9 s) the queued packets run on the
+catch-up ticks with the newest one, so a flick made during the stall would otherwise be dropped, or tossed up to a stall late against
+the phone's timeline and the cube pulled back down its arc. Samples older than one already used are ignored; corrections blend
+(~150 ms) and snap only on lost / new cube / all done or a miss over 30 cm. Paused or counting down: the prediction holds. `?nopredict` on the phone
 page draws the server's stream only. Sizes: a cooking phone's `sz` ≈ 250 B (max ~300 while tossing), ≈ 7.3 KB/s at 30/s.
 
 Sizzle's **split-screen watch view** (`web/play/js/sizzlewatch.js`): once the player is done or out (not in practice), the own pan in

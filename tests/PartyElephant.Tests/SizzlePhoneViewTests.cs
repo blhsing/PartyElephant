@@ -107,6 +107,32 @@ public class SizzlePhoneViewTests(ITestOutputHelper output)
         Assert.True(maxErr < 0.03f, $"{maxErr}");
     }
 
+    /// <summary>Numbered flicks (input `b`): repeated in every packet they count once; one that comes while the toss runs waits for it.</summary>
+    [Fact]
+    public void A_numbered_flick_counts_once_and_waits_for_a_running_toss()
+    {
+        var r = new Run(1, 3);
+        int seq = 0, tosses = 0;
+        void Tick(float f, uint serial)
+        {
+            r.G.Tick(new Dictionary<int, PlayerInput> { [10] = new PlayerInput(0, 0, (Buttons)serial, 0.05f, 0, f, ++seq) });
+            tosses += (r.View(10).Ev ?? []).Count(e => e.T == r.G.TickNo && e.K is "flip" or "hop");
+        }
+        for (int t = 0; t < 60; t++) Tick(0, 0);
+        for (int t = 0; t < 12; t++) Tick(1.9f, 1);           // flick 1 rides 12 packets: one toss
+        Assert.Equal(1, tosses);
+        Tick(1.9f, 2);                                         // flick 2 while the toss still runs: held
+        Assert.Equal(1, tosses);
+        Assert.NotNull(r.View(10).Hf);
+        for (int t = 0; t < 40; t++) Tick(1.9f, 2);            // ... and tossed once the first toss is over
+        Assert.Equal(2, tosses);
+        Assert.Null(r.View(10).Hf);
+        Assert.Equal(2, r.View(10).Ph![12] >> 16);             // the number seen, for the phone's replay
+        for (int t = 0; t < 60; t++) Tick(0, 0);
+        Tick(1.9f, 0); Tick(1.9f, 0);                          // unnumbered (an old phone, bots): each new packet may toss
+        Assert.Equal(3, tosses);
+    }
+
     [Fact]
     public void Exported_state_round_trips()
     {

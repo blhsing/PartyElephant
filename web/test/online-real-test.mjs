@@ -3,6 +3,8 @@
 // this one runs the real perpetual game with bots through a whole rotation, so what the phone gets is what the service sends
 // (the page and audio/online/ come from the build's own play/ folder, as deployed):
 //   - sign in (dev account), pick an avatar; Sizzle Cube: a first tap unlocks the game audio, its music downloads (audio/mp4) and plays;
+//   - Sizzle Cube's practice: flicks from the phone are each tossed once by the service (numbered flicks), and the own-pan prediction's
+//     corrections stay small (no cube pulled back);
 //   - every between-round screen counts down every second with no help (the round results, also with the settings open; the kart
 //     pick; the rotation podium), and the page's timers never stall there;
 //   - a reload between rounds: the audio waits for a touch; Jingle Rally's practice is the 3D chase view (never the 2D overhead
@@ -207,7 +209,7 @@ try {
   check(a0 && a0.locked, 'audio: locked until the first touch (autoplay)', a0);
 
   // ------------------------------------------------ follow the rotation (its order is shuffled)
-  const done = { results: false, reload: false, pick: false, rally: false, podium: false };
+  const done = { results: false, reload: false, pick: false, rally: false, podium: false, sizzle: false };
   const end = Date.now() + 8 * 60 * 1000;
   while (Date.now() < end && !done.podium) {
     const sc = await p.eval(SCREEN).catch(() => null);
@@ -254,6 +256,18 @@ try {
       }
       await p.size(390, 844, false);
       await skipRound(p);
+    } else if (sc === 'play' && g.id === 'sizzle' && g.phase === 'practice' && !done.sizzle) {
+      // ---- Sizzle Cube practice: six flicks, ~1.6 s apart (a cube that rests and cooks between them), then the numbers
+      done.sizzle = true;
+      await closeRules(p);
+      check(await p.wait('!!(window.__peSizzle && window.__peSizzle.stats().predictor)', 20000), 'sizzle: the own pan runs the predictor', await p.eval('window.__peSizzle && window.__peSizzle.stats()').catch(() => null));
+      for (let i = 0; i < 6; i++) { await p.eval("import(new URL('js/sensors.js', location.href).href).then((m) => { m.injectFlick(1.9); return true; })"); await sleep(1600); }
+      await sleep(1500);
+      const st = await p.eval('window.__peSizzle.stats()');
+      log('sizzle', JSON.stringify(st));
+      check(st.flicks === 6 && st.serverTosses === 6 && !st.pending, 'sizzle: every flick tossed once by the service', st);
+      check(st.predictor && st.predictor.p95 * 30 < 2 && st.predictor.snaps === 0, 'sizzle: the prediction needs only small corrections (p95 < 2 cm, no snaps)', st.predictor);
+      await p.shot('02b-sizzle-practice');
     } else if (sc === 'play' && g.id !== 'rally' && done.results && ['practice', 'countdown', 'playing'].includes(g.phase)) {
       await skipRound(p);            // the round results were seen: the other games need not be played out
     } else if (sc === 'play' && g.phase === 'practice' && !g.closedRules) {
