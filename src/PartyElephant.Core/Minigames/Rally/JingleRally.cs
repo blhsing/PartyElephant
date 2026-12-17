@@ -236,6 +236,7 @@ public partial class JingleRally : SimBase, IKartGround
         /// <summary>Roll, pitch, contact yaw and tumbling (shared with Jingle Pop).</summary>
         // talents (JingleRally.Talents.cs)
         public int Talent, TalentCd, Paint, RamTicks, Love, HugBy = -1, Wobble, HugKnockCd, Soot, ShoveCd, TowTicks, TowTarget = -1, TowedBy = -1;
+        public int TalentQueue;     // a press kept while the kart could not use it for a moment (TalentQueueTicks)
         public float HugPrevD;      // last tick's lateral offset (Group Hug edge guard)
         public float TowCap;
         public readonly KartBody B = new();
@@ -475,6 +476,7 @@ public partial class JingleRally : SimBase, IKartGround
             if (Pressed(i, inp, Buttons.C)) OnItemPressed(i, 0);
             if (Pressed(i, inp, Buttons.E)) OnItemPressed(i, 1);
             if (Pressed(i, inp, Buttons.D)) OnTalentPressed(i);
+            else if (k.TalentQueue > 0 && --k.TalentQueue > 0 && TalentFree(k)) UseTalent(i);     // a press kept through a tumble or a fall
         }
         if (k.GhostTicks > 0) k.GhostTicks--;
         if (k.CrashCd > 0) k.CrashCd--;

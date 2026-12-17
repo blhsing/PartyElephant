@@ -180,7 +180,9 @@ public partial class JinglePop
                     bool any = false;
                     for (int g = 0; g < N; g++)
                         if (_k[g].State == KS.Gremlin) { _k[g].Wound = 4 * Hz; any = true; Emit2("wound", g, i); }
-                    return any;
+                    // no gremlin out any more (it rolled while one was): the key winds up the user's own kart, a dash forward
+                    if (!any) { Boost(k, TalentDashSeconds, TalentDashStrength); Haptic(i, Haptics.Boost, 0.7f); }
+                    return true;
                 }
             case PopItems.SnowCannon:
                 Spawn(TyCannon, i, k.X + fx * 1.8f, k.Y + 0.9f, k.Z + fz * 1.8f, fx * 42f, fz * 42f, 80, -1);
@@ -361,12 +363,37 @@ public partial class JinglePop
         return best;
     }
 
+    /// <summary>The nearest rival standing on the floor within <paramref name="range"/> m in any direction (not one already on a tow line
+    /// when <paramref name="untowed"/>); -1 none.</summary>
+    private int ClosestRival(int i, float range, bool untowed)
+    {
+        var k = _k[i];
+        int best = -1; float bd = range * range;
+        for (int j = 0; j < N; j++)
+        {
+            var o = _k[j];
+            if (j == i || !Standing(o) || o.State != KS.Alive || (untowed && o.TowedBy >= 0)) continue;
+            float dx = o.X - k.X, dz = o.Z - k.Z, d = dx * dx + dz * dz;
+            if (d < 1f || d > bd) continue;
+            bd = d; best = j;
+        }
+        return best;
+    }
+
     // ---------------- talents ----------------
 
+    /// <summary>Tow Hook with nobody within reach, Switcheroo with nobody left: a dash forward instead (boost seconds, strength).</summary>
+    public const float TalentDashSeconds = 1f, TalentDashStrength = 0.9f;
+    /// <summary>A talent press while the kart is off the floor (falling, carried back) is kept this long and used when it is back (1 s).</summary>
+    public const int TalentQueueTicks = 60;
+
+    /// <summary>Button D: a charged talent always does something (the Tow Hook and the Switcheroo take the nearest rival when none is
+    /// aimed, and dash the kart forward when there is nobody at all), so a press is never lost.</summary>
     private void OnTalentPressed(int i)
     {
         var k = _k[i];
         if (k.State != KS.Alive || k.TalentCd > 0) return;
+        k.TalentQueue = 0;
         string id = PopTalents.Ids[k.Talent];
         switch (id)
         {
@@ -386,8 +413,16 @@ public partial class JinglePop
             case "towHook":
                 {
                     // an attack: the aimed rival is reeled in toward the tower, who keeps driving; when they meet it is a ram by the tower (TowConnect)
+                    // the aimed rival; else the nearest rival within reach in any direction (it is reeled in from wherever it is)
                     int t = FindTarget(i, 0.5f, 40f);
-                    if (t < 0 || _k[t].TowedBy >= 0) { return; }
+                    if (t < 0 || _k[t].TowedBy >= 0) t = ClosestRival(i, 40f, untowed: true);
+                    if (t < 0)
+                    {
+                        // nobody to hook: the hook bites the snow ahead and slings the kart on
+                        Boost(k, TalentDashSeconds, TalentDashStrength);
+                        Haptic(i, Haptics.Boost, 0.7f);
+                        break;
+                    }
                     k.TalentTarget = t; k.TowTicks = (int)(KartTalents.TowSeconds * Hz);
                     _k[t].TowedBy = i;
                     Emit2("tow", i, t);
@@ -405,8 +440,16 @@ public partial class JinglePop
                 break;
             case "switcheroo":
                 {
+                    // the aimed rival; else the nearest rival standing anywhere in the arena
                     int t = FindTarget(i, 0.6f, 35f);
-                    if (t < 0) return;
+                    if (t < 0) t = ClosestRival(i, float.MaxValue, untowed: false);
+                    if (t < 0)
+                    {
+                        // nobody left to swap with (a lone kart in practice): a dash forward instead
+                        Boost(k, TalentDashSeconds, TalentDashStrength);
+                        Haptic(i, Haptics.Boost, 0.7f);
+                        break;
+                    }
                     var o = _k[t];
                     (k.X, o.X) = (o.X, k.X); (k.Y, o.Y) = (o.Y, k.Y); (k.Z, o.Z) = (o.Z, k.Z); (k.Psi, o.Psi) = (o.Psi, k.Psi);
                     (k.Vx, o.Vx) = (o.Vx, k.Vx); (k.Vz, o.Vz) = (o.Vz, k.Vz);

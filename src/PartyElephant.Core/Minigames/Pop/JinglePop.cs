@@ -120,6 +120,7 @@ public partial class JinglePop : SimBase, IKartGround
         public int[] Item = [-1, -1], Charges = [0, 0], Roulette = [0, 0];
         public int Shield, Mirror, Holly, Magnet, Inflate, InflateProg, Love, Soot;
         public int Talent, TalentCd, TalentTicks, TalentTarget = -1, TowTicks;
+        public int TalentQueue;     // a press kept while the kart was off the floor for a moment (falling, carried back): fires on its return
         /// <summary>Group Hug: the caster of the hug this kart is caught in (-1 none), its wobble ticks and the knock cooldown.</summary>
         public int HugBy = -1, Wobble, HugKnockCd;
         /// <summary>Tow Hook: the kart reeling this one in (-1 none).</summary>
@@ -294,6 +295,8 @@ public partial class JinglePop : SimBase, IKartGround
         k.Drifting = false; k.B.Reset();
     }
     public void DebugGhost(int playerId, int ticks) => _k[Index[playerId]].GhostTicks = ticks;
+    /// <summary>Dev/test only: the kart falls off the floor now (carried back after the fall, FallTicks + CarryTicks).</summary>
+    public void DebugFall(int playerId) { int i = Index[playerId]; StartFall(i, _k[i], PopCause.Fall); }
     public void DebugInvuln(int playerId, int ticks) => _k[Index[playerId]].Invuln = ticks;
     public void DebugSetBalloons(int playerId, int n) => _k[Index[playerId]].Balloons = n;
     public void DebugRam(int playerId, int ticks) { var k = _k[Index[playerId]]; k.RamTicks = ticks; }
@@ -385,6 +388,9 @@ public partial class JinglePop : SimBase, IKartGround
         if (k.Magnet > 0) k.Magnet--;
         for (int s = 0; s < 2; s++) if (k.Roulette[s] > 0) k.Roulette[s]--;
         k.Strip.Tick();
+        // the talent pressed while the kart is off the floor for a moment (falling, carried back): kept, used once it is back
+        if (k.TalentQueue > 0) k.TalentQueue--;
+        if (k.State is KS.Falling or KS.Carried && k.TalentCd == 0 && _celebEnd < 0 && Pressed(i, inp, Buttons.D)) k.TalentQueue = TalentQueueTicks;
 
         switch (k.State)
         {
@@ -408,7 +414,7 @@ public partial class JinglePop : SimBase, IKartGround
         }
         if (Pressed(i, inp, Buttons.C)) OnItemPressed(i);
         if (Pressed(i, inp, Buttons.E)) OnItemPressed(i, 1);
-        if (Pressed(i, inp, Buttons.D)) OnTalentPressed(i);
+        if (Pressed(i, inp, Buttons.D) || k.TalentQueue > 0) OnTalentPressed(i);
         if (k.SpinTicks > 0 || k.B.Tumbling) { k.Steer = 0; k.Accel = false; k.Brake = false; }
         else if (k.NoSteerTicks > 0) k.Steer = 0;
         if (k.Love > 0 && k.SpinTicks == 0)

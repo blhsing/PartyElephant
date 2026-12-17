@@ -73,7 +73,7 @@ with a gremlin out), the Triple Snowball 9.5 / 5.6 / 2.8 % (`MinigamePopSnowball
 | 11 | Spare Balloon | 0 | 6 | 10 | inflate 3 s (slowed to 0.6), restarted by any hit |
 | 12 | Firecrackers | 6 | 8 | 8 | a 16 m string goes off after 0.5 s and pops all along it |
 | 13 | Mistletoe Magnet | 5 | 6 | 8 | item boxes pull in from 14 m (8 s) |
-| 14 | Wind-Up Key | 4 | 5 | 6 | winds all gremlins down 4 s (needs one) |
+| 14 | Wind-Up Key | 4 | 5 | 6 | winds all gremlins down 4 s (only rolled while one is out; with none left it winds the user's own kart: a 1 s dash) |
 | 15 | Snow Cannon | 3 | 7 | 12 | three charges, fast heavy ball, short range |
 
 Item pick is deterministic: `Trait(kart, 0x17E3 + pickupSeq * 977)`.
@@ -89,9 +89,9 @@ The six talents are shared with Jingle Rally (`Common/KartTalents.cs`; each play
 | Ice Rink | A 7.5 m patch of ice for 6 s at the kart (grip x0.25) that does not hurt its owner. |
 | Tow Hook | An attack: the aimed rival (cone 0.5 rad, 40 m) is reeled in toward the tower for 1.1 s (45 m/s2 along the line up to a closing speed of 16 m/s, `TowReelMax`; the rope damps its sideways drift so it meets the tower), the tower keeps full control. When the two meet it counts as a ram by the tower: a steal under the normal rules (guards, invulnerability) whatever the closing speed. A ghost or invulnerable rival is still pulled but loses nothing. TV frame `tw` = the hooked rival, Fx 4096 on the rival. |
 | Soot Cloud | Rivals within 12 m are sooted for 3 s (a smudge on the TV and on their phone; no effect on the physics). |
-| Switcheroo | Instant swap of position, heading and motion with the aimed rival (cone 0.6 rad, 35 m); no steal, no slowdown. |
+| Switcheroo | Instant swap of position, heading and motion with the aimed rival (cone 0.6 rad, 35 m); with none aimed, the nearest rival anywhere on the floor; no steal, no slowdown. With no rival standing at all (alone in practice) a 1 s dash forward (`TalentDashSeconds`). |
 
-The talent recharges in 40 s; a Tow Hook or Switcheroo with no rival in its cone is not spent. Bots (not Easy) use them by simple rules: Group Hug and Soot Cloud with two rivals near, Tow Hook on a rival 12 to 40 m ahead in the cone.
+The talent recharges in 40 s. A charged talent **always fires** (a user pressed 大風吹 with nobody in its cone and nothing happened: the sim refused it and the button stayed full): the Tow Hook with nobody aimed takes the nearest rival within 40 m in any direction, else slings the kart on (a 1 s dash); the Switcheroo as above. Pressed while the kart is falling or carried back, the press is kept for 1 s (`TalentQueueTicks`) and used once it is back. Bots (not Easy) use them by simple rules: Group Hug and Soot Cloud with two rivals near, Tow Hook on a rival 12 to 40 m ahead in the cone.
 
 ### Scaling decision (36 players)
 

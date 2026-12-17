@@ -198,7 +198,9 @@ Wind-Up 2/4/5/2/5/2, Big Stocking 3/3/2/4/3/4 with +15 % jump lift). People get 
 
 Every kart has one of Jingle Pop's six talents (the same ids, `KartTalents.Ids`; picked before practice, see "Kart pick"; without a pick a
 seeded one). Button D uses it; it then recharges for **40 s** (`KartTalents.CooldownSeconds`, as in Pop). Only a racing kart on its wheels
-can use it. A talent that finds nothing to act on (Tow Hook, Switcheroo with nobody in range ahead) is **not spent**. `RallyOptions.NoTalents`
+can use it; a press while it rolls over, falls or is carried back is kept for 1 s (`TalentQueueTicks`) and used once it can. A charged talent
+**always fires**: the Tow Hook and the Switcheroo with nobody in range ahead (the leader, the next kart too far) dash the kart forward instead
+(a user pressed 大風吹 as the leader and nothing happened: the sim refused it and the button stayed full). `RallyOptions.NoTalents`
 turns them off (the driving-quality tests use it: the talents knock karts about on purpose).
 
 | Talent | Rally effect |
@@ -206,13 +208,13 @@ turns them off (the driving-quality tests use it: the talents knock karts about 
 | Sugar Rush | A 1.6 s turbo (`Boost`, strength 1). Any kart it drives into (at 2 m/s or more into it) is **shoved** 7 m/s along the hit and wobbles for a moment; event `shove`. |
 | Group Hug | Every rival within 14 m (same level, not ghosts) steers for 2 s toward the **nearest other** kart of the same hug; the user is never a target. A rival alone in the hug wobbles instead. Two hugged karts that meet bump apart (3 m/s each way, a short wobble; event `hugBump`). The pull takes 60 % of the wheel (`HugPull`) and lets go within 2.5 m of a road edge or when the kart would reach it within a second (`HugEdgeMargin`, `HugLookAhead`), so it never steers anyone off a bridge. |
 | Ice Rink | Drops an ice patch 5 m behind the kart (radius 4.5 m, 8 s). Other karts on it keep a quarter of their grip (`RinkGrip`); its owner is unaffected. Wire: `ri` in the frame and the phone view. |
-| Tow Hook | Hooks the kart directly ahead (smallest lead on the road, at most **60 m**; event `tow`). For 1.2 s that kart is held to **75 %** of its speed (on the ground only, and never below the speed that clears a jump it is running up to) while the tower is pulled forward along its own heading. On release (time out, or the tower draws level) the tower gets a **slingshot** boost (0.8 s; event `slingshot`). TV: a tether between the two karts. |
+| Tow Hook | Hooks the kart directly ahead (smallest lead on the road, at most **60 m**; event `tow`). For 1.2 s that kart is held to **75 %** of its speed (on the ground only, and never below the speed that clears a jump it is running up to) while the tower is pulled forward along its own heading. On release (time out, or the tower draws level) the tower gets a **slingshot** boost (0.8 s; event `slingshot`). TV: a tether between the two karts. With nobody to hook (none ahead within 60 m, or it is already hooked) the slingshot comes at once. |
 | Soot Cloud | Every rival within 12 m is covered in soot for 3 s: the TV shows the cloud, the phone darkens the view (`so` in the own-kart view, bit 8 of `fx`). |
-| Switcheroo | Swaps places with the kart **directly ahead, within 30 m** of road (position, heading, motion, road piece and race progress; nothing else). Event `switch`. |
+| Switcheroo | Swaps places with the kart **directly ahead, within 30 m** of road (position, heading, motion, road piece and race progress; nothing else). Event `switch`. With nobody there (the leader, or the next kart further than 30 m) a 1 s dash forward instead (`SwitchDashSeconds`, strength 0.9). |
 
 Bots (not Easy) use the talent by a simple rule: Sugar Rush on a straight, Group Hug and Soot Cloud with two or more rivals close, Ice Rink
 with a kart 2-16 m behind, Tow Hook and Switcheroo when a kart ahead is in range (and not right alongside). Read-outs for tests and tools:
-`TalentInfo(playerId)`, `Rinks`, `DebugSetTalent`, `DebugTalentCooldown`, `DebugUseTalent`. Tests: `MinigameRallyTalentTests`.
+`TalentInfo(playerId)`, `Rinks`, `DebugSetTalent`, `DebugTalentCooldown`, `DebugUseTalent`, `DebugFall`. Tests: `MinigameRallyTalentTests`.
 
 Wire (`PROTOCOL.md`): every frame kart has `pa` (paint), `tal` (talent index), `tc` (recharge seconds left), `fx` (status bits:
 4 hugged, 8 sooty, 16 towing, 128 Sugar Rush ram, 4096 held by a Tow Hook) and `tw` (the towed kart while towing); the frame and the phone view
@@ -252,7 +254,7 @@ Code: `Core/Minigames/Rally/JingleRally.Items.cs` (`RallyItems` table, boxes, us
 | curlingStone | 8 | 10 | 8 | 5 | slides 5 s, bounces off the road edges up to 6 times; spin 1.0 s, 65 % |
 | snowballTrio | 6 | 8 | 7 | 4 | 3 snowballs orbit (each blocks a hit), thrown one by one |
 | robin | 0 | 7 | 10 | 10 | homes on the kart one place ahead (within 200 m); with none in reach (the leader's, or a rival far ahead) it still flies, along the road, and homes on the first rival it sees within 45 m; spin 1.1 s, 60 % |
-| snowOwl | 0 | 0 | 2 | 4 | never to places 1 to 4 or fields under 5; flies the main loop at 62 m/s knocking karts in its path, dives on the leader (spin 1.6 s, 40 %, launched); event `owlDive` |
+| snowOwl | 0 | 0 | 2 | 4 | never to places 1 to 4 or fields under 5; flies the main loop at 62 m/s knocking karts in its path, dives on the leader (spin 1.6 s, 40 %, launched); event `owlDive`. Thrown by the leader itself, it dives back on the best placed rival |
 | candyCane | 6 | 8 | 8 | 6 | boomerang: out 0.8 s, back to the owner, hits up to 3 karts; event `catch` |
 | cocoaTurbo | 10 | 12 | 10 | 8 | boost 1.6 s |
 | tripleCocoa | 0 | 5 | 10 | 12 | 3 boosts of 1.0 s |
@@ -263,11 +265,11 @@ Code: `Core/Minigames/Rally/JingleRally.Items.cs` (`RallyItems` table, boxes, us
 | blizzard | 0 | 0 | 3 | 5 | every other kart frosted 1.8 s (sticky) and a short dizzy spin; event `frost` |
 | shootingStar | 0 | 0 | 4 | 11 | 5 s autopilot on the racing line, invincible, shoves karts aside |
 | goldenBell | 0 | 0 | 4 | 8 | 6 s invincible with a boost, shoves karts aside |
-| giftSwap | 0 | 0 | 2 | 3 | swaps places with a kart 1 to 3 places ahead within 90 m; event `swap` |
-| mistletoe | 0 | 4 | 8 | 8 | tows toward the kart one place ahead for up to 2.4 s, then a slingshot boost; event `slingshot` |
+| giftSwap | 0 | 0 | 2 | 3 | swaps places with a kart 1 to 3 places ahead within 90 m; event `swap`. With none in reach (the leader, the next karts too far) a 1 s dash forward instead |
+| mistletoe | 0 | 4 | 8 | 8 | tows toward the kart one place ahead for up to 2.4 s, then a slingshot boost; event `slingshot`. With nobody within 90 m ahead (or already alongside) the slingshot comes at once |
 | baubleShield | 14 | 8 | 3 | 2 | blocks one hit for 12 s; event `block` |
 
-  The robin, swap and mistletoe never go to the leader. Measured share (8 karts): defence 59 % for 1st, 12 % for last; catch-up 0 % for 1st, 65 % for last.
+  The robin, swap and mistletoe never go to the leader; one held from an earlier place is still used, never kept in the slot. Measured share (8 karts): defence 59 % for 1st, 12 % for last; catch-up 0 % for 1st, 65 % for last.
 - **Hits**: spin and speed loss as above, then 1.25 s of item immunity (`InvulnTicks` 75 after the spin) and a short dizzy phase in which
   the kart is kept on the road and its heading eased back down the road. A kart in the air or within 110 m before a jump is only slowed
   (keeps 96 %, no spin, no launch), and the frost thaws within 220 m of a jump, so items never knock anyone into a ravine.

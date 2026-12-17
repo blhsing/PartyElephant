@@ -67,8 +67,8 @@ public partial class JinglePop
                 if ((TickNo - _itUseAt) % (Hz / 4) != 0) return;
                 OnTalentPressed(_itKart); _itPresses++;
                 if (k.TalentCd > 0) EndStep();
-                // 2 s of tries without a target (the switcheroo and the tow hook need one ahead, and it may have turned away): the step starts
-                // over with another kart, at most three times
+                // 2 s of tries without the talent firing (a charged talent always fires now; kept as a guard): the step starts over with
+                // another kart, at most three times
                 else if (_itPresses >= 8)
                 {
                     if (++_itMisses >= 3) EndStep();

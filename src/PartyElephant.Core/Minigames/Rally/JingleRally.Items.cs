@@ -268,8 +268,9 @@ public partial class JingleRally
                 }
             case RallyItems.SnowOwl:
                 {
-                    target = Leader();
-                    if (target < 0 || target == i) return false;
+                    // the leader; thrown by the leader itself, the best placed rival (it dives back down the road)
+                    target = OwlTarget(i);
+                    if (target < 0) return false;          // nobody else racing: nothing to dive on (the slot keeps it)
                     var p = Spawn(RallyItems.PjOwl, item, i, k.X, k.Y + 3f, k.Z, 62f, k.Psi, 25 * Hz);
                     p.Target = target; p.Tot = k.Tot;
                     return true;
@@ -325,7 +326,12 @@ public partial class JingleRally
                 {
                     target = -1;
                     for (int d = 3; d >= 1 && target < 0; d--) target = AheadByPlace(i, d, 90f);
-                    if (target < 0) return false;
+                    if (target < 0)
+                    {
+                        // nobody within reach ahead (the leader, or the next karts too far): the gift is a dash forward instead
+                        Boost(k, ItemDashSeconds, ItemDashStrength); q.ItemBoost = (int)(ItemDashSeconds * Hz); Haptic(i, Haptics.Boost, 0.7f);
+                        return true;
+                    }
                     SwapKarts(i, target);
                     Emit2("swap", i, target, item);
                     Emit2("itemHit", target, i, item, R2(Dist(k, _k[target])));
@@ -334,7 +340,14 @@ public partial class JingleRally
             case RallyItems.Mistletoe:
                 {
                     target = AheadByPlace(i, 1, 90f);
-                    if (target < 0 || Dist(k, _k[target]) < 4f) return false;
+                    if (target < 0 || Dist(k, _k[target]) < 4f)
+                    {
+                        // nobody to tow toward (the leader, the next kart too far, or already alongside): the slingshot at once
+                        Boost(k, 1.1f, 1f); q.ItemBoost = (int)(1.1f * Hz);
+                        Emit2("slingshot", i, target, RallyItems.Mistletoe);
+                        Haptic(i, Haptics.Boost, 0.7f);
+                        return true;
+                    }
                     q.Tow = (int)(2.4f * Hz); q.TowT = target;
                     return true;
                 }
@@ -407,6 +420,17 @@ public partial class JingleRally
         foreach (int j in _order) if (_k[j].State == KS.Racing) return j;
         return -1;
     }
+
+    /// <summary>The Snow Owl's prey for a thrower: the best placed kart still racing other than the thrower (the leader, or for the
+    /// leader's own owl the kart behind it); -1 when nobody else is racing.</summary>
+    private int OwlTarget(int owner)
+    {
+        foreach (int j in _order) if (j != owner && _k[j].State == KS.Racing) return j;
+        return -1;
+    }
+
+    /// <summary>A Gift Swap with nobody within reach ahead: a dash forward instead (boost seconds, strength).</summary>
+    public const float ItemDashSeconds = 1f, ItemDashStrength = 0.9f;
 
     private void SwapKarts(int a, int b)
     {
@@ -716,7 +740,7 @@ public partial class JingleRally
                 {
                     // flies along the road toward the leader, scattering anyone in its path; then dives onto the leader
                     int t = p.Target;
-                    if (t < 0 || _k[t].State != KS.Racing) t = p.Target = Leader();
+                    if (t < 0 || _k[t].State != KS.Racing) t = p.Target = OwlTarget(p.Owner);
                     if (t < 0 || t == p.Owner) return false;
                     var o = _k[t];
                     float L = _m.Length;
