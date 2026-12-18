@@ -18,7 +18,7 @@ import { WheelTracker, SnowSpray, SoftShadows } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES, critterCast } from './rallyworld.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 import { itemBoxSpots, boxDown, boxScale, boxAngles, BOX_SPIN } from './rallyboxes.js';
-import { renderDpr, onResolutionChange } from './gpucaps.js';
+import { renderDpr, onResolutionChange, isIOSDevice } from './gpucaps.js';
 import { createRallyItems3D } from './rallyitems3d.js';
 import { FX } from './rallyitems.js';
 import { createBoostFx, BSRC } from './boostfx.js';
@@ -487,7 +487,7 @@ export function createRally3D(opts) {
   const { model } = opts;
   const canvas = document.createElement('canvas');
   canvas.className = 'ra3d';
-  const ctxOpts = { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots };
+  const ctxOpts = { antialias: !isIOSDevice(), alpha: false, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots };
   const gl = canvas.getContext('webgl2', ctxOpts) || canvas.getContext('webgl', ctxOpts);
   if (!gl) throw new Error('no WebGL');
   // time of day (rallydusk.js): day and night are fixed looks; a sunset run (opts.sunset) follows state.dusk (0 afternoon .. 1 night)

@@ -656,7 +656,7 @@ html.rot180 #sheets, html.rot180 #pause, html.rot180 #link { --nl: max(var(--sar
 #sheets > * { pointer-events: auto; }
 .sheet-wrap { position: fixed; inset: 0; display: flex; align-items: flex-end; background: rgba(46, 38, 86, .55); animation: fade 160ms ease-out; }
 .sheet-wrap.out { opacity: 0; transition: opacity 160ms ease-in; }
-.sheet { position: relative; width: 100%; max-height: calc(100dvh - var(--nt) - 34px); margin: 0; display: flex; flex-direction: column; background: var(--cream); border: var(--bw) solid var(--ink); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 0; animation: sheet-in 300ms var(--pop); box-shadow: none; }
+.sheet { position: relative; width: 100%; max-height: calc(100svh - var(--nt) - 34px); margin: 0; display: flex; flex-direction: column; background: var(--cream); border: var(--bw) solid var(--ink); border-bottom: 0; border-radius: 28px 28px 0 0; padding: 0; animation: sheet-in 300ms var(--pop); box-shadow: none; }
 @keyframes sheet-in { from { transform: translateY(60%); } }
 .sheet-wrap.out .sheet { transform: translateY(40%); transition: transform 160ms ease-in; }
 .sheet .tab { top: -19px; left: calc(max(16px, var(--nl)) + 4px); height: 38px; line-height: 31px; font-size: 18px; }
@@ -911,10 +911,10 @@ html.drive-on body { background: #CFE6FF; }
 @keyframes ra-wheel { 0%, 100% { transform: rotate(-90deg) rotate(-14deg); } 50% { transform: rotate(-90deg) rotate(14deg); } }
 .ra-card .btn { min-height: 54px; }
 /* the visible screen (dvh: 100vh is the tallest viewport, with the address bar hidden; it pushed the turned sheets' right side off the screen) */
-html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; width: 100dvh; height: 100vw; height: 100dvw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
-html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; width: 100dvh; height: 100vw; height: 100dvw; transform-origin: 0 0; transform: translateY(100vh) rotate(-90deg); transform: translateY(100dvh) rotate(-90deg); }
+html.rot90 #sheets, html.rot90 #pause, html.rot90 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; width: 100svh; height: 100vw; height: 100svw; transform-origin: 0 0; transform: translateX(100vw) rotate(90deg); }
+html.rot270 #sheets, html.rot270 #pause, html.rot270 #link { position: fixed; left: 0; top: 0; right: auto; bottom: auto; width: 100vh; width: 100svh; height: 100vw; height: 100svw; transform-origin: 0 0; transform: translateY(100vh) rotate(-90deg); transform: translateY(100svh) rotate(-90deg); }
 html.rot180 #sheets, html.rot180 #pause, html.rot180 #link { transform: rotate(180deg); }
-html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100dvw - var(--nt) - 34px); }
+html.rot90 .sheet, html.rot270 .sheet { max-height: calc(100svw - var(--nt) - 34px); }
 /* ---------- "Turn your phone sideways" (turnprompt.js): one full-screen prompt for every landscape screen held upright (Rally, Pop, the
    online Glide / Trapdoor / Bumper screens, the TV broadcast on a phone). Above the screen and the header, under the pause / link veils
    and the sheets; the phone icon turns the other way round from Sizzle's "hold it upright" card (@keyframes upright). ---------- */
@@ -940,7 +940,7 @@ html.tv-on body > div.turn-prompt.turn-prompt { z-index: 120; visibility: visibl
    sheet and its "Turn on motion" read normally over the prompt */
 html.turn-up:is(.rot90, .rot270, .rot180) #sheets { position: relative; left: auto; top: auto; width: auto; height: auto; transform: none; }
 html.turn-up:is(.rot90, .rot270, .rot180) #pause, html.turn-up:is(.rot90, .rot270, .rot180) #link { position: fixed; left: 0; top: 0; right: 0; bottom: 0; width: auto; height: auto; transform: none; }
-html.turn-up:is(.rot90, .rot270) .sheet { max-height: calc(100dvh - var(--nt) - 34px); }
+html.turn-up:is(.rot90, .rot270) .sheet { max-height: calc(100svh - var(--nt) - 34px); }
 html.turn-up:is(.rot90, .rot270, .rot180) #sheets, html.turn-up:is(.rot90, .rot270, .rot180) #pause, html.turn-up:is(.rot90, .rot270, .rot180) #link {
   --nl: max(var(--sal), var(--navl, 0px)); --nr: max(var(--sar), var(--navr, 0px)); --nt: var(--sat); --nb: max(var(--sab), var(--navb, 0px)); }
 html.turn-up:is(.rot90, .rot270, .rot180) .sheet-body, html.turn-up:is(.rot90, .rot270, .rot180) .veil { touch-action: pan-y; }

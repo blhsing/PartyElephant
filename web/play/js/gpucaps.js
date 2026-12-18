@@ -29,6 +29,16 @@ export const MIN_TEXTURE = 4096, MIN_MEMORY_GB = 4, MIN_CORES = 4;
 export const WATCH_FPS = 30, WATCH_SECONDS = 5;       // the full models stay as long as the phone sustains 30 fps
 const KEY = 'pe.models', VERSION = 3;          // 3: stored modes are 'full' | 'low' (v2 stored 'light': discarded, the probe runs again)
 const DAY = 86400000;
+/** iOS Safari kills the WebContent process under GPU memory pressure ("A problem repeatedly occurred", page reload loop,
+ *  seen on iPhone in Jingle Rally 2026-12-18 even after resize damping). Every iOS device therefore gets the reduced
+ *  models, 512 px textures, no MSAA and a hard render-DPR cap, whatever the benchmark or manual choice says
+ *  (?models= debug still overrides). Android/desktop unchanged. */
+export const IOS_DPR_CAP = 1.25;
+export function isIOSDevice() {
+  if (typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent || '';
+  return /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
 
 /** GPUs that run the full models too slowly (or software rasterisers). Matched against the unmasked renderer string. */
 export const WEAK_GPUS = [
@@ -52,7 +62,7 @@ export function sizzleQuality(pref = graphicsPref()) {
   if (pref === 'low') return { dprCap: 1.25, detail: 1 };
   if (pref === 'standard') return { dprCap: 1.5, detail: 1 };
   if (pref === 'high') return { dprCap: 2, detail: 1 };
-  return { dprCap: weakDevice() ? 1.5 : 2, detail: 1 };
+  return { dprCap: isIOSDevice() ? IOS_DPR_CAP : weakDevice() ? 1.5 : 2, detail: 1 };
 }
 
 const qs = () => (typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams());
@@ -163,8 +173,8 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 /** A 3D view's canvas pixel ratio: Auto = min(devicePixelRatio, cap) x the view's adaptive scale; otherwise the fixed choice. */
 export function renderDpr(cap, adaptive = 1) {
   const d = (typeof window !== 'undefined' && window.devicePixelRatio) || 1, p = resolutionPref();
-  if (p === 'auto') return Math.min(d, cap) * adaptive;
-  return p === 'native' ? d : d * (+p / 100);
+  const r = p === 'auto' ? Math.min(d, cap) * adaptive : p === 'native' ? d : d * (+p / 100);
+  return isIOSDevice() ? Math.min(r, IOS_DPR_CAP) : r;   // iPhone DPR is 3: cap the buffer, not just the choice
 }
 
 /** The level a decision amounts to: 'high' | 'standard' | 'low' | 'light'. */
@@ -201,6 +211,13 @@ export function modelsMode() {
   if (q === 'low' || q === 'lite') return { mode: 'full', lite: true, why: 'query', tex: 512, gpu: st.gpu };
   if (q === 'auto') { try { localStorage.removeItem(KEY); } catch { /* */ } }
   const pref = graphicsPref();
+  // iOS auto = Light (procedural meshes, no glb/texture downloads): Rally crashed Safari on page load alone, no motion tap.
+  // An explicit Graphics choice is respected, but textures stay 512 and renderDpr/MSAA caps still apply.
+  if (isIOSDevice()) {
+    if (pref === 'auto' || pref === 'light' || !st.webgl2) return { mode: 'light', lite: false, why: 'ios', tex: 512, gpu: st.gpu };
+    if (pref === 'low') return { mode: 'full', lite: true, why: 'ios', manual: true, tex: 512, gpu: st.gpu };
+    return { mode: 'full', lite: false, why: 'ios', manual: true, tex: 512, gpu: st.gpu };
+  }
   // no WebGL2: nothing but the procedural meshes can run here (the glb renderer needs it), whatever was chosen
   if (!st.webgl2) return { mode: 'light', lite: false, why: 'no webgl2', manual: pref !== 'auto', tex: 512, gpu: st.gpu };
   if (pref !== 'auto') {
@@ -238,6 +255,7 @@ let probing = null;
 export function probeModels(force = false) {
   if (probing) return probing;
   probing = (async () => {
+    if (isIOSDevice()) return modelsMode();   // no benchmark on iOS: the probe itself is GPU load on every reload
     const st = staticCaps();
     if (!st.ok) { writeStore({ mode: 'low', why: st.why, at: Date.now(), gpu: st.gpu }); return modelsMode(); }
     const s = readStore();

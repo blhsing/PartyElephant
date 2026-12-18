@@ -8,6 +8,7 @@
 //
 //   const k = pickKart();  el.append(k.el);  k.set(paint, ready);  ...  k.destroy();
 import { mMul, mLookAt, mTRS, qAxis, slotColors } from './gl3d.js';
+import { isIOSDevice, IOS_DPR_CAP } from './gpucaps.js';
 
 export const HERO = 54, SWEEP = 16, PERIOD = 12, ELEV = 22;
 const DEG = Math.PI / 180;
@@ -99,7 +100,7 @@ export function pickKart(opts = {}) {
 
   function size() {
     const r = canvas.getBoundingClientRect();
-    const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+    const dpr = Math.min(globalThis.devicePixelRatio || 1, isIOSDevice() ? IOS_DPR_CAP : 2);
     const w = Math.max(1, Math.min(BACKING_MAX[0], Math.round(r.width * dpr))), h = Math.max(1, Math.min(BACKING_MAX[1], Math.round(r.height * dpr)));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     return r.width > 0 && r.height > 0;
@@ -131,7 +132,7 @@ export function pickKart(opts = {}) {
   }
   function drawImage() {
     if (!ctx2d || paint == null) return;
-    const c = el.__canvas, r = c.getBoundingClientRect(), dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+    const c = el.__canvas, r = c.getBoundingClientRect(), dpr = Math.min(globalThis.devicePixelRatio || 1, isIOSDevice() ? IOS_DPR_CAP : 2);
     c.width = Math.max(1, Math.min(BACKING_MAX[0], Math.round(r.width * dpr))); c.height = Math.max(1, Math.min(BACKING_MAX[1], Math.round(r.height * dpr)));
     ctx2d.clearRect(0, 0, c.width, c.height);
     if (car !== 0) {
@@ -148,7 +149,7 @@ export function pickKart(opts = {}) {
   // ---------------------------------------------------------------- live: the glb through models3d.js
   async function start() {
     if (opts.mode === 'light') return useFallback('option');
-    gl = canvas.getContext('webgl2', { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots });
+    gl = canvas.getContext('webgl2', { alpha: true, antialias: !isIOSDevice(), premultipliedAlpha: true, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots });
     if (!gl) return useFallback('no webgl2');
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); useFallback('context lost'); });
     let mod;

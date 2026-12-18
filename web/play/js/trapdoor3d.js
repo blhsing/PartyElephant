@@ -20,7 +20,7 @@
 //   host.append(v.el); v.feed(viewMsg); v.setLink('direct' | 'relay'); v.destroy();
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, v3, mLookAt, qAxis, qMul, qRot, clamp, lerp, rand, Geo, ATTR, compile, geoMesh, slotColors, loadTiledTexture } from './gl3d.js';
 import { loadGlb, glbRenderer, bakeStatic } from './glb.js';
-import { modelsMode, levelOf, onGraphicsChange, renderDpr, onResolutionChange, FrameWatch, demoteModels } from './gpucaps.js';
+import { modelsMode, levelOf, onGraphicsChange, renderDpr, onResolutionChange, FrameWatch, demoteModels, isIOSDevice } from './gpucaps.js';
 import { Avatar, loadShared, loadAvatar, resolveAvatar, styleOf, fetchBin, parseClips, AVATAR_SHADERS } from './sizzle3d.js';
 import { TrapdoorStream, stageLayout, flapLayout, inSector, runnerSize, treeScale, outerRadius } from './trapdoorview.js';
 import { t as tr } from './base.js';
@@ -454,7 +454,7 @@ export async function createTrapdoor3D(opts = {}) {
   const hud = document.createElement('div');
   hud.className = 'td-hud';
   if (opts.hud !== false) el.append(hud);
-  const ctxOpts = { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'default', preserveDrawingBuffer: !!globalThis.__peShots };
+  const ctxOpts = { antialias: !isIOSDevice(), alpha: false, depth: true, stencil: false, powerPreference: 'default', preserveDrawingBuffer: !!globalThis.__peShots };
   const gl = canvas.getContext('webgl2', ctxOpts) || canvas.getContext('webgl', ctxOpts);
   if (!gl) throw new Error('no WebGL');
   const gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;

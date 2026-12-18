@@ -15,7 +15,7 @@
 // Battery: ≤ 30 fps, nothing drawn while the page is hidden, pixel ratio ≤ 2 (lower on weak phones, and lowered
 // further when frames run slow).
 import { inflate } from './inflate.js';
-import { sizzleQuality, onGraphicsChange, renderDpr, onResolutionChange } from './gpucaps.js';
+import { sizzleQuality, onGraphicsChange, renderDpr, onResolutionChange, isIOSDevice } from './gpucaps.js';
 import { SzStream, SizzlePredictor, ShownPose, PREDICTED_EVENTS } from './sizzlepredict.js';
 import { DEG, lin1, hex, mIdent, mMul, mTRS, mPersp, v3, mLookAt, qRot, qConj, qAxis, qNorm, qSlerp, qEuler, qMul, clamp, lerp, rand, Geo, ATTR, compile, upload, geoMesh, slotColors } from './gl3d.js';
 
@@ -685,7 +685,7 @@ export function webglAvailable() {
 export async function createSizzle3D(opts = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'sz3d';
-  const ctxOpts = { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots };
+  const ctxOpts = { antialias: !isIOSDevice(), alpha: false, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots };
   const gl = canvas.getContext('webgl2', ctxOpts) || canvas.getContext('webgl', ctxOpts);
   if (!gl) throw new Error('no WebGL');
   const sh = await loadShared();

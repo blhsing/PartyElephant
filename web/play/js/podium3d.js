@@ -9,7 +9,7 @@
 //   v.reveal(rank);                   // the jump and the cheer
 //   v.destroy();
 import { mMul, mTRS, mPersp, mLookAt, qAxis, compile } from './gl3d.js';
-import { renderDpr } from './gpucaps.js';
+import { renderDpr, isIOSDevice } from './gpucaps.js';
 import { Avatar, loadShared, loadAvatar, resolveAvatar, styleOf, AVATAR_SHADERS } from './sizzle3d.js';
 
 const FPS_CAP = 30;
@@ -22,7 +22,7 @@ export async function createPodium3D(opts = {}) {
   const canvas = document.createElement('canvas');
   canvas.className = 'ol-tvpod-3d';
   canvas.setAttribute('aria-hidden', 'true');
-  const ctxOpts = { antialias: true, alpha: true, premultipliedAlpha: true, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots };
+  const ctxOpts = { antialias: !isIOSDevice(), alpha: true, premultipliedAlpha: true, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots };
   const gl = canvas.getContext('webgl2', ctxOpts) || canvas.getContext('webgl', ctxOpts);
   if (!gl) throw new Error('no WebGL');
   const sh = await loadShared();

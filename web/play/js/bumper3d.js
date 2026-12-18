@@ -12,7 +12,7 @@
 // 1024 px; Standard = the same at 512 px; Low = the reduced avatars and kit, no photo textures, pixel ratio <= 1.5; Basic (light) = no glb
 // at all: procedural props and blob avatars. A view that runs too slowly on High / Standard drops to Low in place (models3d FrameWatch).
 // `spectator: true` (the browser TV view): no own ball, the same camera as the TV.
-import { onGraphicsChange, renderDpr, onResolutionChange } from './gpucaps.js';
+import { onGraphicsChange, renderDpr, onResolutionChange, isIOSDevice } from './gpucaps.js';
 import { hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, qNorm, Geo, compile, geoMesh, slotColors, loadTiledTexture, frustumPlanes, DEG } from './gl3d.js';
 import { loadGlb, bakeStatic, mInvert } from './glb.js';
 import { createFullModels, LOW_DPR } from './models3d.js';
@@ -366,7 +366,7 @@ export function createBumper3D(opts = {}) {
   el.className = 'bb3d-wrap';
   el.append(canvas, over);
   const octx = over.getContext('2d');
-  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots });
+  const gl = canvas.getContext('webgl2', { antialias: !isIOSDevice(), alpha: false, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots });
   if (!gl) throw new Error('no WebGL2');
   const log = opts.log || ((m) => console.info('[bumper3d]', m));
   const spectator = !!opts.spectator;
@@ -511,7 +511,7 @@ export function createBumper3D(opts = {}) {
     dpr = renderDpr(dprCap, 1);
     const pw = Math.max(2, Math.round(w * dpr)), ph = Math.max(2, Math.round(h * dpr));
     if (pw !== W || ph !== H) { W = pw; H = ph; canvas.width = pw; canvas.height = ph; }
-    const od = Math.min(2, window.devicePixelRatio || 1);
+    const od = Math.min(isIOSDevice() ? 1.25 : 2, window.devicePixelRatio || 1);
     if (cssW !== w || cssH !== h || over.width !== Math.round(w * od)) { cssW = w; cssH = h; over.width = Math.round(w * od); over.height = Math.round(h * od); }
   }
   function lowerDpr() { if (dprCap > LOW_DPR) { dprCap = LOW_DPR; resize(); } }

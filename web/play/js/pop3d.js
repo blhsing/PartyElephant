@@ -21,7 +21,7 @@ import { robinGeo, robinWingGeo, bowGeo, giftGeo, jackGeo, jackHeadGeo, eggnogGe
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { createFullModels, buildDriverGeo, LOW_DPR, partMatrix, qX, qY, qZ } from './models3d.js';
 import { PopDebris, PopDecals, DECAL_RING } from './popart.js';
-import { renderDpr, onResolutionChange } from './gpucaps.js';
+import { renderDpr, onResolutionChange, isIOSDevice } from './gpucaps.js';
 import { createPopBalloons } from './popballoons.js';
 import { MAT, matCol, createPopScenery, createGroundPass, createBackdrop, plateCracksGeo, CRACK_ORIGIN } from './popscenery.js';
 
@@ -591,7 +591,7 @@ export function createPop3D(opts) {
   const { model, dyn } = opts;
   const canvas = document.createElement('canvas');
   canvas.className = 'ra3d';
-  const ctxOpts = { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots };
+  const ctxOpts = { antialias: !isIOSDevice(), alpha: false, depth: true, stencil: false, powerPreference: 'low-power', preserveDrawingBuffer: !!globalThis.__peShots };
   const gl = canvas.getContext('webgl2', ctxOpts) || canvas.getContext('webgl', ctxOpts);
   if (!gl) throw new Error('no WebGL');
   const prog = compile(gl, VS, FS);

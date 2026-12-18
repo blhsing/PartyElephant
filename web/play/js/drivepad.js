@@ -175,7 +175,7 @@ export function makeLandscape(root, over) {
       const ins = rot === 90 ? ['--sat', '--sab', '--sar', '--sal'] : rot === -90 ? ['--sab', '--sat', '--sal', '--sar'] : rot === 180 ? ['--sar', '--sal', '--sab', '--sat'] : ['--sal', '--sar', '--sat', '--sab'];
       ['--ul', '--ur', '--ut', '--ub'].forEach((v, i) => root.style.setProperty(v, `var(${ins[i]})`));
       root.classList.toggle('narrow', t.width < 760);          // small phones (667x375): smaller banner and practice buttons
-      const dpr = Math.min(devicePixelRatio || 1, 2);
+      const dpr = Math.min(devicePixelRatio || 1, env.isIOS ? 1.25 : 2);
       const cw = Math.round(over.clientWidth * dpr), ch = Math.round(over.clientHeight * dpr);
       if (!cw) key = '';                                        // not in the page yet: again next frame
       // small height-only changes (Safari toolbar): keep the overlay buffer, exact size after settle (rally3d.js resize)

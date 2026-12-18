@@ -16,7 +16,7 @@
 //   spectator: true -> the broadcast camera (whole tunnel, no "you" marking, every tag) for the browser TV view.
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, clamp, lerp, rand, Geo, ATTR, compile, geoMesh, slotColors } from './gl3d.js';
 import { mInvert, loadGlb, glbRenderer } from './glb.js';
-import { modelsMode, levelOf, onGraphicsChange, renderDpr, onResolutionChange, FrameWatch } from './gpucaps.js';
+import { modelsMode, levelOf, onGraphicsChange, renderDpr, onResolutionChange, FrameWatch, isIOSDevice } from './gpucaps.js';
 import { GlideStream, evalMotion, TICK } from './glidestream.js';
 
 const FPS_CAP = 60;
@@ -452,7 +452,7 @@ export async function createGlide3D(opts = {}) {
   const hud = document.createElement('div');
   hud.className = 'gl3-hud';
   el.append(canvas, tagLayer, hud);
-  const ctxOpts = { antialias: true, alpha: false, depth: true, stencil: false, powerPreference: 'default', preserveDrawingBuffer: !!globalThis.__peShots };
+  const ctxOpts = { antialias: !isIOSDevice(), alpha: false, depth: true, stencil: false, powerPreference: 'default', preserveDrawingBuffer: !!globalThis.__peShots };
   const gl = canvas.getContext('webgl2', ctxOpts) || canvas.getContext('webgl', ctxOpts);
   if (!gl) throw new Error('no WebGL');
   const gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
