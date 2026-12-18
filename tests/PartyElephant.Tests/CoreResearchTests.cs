@@ -195,13 +195,13 @@ public sealed class CoreResearchTests : IDisposable
     }
 
     [Fact]
-    public async Task Facts_are_dropped_when_the_search_returned_no_pages()
+    public async Task Facts_with_a_cited_source_are_kept_when_the_provider_has_no_search()
     {
         using var srv = new FakeModelServer();
         srv.Handler = r => new FakeModelServer.Reply(200, FakeModelServer.SearchMessagesJson(Answer(Fact("新竹的聖誕市集到年底每天開放，有熱可可", "https://a.example.com/1")), []));
         var step = await new ResearchWriter(Model(srv), "zh-TW").ResearchAsync(Hsinchu, Now, Players, default);
-        Assert.Equal(ResearchFailure.BadReply, step.Failure);
-        Assert.Empty(step.Facts);
+        Assert.True(step.Ok);
+        Assert.Single(step.Facts);
     }
 
     [Fact]

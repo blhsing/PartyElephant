@@ -143,11 +143,14 @@ public sealed class ResearchWriter(ISearchModel model, string lang)
         var seenUrls = new HashSet<string>(resultUrls.Select(UrlKey), StringComparer.Ordinal);
         foreach (var el in doc.RootElement.GetProperty("facts").EnumerateArray())
         {
-            string? Str(string n) => el.ValueKind == JsonValueKind.Object && el.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
-            var f = new ResearchFact((Str("text") ?? "").Trim(), Str("source_url")?.Trim(), ResearchTopics.Clean(Str("topic")), now, Str("date") is { } d && !d.Contains("unknown", StringComparison.OrdinalIgnoreCase) && d != "未知" ? d.Trim() : null);
+            string? Str(params string[] names) { foreach (var n in names) if (el.ValueKind == JsonValueKind.Object && el.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String) return v.GetString(); return null; }
+            var f = new ResearchFact((Str("text", "fact") ?? "").Trim(), Str("source_url", "sourceUrl", "url")?.Trim(), ResearchTopics.Clean(Str("topic")), now, Str("date", "source_date") is { } d && !d.Contains("unknown", StringComparison.OrdinalIgnoreCase) && d != "未知" ? d.Trim() : null);
             string? why = ToneFilter.Reject(f, lang, now);
             // the source must be a page the search itself returned: a made-up address is unverifiable
-            if (why is null && (seenUrls.Count == 0 || !seenUrls.Contains(UrlKey(f.SourceUrl!)))) why = "source not in the search results";
+            // a provider without built-in search (muse via the gateway strips the tool) returns no result pages:
+            // then a plausible https source the model itself cites is accepted, and the verifier judges it
+            if (why is null && seenUrls.Count > 0 && !seenUrls.Contains(UrlKey(f.SourceUrl!))) why = "source not in the search results";
+            if (why is null && seenUrls.Count == 0 && !PlausibleSource(f.SourceUrl)) why = "no source";
             if (why is null && facts.Any(g => Similarity.Same(g.Text, f.Text, lang == "en"))) why = "duplicate";
             if (why is null && facts.Count >= MaxFacts) why = "over the limit";
             if (why is not null) { dropped++; reasons.Add(why); continue; }
@@ -155,6 +158,10 @@ public sealed class ResearchWriter(ISearchModel model, string lang)
         }
         return (facts, dropped, reasons);
     }
+
+    public static bool PlausibleSource(string? url) =>
+        url is not null && Uri.TryCreate(url.Trim(), UriKind.Absolute, out var u)
+        && (u.Scheme == Uri.UriSchemeHttps || u.Scheme == Uri.UriSchemeHttp) && u.Host.Contains('.');
 
     /// <summary>An address without scheme case, "www.", fragment and trailing slash, for comparing a fact's source with the search results.</summary>
     public static string UrlKey(string url)
@@ -172,6 +179,13 @@ public static class SearchCall
     public static async Task<ModelReply> RunAsync(ISearchModel model, string system, string user, int maxTokens, int maxSearches, string? city, CancellationToken ct)
     {
         var reply = await model.SearchAsync(system, user, maxTokens, maxSearches, city, ct).ConfigureAwait(false);
+        // a streamed reply that failed mid-way (gateway cold VM: response.failed, ~2 s) is worth one retry
+        if (reply.Failure == ModelFailure.BadReply)
+        {
+            await Task.Delay(3000, ct).ConfigureAwait(false);
+            var again = await model.SearchAsync(system, user, maxTokens, maxSearches, city, ct).ConfigureAwait(false);
+            if (again.Ok || reply.Detail == "stream") reply = again;
+        }
         bool refused = reply is { Failure: ModelFailure.Server, Detail: "400" };
         bool noPages = reply.Ok && (reply.ResultUrls?.Count ?? 0) == 0;
         if ((refused || noPages) && model is HttpTextModel h && model.SlotId == SlotIds.Anthropic)

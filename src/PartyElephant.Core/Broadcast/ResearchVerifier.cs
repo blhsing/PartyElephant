@@ -64,7 +64,7 @@ public sealed class ResearchVerifier(ISearchModel model, string lang)
         if (sent.Count == 0) return new ResearchVerification([], ResearchFailure.Unsafe, ModelFailure.None, candidates.Count, 0, 0, 0);
         var reply = await SearchCall.RunAsync(model, _lang == "en" ? SystemEn : SystemZh, user, MaxTokens, MaxSearches, setup.City, ct).ConfigureAwait(false);
         // a checker that found no page at all has nothing to check against: no fact is confirmed
-        if (reply.Ok && (reply.ResultUrls?.Count ?? 0) == 0) return new ResearchVerification([], ResearchFailure.NotVerified, ModelFailure.None, candidates.Count, reply.Millis, reply.Searches, ResearchCost.Usd(reply));
+        // no search pages (provider without built-in search, e.g. muse): the verdicts still count, judged from the sources cited
         if (!reply.Ok) return new ResearchVerification([], reply.Failure == ModelFailure.BadReply ? ResearchFailure.NotVerified : ResearchFailure.Model, reply.Failure, candidates.Count, reply.Millis, reply.Searches, ResearchCost.Usd(reply));
         var keep = Verdicts(reply.Text!);
         double cost = ResearchCost.Usd(reply);
