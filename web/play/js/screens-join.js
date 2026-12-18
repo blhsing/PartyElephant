@@ -9,7 +9,7 @@ import { tmcSigninForm } from './tmcsignin.js';
 const heroTitle = () => h('div.hero-title', toyTitle(t('app.title'), getLang() === 'zh-TW' ? '' : 'latin'));
 
 // ---------------------------------------------------------------- sign-in popup → real browser
-export function browserUrl(withHint = true, keyInQuery = false) {
+export function browserUrl(withHint = true, keyInQuery = false, extra = null) {
   const base = env.dev ? location.origin + location.pathname : PUBLIC_URL;
   const q = new URLSearchParams();
   if (S.room) q.set('room', S.room);
@@ -19,6 +19,7 @@ export function browserUrl(withHint = true, keyInQuery = false) {
   // (never sent to a server); the Android intent:// link has to use a query parameter, because its own fragment is
   // the #Intent;…;end block. Either way the page consumes it on load and strips it from the address bar.
   if (withHint && keyInQuery) q.set('k', prefs.playerKey);
+  if (extra) for (const [k, v] of Object.entries(extra)) q.set(k, v);
   return base + '?' + q.toString() + (withHint && !keyInQuery ? '#k=' + prefs.playerKey : '');
 }
 /** Android: opens the default browser from the sign-in popup; falls back to the same https address. */
@@ -51,6 +52,9 @@ export function openBrowserSheet() {
     h('div.ticket.url', h('span.ticket-l', t('portal.address')), h('b.sel', shown), S.room && h('span.ticket-room', t('common.room'), ' ', h('b', S.room))),
     intent && h('a.btn.green.block', { href: intent, onclick: () => setTimeout(handoff, 400) }, icon('share'), h('span.lbl-wrap', h('span.lbl', t('portal.openNow')))),
     btn({ label: t('portal.copy'), icon: 'share', kind: 'cream', small: !!intent, onclick: async () => { toast((await copyText(browserUrl())) ? t('portal.copied') : t('portal.copyFailed')); } }),
+    h('p.fine', t('portal.altHint')),
+    btn({ label: t('portal.copyLight'), icon: 'share', kind: 'cream', small: true, onclick: async () => { toast((await copyText(browserUrl(true, false, { models: 'light' }))) ? t('portal.copied') : t('portal.copyFailed')); } }),
+    btn({ label: t('portal.copy2d'), icon: 'share', kind: 'cream', small: true, onclick: async () => { toast((await copyText(browserUrl(true, false, { no3d: '' }))) ? t('portal.copied') : t('portal.copyFailed')); } }),
     btn({ label: t('portal.switching'), kind: intent ? 'cream' : 'green', small: !!intent, onclick: () => { s.close(); handoff(); } }),
     h('p.fine', t('portal.keep')),
   ], { title: t('portal.title'), tab: 'ice' });
