@@ -67,6 +67,10 @@ public sealed class GiftPriceProviderTests : IDisposable
         var items = GiftPriceModel.ParseItems("""{"items":[{"nameZh":"杯子","nameEn":"Mug","quantity":1,"lowTwd":350,"highTwd":590,"confidence":0.9}]}""");
         Assert.Single(items!);
         Assert.Equal(350, items![0].LowTwd);
+        // a model that does not enforce the schema may answer nameZhTw (or variants) instead of nameZh
+        var tw = GiftPriceModel.ParseItems("""{"items":[{"nameZhTw":"\u6a02\u9ad8","nameEn":"LEGO","quantity":1,"lowTwd":600,"highTwd":899,"confidence":0.8},{"name_zh":"\u676f\u5b50","nameEn":"Mug","quantity":2,"lowTwd":100,"highTwd":200,"confidence":0.7}]}""");
+        Assert.Equal("\u6a02\u9ad8", tw![0].NameZh);
+        Assert.Equal("\u676f\u5b50", tw[1].NameZh);
         Assert.Null(GiftPriceModel.ParseItems("no json here"));
         string sse = "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"{\\\"items\\\":[]}\"}]}]}}\n";
         Assert.Equal("{\"items\":[]}", GiftPriceModel.ResponsesStreamText(sse));

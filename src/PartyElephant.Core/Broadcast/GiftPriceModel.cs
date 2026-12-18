@@ -92,7 +92,7 @@ public static class GiftPriceModel
             if (!doc.RootElement.TryGetProperty("items", out var arr) || arr.ValueKind != JsonValueKind.Array) return null;
             var items = new List<PriceCandidate>();
             foreach (var it in arr.EnumerateArray())
-                items.Add(new PriceCandidate(Str(it, "nameZh"), Str(it, "nameEn"), Int(it, "quantity") ?? 1,
+                items.Add(new PriceCandidate(NameZh(it), Str(it, "nameEn"), Int(it, "quantity") ?? 1,
                     Int(it, "lowTwd") ?? 0, Int(it, "highTwd") ?? 0,
                     it.TryGetProperty("confidence", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetDouble() : 0));
             return items;
@@ -152,6 +152,8 @@ public static class GiftPriceModel
         return sb.Length > 0 ? sb.ToString() : null;
     }
 
+    // Some models (the Muse path does not enforce the schema) answer nameZhTw instead of nameZh.
+    private static string? NameZh(JsonElement e) => Str(e, "nameZh") ?? Str(e, "nameZhTw") ?? Str(e, "nameZhTW") ?? Str(e, "name_zh");
     private static string? Str(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
     private static int? Int(JsonElement e, string k) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var i) ? i : null;
 }
