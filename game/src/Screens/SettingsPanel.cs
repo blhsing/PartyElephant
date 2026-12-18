@@ -24,11 +24,11 @@ public partial class SettingsPanel : ScrollContainer
     private Stepper _rounds = null!, _limit = null!, _steal = null!, _jump = null!, _bonus = null!;
     private CandyToggle _limitOn = null!, _we = null!, _music = null!, _sfx = null!, _comm = null!, _full = null!, _duck = null!;
     private CandySlider _musicVol = null!, _sfxVol = null!, _commVol = null!, _crowdVol = null!;
-    private Action<int> _modeSel = _ => { }, _scopeSel = _ => { }, _langSel = _ => { }, _labelSel = _ => { };
+    private Action<int> _modeSel = _ => { }, _scopeSel = _ => { }, _langSel = _ => { }, _labelSel = _ => { }, _bonusModeSel = _ => { };
     private LineEdit _ssid = null!, _pass = null!;
     private CandyButton _apply = null!;
     private Label _hotspotNote = null!, _roundsNote = null!;
-    private Control _stealRow = null!, _scopeRow = null!, _jumpRow = null!, _modeRow = null!, _pricesRow = null!, _bonusRow = null!;
+    private Control _stealRow = null!, _scopeRow = null!, _jumpRow = null!, _modeRow = null!, _pricesRow = null!, _bonusRow = null!, _bonusModeRow = null!;
     private CandyToggle _prices = null!;
     private int _lastLimit = 30, _lastTotal = 8;
     private CandyToggle _botsOn = null!;
@@ -240,6 +240,12 @@ public partial class SettingsPanel : ScrollContainer
         _bonus.Step += d => Change(x => x with { BonusGifts = Math.Clamp(x.BonusGifts + d, 0, GameSettings.MaxBonusGifts) });
         _bonusRow = Row(T("settings.bonusGifts"), _bonus);
         gR.AddChild(_bonusRow);
+        // how they are given away: weighted draw during the exchange, or cheapest gift first at the end
+        var (bonusModeRow, bonusModeSel) = Widgets.Segmented([T("settings.bonusWeighted"), T("settings.bonusLowest")], 0,
+            i => Change(x => x with { BonusMode = i == 0 ? BonusModes.Weighted : BonusModes.Lowest }), 24);
+        _bonusModeSel = bonusModeSel;
+        _bonusModeRow = Row(T("settings.bonusMode"), bonusModeRow);
+        gR.AddChild(_bonusModeRow);
 
         gL.AddChild(Kit.Spacer(0, 4));
         gL.AddChild(Section(T("settings.rally"), Pal.Tangerine, "star"));
@@ -750,7 +756,8 @@ public partial class SettingsPanel : ScrollContainer
         _we.SetOn(st.WhiteElephant);
         _we.Disabled = s.Phase is Phase.Podium or Phase.WhiteElephant or Phase.Finished;
         _prices.SetOn(st.GiftPrices);
-        foreach (var r in new[] { _stealRow, _scopeRow, _jumpRow, _pricesRow, _bonusRow }) r.Modulate = new Color(1, 1, 1, st.WhiteElephant ? 1 : 0.4f);
+        foreach (var r in new[] { _stealRow, _scopeRow, _jumpRow, _pricesRow, _bonusRow, _bonusModeRow }) r.Modulate = new Color(1, 1, 1, st.WhiteElephant && (r != _bonusModeRow || st.BonusGifts > 0) ? 1 : 0.4f);
+        _bonusModeSel(st.BonusMode == BonusModes.Lowest ? 1 : 0);
         _bonus.Text = st.BonusGifts == 0 ? T("common.off") : st.BonusGifts.ToString();
         _bonus.SetLimits(st.BonusGifts > 0, st.BonusGifts < GameSettings.MaxBonusGifts);
         _steal.Text = st.StealLimit.ToString();

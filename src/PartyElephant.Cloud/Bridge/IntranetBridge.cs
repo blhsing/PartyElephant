@@ -341,7 +341,7 @@ public static class IntranetBridgeExtensions
         if (string.IsNullOrEmpty(options.Key)) return services;
         services.AddSingleton(options);
         services.AddSingleton<IntranetBridge>();
-        foreach (var name in new[] { "directory", "tts" })
+        foreach (var name in new[] { "directory", "tts", "gateway" })
             services.AddHttpClient(name)
                 .ConfigurePrimaryHttpMessageHandler(sp => new BridgeHttpHandler(sp.GetRequiredService<IntranetBridge>(), name))
                 .SetHandlerLifetime(Timeout.InfiniteTimeSpan);

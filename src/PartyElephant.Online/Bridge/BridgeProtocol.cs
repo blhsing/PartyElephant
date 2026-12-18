@@ -25,6 +25,9 @@ public static class BridgeProtocol
     public const string DirectoryVerify = "/bridge/directory/verify";
     /// <summary>GET: DirectoryLookup <c>/directory/v1/health</c> (no credentials).</summary>
     public const string DirectoryHealth = "/bridge/directory/health";
+    /// <summary>POST: the model gateway's Responses API (gift price lookups; the agent adds <c>Authorization: Bearer {Gateway:Key}</c>
+    /// when one is configured on it, and calls the <c>Gateway:Url</c> configured there).</summary>
+    public const string GatewayResponses = "/bridge/gateway/responses";
     /// <summary>POST: Qwen3-TTS <c>/v1/audio/speech</c> (the agent adds <c>Authorization: Bearer {Tts:Key}</c>).</summary>
     public const string TtsSpeech = "/bridge/tts/speech";
     /// <summary>GET: Qwen3-TTS <c>/health</c> (no credentials; the admin health line's live check).</summary>
@@ -39,6 +42,8 @@ public static class BridgeProtocol
     /// <summary>Body limits (request, answer) per route.</summary>
     public const int MaxDirectoryRequest = 16 * 1024, MaxDirectoryAnswer = 256 * 1024;
     public const int MaxTtsRequest = 16 * 1024 * 1024, MaxTtsAnswer = 32 * 1024 * 1024;
+    /// <summary>Gift price: a <=1024 px JPEG as a data URI in, a small JSON answer (streamed) out.</summary>
+    public const int MaxGatewayRequest = 8 * 1024 * 1024, MaxGatewayAnswer = 4 * 1024 * 1024;
     /// <summary>Largest TV message relayed (a full view of every player).</summary>
     public const int MaxTvMessage = 4 * 1024 * 1024;
 
@@ -57,6 +62,7 @@ public static class BridgeProtocol
             "directory" when get && path.EndsWith("/directory/v1/health", StringComparison.OrdinalIgnoreCase) => DirectoryHealth,
             "tts" when post && path.EndsWith("/v1/audio/speech", StringComparison.OrdinalIgnoreCase) => TtsSpeech,
             "tts" when get && path.EndsWith("/health", StringComparison.OrdinalIgnoreCase) => TtsHealth,
+            "gateway" when post && path.EndsWith("/responses", StringComparison.OrdinalIgnoreCase) => GatewayResponses,
             _ => null,
         };
     }

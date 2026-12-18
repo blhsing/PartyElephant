@@ -163,6 +163,11 @@ public sealed class WhiteElephantState
     /// <summary>The weights the current draw was made with (shown as odds during the reveal; the winner is
     /// already out of BonusEligible by then, so they are kept here).</summary>
     public Dictionary<int, double> BonusDrawWeights { get; set; } = new();
+    /// <summary>Lowest mode: exchanged-gift price midpoints the current pick was made with (-1 = no usable
+    /// estimate), shown as the ranking during the reveal.</summary>
+    public Dictionary<int, double> BonusDrawPrices { get; set; } = new();
+    /// <summary>Lowest mode: players the host passed over (cancelled their bonus photo); not picked again.</summary>
+    public List<int> BonusPassed { get; set; } = [];
     /// <summary>Gift prices are off for this game although the setting is on (the start-up self-test failed:
     /// "selfTest"); the host retries with `giftPriceRetry` or by switching the setting off and on.</summary>
     public string? PriceOff { get; set; }

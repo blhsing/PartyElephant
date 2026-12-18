@@ -120,7 +120,11 @@ public sealed record WhiteElephantView(
     /// <summary>Seconds left in the draw reveal.</summary>
     double? BonusSecondsLeft = null,
     /// <summary>Draw weights by player id (during the reveal: the odds everyone had).</summary>
-    IReadOnlyDictionary<int, double>? BonusWeights = null);
+    IReadOnlyDictionary<int, double>? BonusWeights = null,
+    /// <summary>Bonus distribution mode (BonusModes): "weighted" or "lowest".</summary>
+    string BonusMode = BonusModes.Weighted,
+    /// <summary>Lowest mode, during the reveal: exchanged-gift price midpoints by player id (-1 = none).</summary>
+    IReadOnlyDictionary<int, double>? BonusPrices = null);
 
 public sealed record SessionView(
     /// <summary>Increments on every state change.</summary>

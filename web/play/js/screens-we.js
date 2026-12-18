@@ -104,6 +104,22 @@ export function weScreen() {
   }
   function bonusCard(w) {
     const winner = w.bonusWinnerId;
+    if (w.bonusMode === 'lowest') {
+      if (winner == null) return ['bonus', t('we.bonusTitle'), 'gold', [h('p.lead', t('we.bonusWaiting'))]];
+      const prices = w.bonusPrices || {};
+      const rows = Object.entries(prices)
+        .map(([id, p]) => [Number(id), p])
+        .sort((a, b) => (a[1] < 0 ? Infinity : a[1]) - (b[1] < 0 ? Infinity : b[1]))
+        .map(([id, p]) => h('div.bonus-odds-row' + (id === winner ? '.won' : '') + (isMe(id) ? '.me' : ''),
+          avOf(id, 28), h('b.name', nameOf(id)),
+          h('em', p < 0 ? t('we.bonusNoPrice') : 'NT$' + Math.round(p).toLocaleString())));
+      return ['bonus', t('we.bonusTitle'), 'gold', [
+        h('div.turn-who', who(winner, 56), h('span', t(isMe(winner) ? 'we.bonusYou' : 'we.bonusWinner', { name: nameOf(winner) }))),
+        h('p.small', t('we.bonusLowest')),
+        h('div.bonus-odds', rows),
+        w.bonusRemaining > 0 && h('p.small', t('we.bonusLeft', { n: w.bonusRemaining })),
+      ]];
+    }
     const weights = w.bonusWeights || {};
     const total = Object.values(weights).reduce((a, b) => a + b, 0) || 1;
     const rows = Object.entries(weights)
@@ -183,7 +199,7 @@ export function weScreen() {
         lastTurnKey = turnKey;
       }
       const s = JSON.stringify([w.turn, w.currentPlayerId, w.nextInLineId, w.jumpEligible, w.jumpedBy, w.canUnwrap, (w.stealable || []).length, w.wrapped, w.retakeGiftId,
-        w.bonusWinnerId, w.bonusPending, w.bonusRemaining, w.bonusWeights,
+        w.bonusWinnerId, w.bonusPending, w.bonusRemaining, w.bonusWeights, w.bonusMode, w.bonusPrices,
         S.wePick, S.jumpResult, getLang(), (w.gifts || []).filter((g) => isMe(g.ownerId)).map((g) => g.number)]);
       if (s !== sSig) {
         sSig = s;

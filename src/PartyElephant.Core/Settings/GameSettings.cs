@@ -39,6 +39,11 @@ public sealed record GameSettings
     /// white elephant exchange, on top of the exchanged gifts. 0 = off (default). One per player at most;
     /// the odds favour worse-ranked players and cheaper current gifts. Host menu setting.</summary>
     public int BonusGifts { get; init; }
+    /// <summary>How bonus gifts are given away (BonusModes): "weighted" (default) draws during the exchange
+    /// with odds favouring worse rank / cheaper gift; "lowest" waits until the exchange ends, then the
+    /// holders of the cheapest exchanged gifts (AI estimate) take them in order, cheapest first.
+    /// Host menu setting.</summary>
+    public string BonusMode { get; init; } = BonusModes.Weighted;
     /// <summary>White elephant: AI price estimates of the unwrapped gifts on the TV and the phones (on by default; docs/GIFT_PRICE_PLAN.md).</summary>
     public bool GiftPrices { get; init; } = true;
     /// <summary>Codex model of the price lookups (this laptop's preference).</summary>
@@ -179,6 +184,7 @@ public sealed record GameSettings
             StealLimit = Math.Clamp(StealLimit, 0, MaxStealLimit),
             JumpInSeconds = Math.Clamp(JumpInSeconds, 0, 60),
             BonusGifts = Math.Clamp(BonusGifts, 0, MaxBonusGifts),
+            BonusMode = BonusModes.IsKnown(BonusMode) ? BonusMode : BonusModes.Weighted,
             GiftPriceModel = string.IsNullOrWhiteSpace(GiftPriceModel) || GiftPriceModel.Trim().Length > 64 || GiftPriceModel.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_'))
                 ? DefaultGiftPriceModel : GiftPriceModel.Trim(),
             GiftPriceEffort = GiftPriceEffort is "minimal" or "low" or "medium" or "high" ? GiftPriceEffort : DefaultGiftPriceEffort,
@@ -253,4 +259,15 @@ public sealed record GameSettings
     /// <summary>Value equality including the array/dictionary members.</summary>
     public bool SameAs(GameSettings? other) =>
         other is not null && CoreJson.Serialize(this) == CoreJson.Serialize(other);
+}
+
+/// <summary>Bonus gift distribution modes (GameSettings.BonusMode).</summary>
+public static class BonusModes
+{
+    /// <summary>Weighted draw spread over the exchange (option 1, default).</summary>
+    public const string Weighted = "weighted";
+    /// <summary>After the exchange, cheapest exchanged gift first (option 4).</summary>
+    public const string Lowest = "lowest";
+    public static readonly string[] All = [Weighted, Lowest];
+    public static bool IsKnown(string? mode) => mode is Weighted or Lowest;
 }

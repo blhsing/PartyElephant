@@ -6,11 +6,11 @@ namespace PartyElephant.Tests;
 public class CoreBonusSackTests
 {
     /// <summary>P0 best … P(n-1) worst; white elephant order is P(n-1) … P0.</summary>
-    private static (Session s, List<PlayerState> p) AtWhiteElephant(int n = 6, int bonus = 2)
+    private static (Session s, List<PlayerState> p) AtWhiteElephant(int n = 6, int bonus = 2, string mode = BonusModes.Weighted)
     {
         var opt = CoreKit.Options(onCreate: g => g.FixedPlace = id => id);
         var s = CoreKit.NewSession(options: opt,
-            settings: CoreKit.Settings(1) with { WhiteElephant = true, BonusGifts = bonus });
+            settings: CoreKit.Settings(1) with { WhiteElephant = true, BonusGifts = bonus, BonusMode = mode });
         var p = Enumerable.Range(0, n).Select(i => s.Join("P" + i)).ToList();
         s.Start();
         s.PlayRound();
@@ -216,5 +216,104 @@ public class CoreBonusSackTests
         UnwrapCurrent(s);
         Assert.Equal(Phase.Finished, s.Phase);
         Assert.DoesNotContain(We(s).Gifts, g => g.Bonus);
+    }
+
+    // ---------------------------------------------------------------- lowest mode (option 4)
+
+    /// <summary>Unwraps for everyone, pricing each gift as it lands; prices[i] is what P(i) ends up holding
+    /// (turn order is worst first, nobody steals).</summary>
+    private static void UnwrapAllPriced(Session s, IReadOnlyList<PlayerState> p, params int[] prices)
+    {
+        var we = We(s);
+        for (int k = 0; k < p.Count; k++)
+        {
+            int cur = we.Current!.Value;
+            UnwrapCurrent(s);
+            var g = we.Gifts.Last(x => !x.Bonus);
+            int owner = p.ToList().FindIndex(x => x.Id == cur);
+            Assert.True(s.SetGiftPrice(g.Id, g.PriceShot, new GiftPrice([], prices[owner], prices[owner], 0)));
+        }
+        s.Tick(); // the pick waits for the last estimate, then lands
+    }
+
+    [Fact]
+    public void Lowest_mode_waits_for_the_end_then_cheapest_first()
+    {
+        var (s, p) = AtWhiteElephant(n: 4, bonus: 2, mode: BonusModes.Lowest);
+        // No drops during the exchange, however many unwraps.
+        UnwrapAllPriced(s, p, 900, 100, 500, 300); // P1 cheapest, then P3
+        Assert.Equal(WeTurnState.BonusDraw, We(s).Turn);
+        Assert.Equal(p[1].Id, We(s).BonusWinnerId);
+        var view = s.GetWhiteElephantView()!;
+        Assert.Equal(BonusModes.Lowest, view.BonusMode);
+        Assert.Equal(100, view.BonusPrices![p[1].Id]);
+        Assert.Equal(p[1].Id, SettleBonus(s));
+        Assert.Equal(WeTurnState.BonusDraw, We(s).Turn);
+        Assert.Equal(p[3].Id, We(s).BonusWinnerId); // next cheapest, one per player
+        Assert.Equal(p[3].Id, SettleBonus(s));
+        Assert.Equal(Phase.Finished, s.Phase);
+        Assert.Equal(2, We(s).Gifts.Count(g => g.Bonus));
+    }
+
+    [Fact]
+    public void Lowest_mode_waits_for_pending_estimates()
+    {
+        var (s, p) = AtWhiteElephant(n: 3, bonus: 1, mode: BonusModes.Lowest);
+        var we = We(s);
+        // Everyone unwraps; the last gift's lookup is still in flight when the exchange ends.
+        for (int k = 0; k < 3; k++)
+        {
+            UnwrapCurrent(s);
+            var g = we.Gifts.Last(x => !x.Bonus);
+            if (k < 2) Assert.True(s.SetGiftPrice(g.Id, g.PriceShot, new GiftPrice([], 500, 500, 0)));
+            else Assert.True(s.MarkGiftPricePending(g.Id, g.PriceShot));
+        }
+        Assert.Equal(Phase.WhiteElephant, s.Phase);
+        Assert.Equal(WeTurnState.BonusDraw, we.Turn);
+        Assert.Null(we.BonusWinnerId); // waiting, not picked yet
+        var last = we.Gifts.Last(x => !x.Bonus);
+        Assert.True(s.SetGiftPrice(last.Id, last.PriceShot, new GiftPrice([], 50, 50, 0)));
+        s.Tick();
+        Assert.Equal(last.OwnerId, we.BonusWinnerId); // cheapest once its estimate lands
+        SettleBonus(s);
+        Assert.Equal(Phase.Finished, s.Phase);
+    }
+
+    [Fact]
+    public void Lowest_mode_host_cancel_passes_that_player()
+    {
+        var (s, p) = AtWhiteElephant(n: 3, bonus: 1, mode: BonusModes.Lowest);
+        UnwrapAllPriced(s, p, 900, 100, 500);
+        Assert.Equal(p[1].Id, We(s).BonusWinnerId);
+        Assert.True(s.WeCancelTurn()); // skip the reveal
+        Assert.True(s.WeCancelTurn()); // cancel the photo: P1 is passed, next cheapest is picked
+        Assert.Equal(WeTurnState.BonusDraw, We(s).Turn);
+        Assert.Equal(p[2].Id, We(s).BonusWinnerId);
+        Assert.Equal(p[2].Id, SettleBonus(s));
+        Assert.Equal(Phase.Finished, s.Phase);
+    }
+
+    [Fact]
+    public void Lowest_mode_without_prices_falls_back_to_worse_rank()
+    {
+        var opt = CoreKit.Options(onCreate: g => g.FixedPlace = id => id);
+        var s = CoreKit.NewSession(options: opt,
+            settings: CoreKit.Settings(1) with { WhiteElephant = true, BonusGifts = 1, BonusMode = BonusModes.Lowest, GiftPrices = false });
+        var p = Enumerable.Range(0, 3).Select(i => s.Join("P" + i)).ToList();
+        s.Start(); s.PlayRound(); s.Next(); s.Next();
+        Assert.Equal(Phase.WhiteElephant, s.Phase);
+        UnwrapCurrent(s); UnwrapCurrent(s); UnwrapCurrent(s);
+        Assert.Equal(WeTurnState.BonusDraw, We(s).Turn);
+        Assert.Equal(p[2].Id, We(s).BonusWinnerId); // worst-ranked
+        SettleBonus(s);
+        Assert.Equal(Phase.Finished, s.Phase);
+    }
+
+    [Fact]
+    public void Bonus_mode_setting_is_normalized()
+    {
+        Assert.Equal(BonusModes.Weighted, (new GameSettings { BonusMode = "bogus" }).Normalized().BonusMode);
+        Assert.Equal(BonusModes.Lowest, (new GameSettings { BonusMode = BonusModes.Lowest }).Normalized().BonusMode);
+        Assert.Equal(BonusModes.Weighted, new GameSettings().BonusMode);
     }
 }

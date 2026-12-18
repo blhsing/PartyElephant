@@ -240,7 +240,7 @@ public partial class WhiteElephantScreen : PeScreen
 
     private void BuildBanner(SessionView s, WhiteElephantView we)
     {
-        string sig = $"{we.CurrentPlayerId}|{we.Turn}|{we.NextInLineId}|{we.JumpedBy}|{we.RetakeGiftId}|{we.CanUnwrap}|{we.BonusWinnerId}|{we.BonusPending}|{I18n.Language}|{s.Players.Count}";
+        string sig = $"{we.CurrentPlayerId}|{we.Turn}|{we.NextInLineId}|{we.JumpedBy}|{we.RetakeGiftId}|{we.CanUnwrap}|{we.BonusWinnerId}|{we.BonusPending}|{we.BonusMode}|{I18n.Language}|{s.Players.Count}";
         if (sig == _bannerSig) return;
         _bannerSig = sig;
         Kit.Clear(_bannerRow);
@@ -260,9 +260,15 @@ public partial class WhiteElephantScreen : PeScreen
                 line2 = we.JumpedBy == who && we.JumpedOver is { } over ? T("we.jumped", ("name", p?.Name ?? "?")) + "  " + T(we.CanUnwrap ? "we.choose" : "we.mustSteal")
                     : T(we.CanUnwrap ? "we.choose" : "we.mustSteal");
                 break;
+            case WeTurnState.BonusDraw when we.BonusWinnerId is null:
+                line1 = T("we.bonusTitle");
+                line2 = T("we.bonusWaiting");
+                icon = "star"; iconColor = Pal.Gold;
+                break;
             case WeTurnState.BonusDraw:
                 line1 = T("we.bonusTitle");
-                line2 = T("we.bonusWinner", ("name", p?.Name ?? "?")) + "  " + T("we.bonusHint");
+                line2 = T("we.bonusWinner", ("name", p?.Name ?? "?")) + "  "
+                    + T(we.BonusMode == BonusModes.Lowest ? "we.bonusLowestHint" : "we.bonusHint");
                 icon = "star"; iconColor = Pal.Gold;
                 break;
             case WeTurnState.AwaitingPhoto when we.BonusPending:

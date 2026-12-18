@@ -226,6 +226,8 @@ public sealed class GiftPriceQueue : IDisposable
 
     public event Action<PriceJobResult>? Completed;
     public IGiftPricer Pricer => _pricer;
+    /// <summary>The host menu's gift price settings, when the configured pricer is in use.</summary>
+    public PartyElephant.Core.Broadcast.GiftPriceSettings? Settings => (_pricer as ConfiguredGiftPricer)?.Settings;
 
     /// <param name="root">Folder for the images, the Codex working folder, the cache and the live log (data\gift-price).</param>
     public GiftPriceQueue(IGiftPricer pricer, PhotoStore photos, string root, ILogger log, int concurrency = 2)

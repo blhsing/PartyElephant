@@ -42,6 +42,9 @@ public sealed record EndpointConfig
     public EndpointSlot Anthropic { get; init; } = new() { Address = "https://api.anthropic.com/v1", Model = "claude-haiku-5-5", Reasoning = "off" };
     public EndpointSlot OpenAi { get; init; } = new() { Address = "https://api.openai.com/v1", Model = "gpt-6-luna", Reasoning = "low" };
     public EndpointSlot Gpu { get; init; } = new() { Reasoning = "off" };
+    /// <summary>How gift price estimates are looked up (docs/GIFT_PRICE_PLAN.md): the Codex harness on this machine, one of the
+    /// text slots above, or the online service (which reaches the model gateway on the intranet through the bridge).</summary>
+    public GiftPriceSettings GiftPrice { get; init; } = new();
     /// <summary>Slot that writes banter (plan decision 15: gpt-6-luna at low effort).</summary>
     public string BanterSlot { get; init; } = SlotIds.OpenAi;
     /// <summary>Slot that does research (decision 15: Haiku 5.5 with web search).</summary>
@@ -89,10 +92,37 @@ public sealed record EndpointConfig
             Anthropic = Fix(Anthropic, "off", false),
             OpenAi = Fix(OpenAi, "low", false),
             Gpu = Fix(Gpu, "off", true),
+            GiftPrice = (GiftPrice ?? new GiftPriceSettings()).Normalized(),
             BanterSlot = SlotIds.IsText(BanterSlot) ? BanterSlot : SlotIds.OpenAi,
             ResearchSlot = SlotIds.IsText(ResearchSlot) ? ResearchSlot : SlotIds.Anthropic,
         };
     }
+}
+
+/// <summary>Where a gift price lookup runs: "codex" (the Codex SDK harness on the party laptop, the original path),
+/// "openai" / "anthropic" (that endpoint slot's address and key, direct from the laptop), or "online" (the Party Elephant
+/// online service's host API, which calls the model gateway configured on that service; the laptop needs only its host key).</summary>
+public static class GiftPriceProviders
+{
+    public const string Codex = "codex", Online = "online";
+    public static readonly string[] All = [Codex, SlotIds.OpenAi, SlotIds.Anthropic, Online];
+    public static bool IsValid(string? id) => id is Codex or Online || SlotIds.IsText(id);
+}
+
+/// <summary>Gift price lookup settings (model settings in the host menu; saved in endpoints.json).</summary>
+public sealed record GiftPriceSettings
+{
+    public string Provider { get; init; } = GiftPriceProviders.Codex;
+    public string Model { get; init; } = GameSettings.DefaultGiftPriceModel;
+    public string Effort { get; init; } = GameSettings.DefaultGiftPriceEffort;
+
+    public GiftPriceSettings Normalized() => this with
+    {
+        Provider = GiftPriceProviders.IsValid(Provider?.Trim().ToLowerInvariant()) ? Provider!.Trim().ToLowerInvariant() : GiftPriceProviders.Codex,
+        Model = string.IsNullOrWhiteSpace(Model) || Model.Trim().Length > 64 || Model.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_'))
+            ? GameSettings.DefaultGiftPriceModel : Model.Trim(),
+        Effort = Effort is "minimal" or "low" or "medium" or "high" ? Effort : GameSettings.DefaultGiftPriceEffort,
+    };
 }
 
 /// <summary>Turns the typed address into a base URI. A key is only ever sent over https, or to this computer.</summary>

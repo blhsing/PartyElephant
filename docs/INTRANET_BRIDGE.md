@@ -32,6 +32,13 @@ aiservices: PartyElephantOnline (Online:Mode=bridge)                        Azur
   |---|---|---|---|
   | Directory | 16 KB | 256 KB | 20 s |
   | TTS | 16 MB (reference clips) | 32 MB | 180 s, waiting for a slot included |
+| Gateway | 8 MB | 4 MB | 120 s, waiting for a slot included (2 at a time) |
+
+- **Model gateway (gift prices):** `POST /bridge/gateway/responses` forwards to the `Gateway:Url` configured in the agent's
+  secrets.json (plus `Gateway:Key` as Bearer when set; unset URL = route answers notConfigured). Azure reaches it through the
+  named client "gateway"; the party laptop asks `POST /api/online/host/gift-price` (host key) and never sees the gateway.
+  The provider is chosen in the host menu's model settings (endpoints.json `giftPrice`: codex / openai / anthropic / online,
+  model, effort); nothing about a particular installation's gateway is in the code.
 
   At most `Bridge:TtsConcurrency` (2) TTS calls go to aiml03 at once.
 - **No proxy to the intranet:** the agent calls DirectoryLookup and TTS with `UseProxy=false`. aiservices has a machine-wide squid proxy in its environment variables, and it 403s intranet addresses.

@@ -123,7 +123,9 @@ public sealed partial class Session
             BonusWinnerId: we.BonusWinnerId,
             BonusPending: we.BonusPending,
             BonusSecondsLeft: we.Turn == WeTurnState.BonusDraw ? we.BonusTicks / (double)SessionOptions.TickRate : null,
-            BonusWeights: we.Turn == WeTurnState.BonusDraw ? new Dictionary<int, double>(we.BonusDrawWeights) : null);
+            BonusWeights: we.Turn == WeTurnState.BonusDraw ? new Dictionary<int, double>(we.BonusDrawWeights) : null,
+            BonusMode: State.Settings.BonusMode,
+            BonusPrices: we.Turn == WeTurnState.BonusDraw ? new Dictionary<int, double>(we.BonusDrawPrices) : null);
     }
 
     /// <summary>History record of this game (complete once the phase is Finished).</summary>

@@ -23,11 +23,19 @@ public sealed partial class GameHost
         }
     }
 
-    private static GiftPriceQueue CreatePricer(ServerOptions options, DataStore data, PhotoStore photos, ILogger log)
+    private GiftPriceQueue CreatePricer(ServerOptions options, DataStore data, PhotoStore photos, ILogger log)
     {
         string root = Path.Combine(data.Root, "gift-price");
-        IGiftPricer pricer = options.FakePrices ? new FakeGiftPricer() : NodeGiftPricer.Locate(options, Path.Combine(root, "work"), log);
-        if (pricer is NodeGiftPricer n) log.LogInformation("Gift prices: node {Node}, script {Script}, codex {Codex}", n.Node ?? "-", n.Script ?? "-", n.CodexExe() ?? "-");
+        if (options.FakePrices) return new GiftPriceQueue(new FakeGiftPricer(), photos, root, log);
+        var codex = NodeGiftPricer.Locate(options, Path.Combine(root, "work"), log);
+        log.LogInformation("Gift prices: node {Node}, script {Script}, codex {Codex}", codex.Node ?? "-", codex.Script ?? "-", codex.CodexExe() ?? "-");
+        // the provider is the host menu's model settings (endpoints.json beside settings.json), re-read per lookup
+        var store = new PartyElephant.Core.Broadcast.EndpointStore(Path.Combine(data.Root, "endpoints.json"),
+            new PartyElephant.Core.Broadcast.DpapiKeyProtector());
+        var pricer = new ConfiguredGiftPricer(store, codex,
+            () => Session.Settings.EffectiveOnlineServiceUrl, () => HostKey?.Get(), log);
+        log.LogInformation("Gift prices provider {Provider} model {Model} effort {Effort}",
+            store.Config.GiftPrice.Provider, store.Config.GiftPrice.Model, store.Config.GiftPrice.Effort);
         return new GiftPriceQueue(pricer, photos, root, log);
     }
 
@@ -39,8 +47,9 @@ public sealed partial class GameHost
         if (g is null) return;
         _pricer.Cancel(giftId);
         Session.MarkGiftPricePending(giftId, g.PriceShot);
-        var s = Session.Settings;
-        _pricer.Enqueue(giftId, g.PriceShot, s.GiftPriceModel, s.GiftPriceEffort, Session.State.GameId);
+        // model and effort from the host menu's model settings when the configured pricer is in use (cache key included)
+        var s = _pricer.Settings;
+        _pricer.Enqueue(giftId, g.PriceShot, s?.Model ?? Session.Settings.GiftPriceModel, s?.Effort ?? Session.Settings.GiftPriceEffort, Session.State.GameId);
     }
 
     /// <summary>Queue every gift of this game that has no price yet (in unwrap order): after a restore, when the host

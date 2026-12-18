@@ -145,6 +145,22 @@ public static class OnlineApi
             return added == 0 ? Results.Json(new { ok = true, added, duplicate = true }, statusCode: 409) : Results.Ok(new { ok = true, added });
         });
 
+        // gift price lookup for the party laptop: the photo (base64 JPEG) to the model gateway, the items back
+        hostApi.MapPost("/gift-price", async (HttpContext http, GatewayGiftPrice gateway, CancellationToken ct) =>
+        {
+            JsonElement body;
+            try { body = await JsonSerializer.DeserializeAsync<JsonElement>(http.Request.Body, cancellationToken: ct); }
+            catch (JsonException) { return Error(400, "invalid"); }
+            string? Str(string k) => body.ValueKind == JsonValueKind.Object && body.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            var settings = new PartyElephant.Core.Broadcast.GiftPriceSettings { Model = Str("model") ?? "", Effort = Str("effort") ?? "" }.Normalized();
+            var image = Str("image");
+            if (image is null || image.Length is 0 or > 6 * 1024 * 1024) return Error(400, "invalid");
+            var r = await gateway.PriceAsync(settings.Model, settings.Effort, image, ct);
+            return r.Ok
+                ? Results.Ok(new { ok = true, model = settings.Model, items = r.Items.Select(i => new { nameZh = i.NameZh, nameEn = i.NameEn, quantity = i.Quantity, lowTwd = i.LowTwd, highTwd = i.HighTwd, confidence = i.Confidence }) })
+                : Error(r.Status, r.Error ?? "gateway");
+        });
+
         hostApi.MapPost("/auth/verify", async (HttpContext http, Credentials input, IDirectoryClient directory, SignInThrottle throttle,
             PlayerStore store, CancellationToken ct) =>
         {

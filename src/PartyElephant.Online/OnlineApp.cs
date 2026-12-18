@@ -57,6 +57,9 @@ public static class OnlineApp
             services.AddHttpClient(DirectoryClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { UseProxy = false });
             services.AddHttpClient(PartyElephant.Online.Hosts.HostsOptions.TtsHttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
                 new SocketsHttpHandler { UseProxy = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
+            // the model gateway (gift prices): direct on the intranet, never through the machine's proxy
+            services.AddHttpClient(Api.GatewayGiftPrice.HttpClientName).ConfigurePrimaryHttpMessageHandler(() =>
+                new SocketsHttpHandler { UseProxy = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) });
         }
         services.AddSingleton(sp =>
         {
@@ -77,6 +80,7 @@ public static class OnlineApp
         services.AddSingleton<IOnlineHealthProbe>(sp => sp.GetRequiredService<StoreSnapshots>());
         if (DevDirectory.From(config, env) is { } dev) services.TryAddSingleton<IDirectoryClient>(dev);
         services.TryAddSingleton<IDirectoryClient, DirectoryClient>();
+        services.AddSingleton<Api.GatewayGiftPrice>();
         services.AddSingleton<TmcAuth>();
         services.AddSingleton<SignInThrottle>();
         // the online hosts (Hosts/ project); Hosts:Enabled=false runs without them (tests)

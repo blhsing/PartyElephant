@@ -24,6 +24,9 @@ public sealed class BridgeAgentOptions
     /// <summary>TTS requests in flight to aiml03 at once (a shared production service: the rest wait).</summary>
     public int TtsConcurrency { get; set; } = 2;
     public double DirectoryTimeoutSeconds { get; set; } = 20;
+    /// <summary>Model gateway calls in flight at once (gift price lookups).</summary>
+    public int GatewayConcurrency { get; set; } = 2;
+    public double GatewayTimeoutSeconds { get; set; } = 120;
     /// <summary>A TTS request (waiting for its turn included) ends after this long.</summary>
     public double TtsTimeoutSeconds { get; set; } = 180;
     /// <summary>Serve the intranet TV broadcast view (http://aiservices/PartyElephant/) fed from Azure.</summary>
@@ -119,8 +122,8 @@ public sealed class BridgeProxy
 {
     private readonly HttpClient _http;
     private readonly byte[]? _linkKey;
-    private readonly string? _directoryBase, _directoryKey, _ttsBase, _ttsKey;
-    private readonly SemaphoreSlim _ttsGate;
+    private readonly string? _directoryBase, _directoryKey, _ttsBase, _ttsKey, _gatewayBase, _gatewayKey;
+    private readonly SemaphoreSlim _ttsGate, _gatewayGate;
     private readonly BridgeAgentOptions _options;
     private readonly TvRelay _relay;
     private readonly ILogger _log;
@@ -142,7 +145,12 @@ public sealed class BridgeProxy
         var tts = config["Tts:Url"] is { Length: > 0 } tu ? tu : PartyElephant.Online.Hosts.HostsOptions.DefaultTtsUrl;
         _ttsBase = tts.TrimEnd('/') + "/";
         _ttsKey = config["Tts:Key"] is { Length: > 0 } tk ? tk : null;
+        // the model gateway (gift prices): Gateway:Url / Gateway:Key from this installation's secrets.json; unset = route off
+        var gateway = config["Gateway:Url"] is { Length: > 0 } gu ? gu.Trim() : null;
+        _gatewayBase = gateway is null ? null : gateway.TrimEnd('/') + "/";
+        _gatewayKey = config["Gateway:Key"] is { Length: > 0 } gk ? gk : null;
         _ttsGate = new SemaphoreSlim(Math.Clamp(_options.TtsConcurrency, 1, 8));
+        _gatewayGate = new SemaphoreSlim(Math.Clamp(_options.GatewayConcurrency, 1, 8));
         // DIRECT: aiservices' machine-wide proxy (environment variables) refuses intranet addresses
         _http = new HttpClient(new SocketsHttpHandler
         {
@@ -168,6 +176,7 @@ public sealed class BridgeProxy
         lastError = _lastError,
         directory = _directoryKey is not null,
         tts = _ttsKey is not null,
+        gateway = _gatewayBase is not null,
         tv = _relay.Summary(),
     };
 
@@ -202,8 +211,12 @@ public sealed class BridgeProxy
             case BridgeProtocol.TtsHealth when HttpMethods.IsGet(method):
                 await ForwardAsync(ctx, _ttsBase, "health", null, false, 0, BridgeProtocol.MaxDirectoryAnswer, 10, null, "tts");
                 return;
+            case BridgeProtocol.GatewayResponses when HttpMethods.IsPost(method):
+                await ForwardAsync(ctx, _gatewayBase, "responses", _gatewayKey, _gatewayKey is not null, BridgeProtocol.MaxGatewayRequest, BridgeProtocol.MaxGatewayAnswer,
+                    _options.GatewayTimeoutSeconds, _gatewayGate, "gateway");
+                return;
             case BridgeProtocol.Ping when HttpMethods.IsGet(method):
-                await ctx.Response.WriteAsJsonAsync(new { ok = true, directory = _directoryKey is not null, tts = _ttsKey is not null, lastError = _lastError, tv = _relay.Summary() });
+                await ctx.Response.WriteAsJsonAsync(new { ok = true, directory = _directoryKey is not null, tts = _ttsKey is not null, gateway = _gatewayBase is not null, lastError = _lastError, tv = _relay.Summary() });
                 return;
             case BridgeProtocol.TvControl when _options.TvRelay && ctx.WebSockets.IsWebSocketRequest:
                 await _relay.ControlAsync(ctx);

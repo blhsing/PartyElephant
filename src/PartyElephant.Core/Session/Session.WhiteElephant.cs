@@ -61,6 +61,7 @@ public sealed partial class Session
         if (we.Queue.Count == 0)
         {
             if (BonusDue(endOfExchange: true)) { StartBonusDraw(); return; }
+            if (BonusWaitingForPrices()) { StartBonusWait(); return; }
             we.Turn = WeTurnState.Done;
             Emit("whiteElephantDone");
             if (State.Phase == Phase.WhiteElephant) FinishGame();
@@ -111,6 +112,14 @@ public sealed partial class Session
         if (we is null) return;
         if (we.Turn == WeTurnState.BonusDraw)
         {
+            if (we.BonusWinnerId is null)
+            {
+                // Lowest mode, exchange over, price estimates still landing: pick as soon as they settle
+                // (or when the wait runs out, with whatever estimates there are).
+                if (!BonusWaitingForPrices() || --we.BonusTicks <= 0) StartBonusDraw();
+                else if (we.BonusTicks % SessionOptions.TickRate == 0) Touch();
+                return;
+            }
             if (--we.BonusTicks <= 0) { BeginBonusPhoto(); return; }
             if (we.BonusTicks % SessionOptions.TickRate == 0) Touch();
             return;
@@ -247,6 +256,7 @@ public sealed partial class Session
             we.BonusPending = false;
             we.BonusWinnerId = null;
             we.BonusDrawWeights.Clear();
+            we.BonusDrawPrices.Clear();
             ContinueAfterBonus();
         }
         else if (BonusDue()) StartBonusDraw();
@@ -370,11 +380,18 @@ public sealed partial class Session
     {
         var we = State.WhiteElephant;
         if (State.Phase == Phase.WhiteElephant && we?.Turn == WeTurnState.JumpWindow) return WeSkipCountdown();
-        if (State.Phase == Phase.WhiteElephant && we?.Turn == WeTurnState.BonusDraw) { BeginBonusPhoto(); return true; }
+        if (State.Phase == Phase.WhiteElephant && we?.Turn == WeTurnState.BonusDraw)
+        {
+            // Waiting for price estimates (lowest mode): the host forces the pick with what there is.
+            if (we.BonusWinnerId is null) StartBonusDraw(); else BeginBonusPhoto();
+            return true;
+        }
         if (State.Phase == Phase.WhiteElephant && we is { Turn: WeTurnState.AwaitingPhoto, BonusPending: true })
         {
-            ReturnBonusToSack();
-            we.BonusHoldUntilUnwraps = we.Gifts.Count(g => !g.Bonus) + 1; // not redrawn at once
+            // Lowest mode is deterministic: a cancelled pick passes that player, or they would be picked again.
+            ReturnBonusToSack(passed: State.Settings.BonusMode == BonusModes.Lowest);
+            if (State.Settings.BonusMode != BonusModes.Lowest)
+                we.BonusHoldUntilUnwraps = we.Gifts.Count(g => !g.Bonus) + 1; // not redrawn at once
             ContinueAfterBonus();
             return true;
         }
@@ -410,12 +427,56 @@ public sealed partial class Session
     /// <summary>Seconds the draw winner is revealed before the bonus unwrap photo is asked for.</summary>
     public const int BonusRevealSeconds = 6;
 
-    /// <summary>Players who can still win a bonus gift: in the exchange, not quit, no bonus gift yet.</summary>
+    /// <summary>Players who can still win a bonus gift: in the exchange, not quit, no bonus gift yet,
+    /// not passed over by the host (lowest mode).</summary>
     public IReadOnlyList<int> BonusEligible()
     {
         var we = State.WhiteElephant;
         if (we is null) return [];
-        return we.Order.Where(id => Player(id) is { Left: false } && !we.BonusWinners.Contains(id)).ToList();
+        return we.Order.Where(id => Player(id) is { Left: false } && !we.BonusWinners.Contains(id)
+                                    && !we.BonusPassed.Contains(id)).ToList();
+    }
+
+    private bool BonusLowest => State.Settings.BonusMode == BonusModes.Lowest;
+
+    /// <summary>The usable estimate of the exchanged gift a player holds (midpoint of the range), or -1:
+    /// prices off, no estimate yet, or the host hid it.</summary>
+    private double BonusPriceOf(int playerId)
+    {
+        var we = State.WhiteElephant;
+        if (we is null || !GiftPricesActive) return -1;
+        var g = we.Gifts.FirstOrDefault(x => !x.Bonus && x.OwnerId == playerId);
+        return g is { PriceHidden: false, Price: { } p } ? (p.TotalLow + p.TotalHigh) / 2.0 : -1;
+    }
+
+    /// <summary>Lowest mode at the end of the exchange: an eligible player's exchanged gift still has a
+    /// price lookup in flight, so the pick waits for it (bounded by BonusPriceWaitSeconds).</summary>
+    private bool BonusWaitingForPrices()
+    {
+        var we = State.WhiteElephant;
+        if (!BonusLowest || State.Phase != Phase.WhiteElephant || we is null || we.BonusRemaining <= 0
+            || we.BonusPending || !GiftPricesActive)
+            return false;
+        var eligible = BonusEligible();
+        // Pending, or None with no estimate yet: the server queues the lookup right after the unwrap
+        // photo lands, so the final gift is briefly None before it is marked pending.
+        return eligible.Count > 0 && we.Gifts.Any(g => !g.Bonus && !g.PriceHidden
+            && (g.PriceStatus == PriceStatus.Pending || (g.PriceStatus == PriceStatus.None && g.Price is null))
+            && g.OwnerId is { } o && eligible.Contains(o));
+    }
+
+    /// <summary>Longest the lowest-mode pick waits for pending price estimates.</summary>
+    public const int BonusPriceWaitSeconds = 120;
+
+    private void StartBonusWait()
+    {
+        var we = We;
+        we.Current = null;
+        we.BonusWinnerId = null;
+        we.Turn = WeTurnState.BonusDraw;
+        we.BonusTicks = SessionOptions.Ticks(BonusPriceWaitSeconds);
+        Emit("bonusWait", new { remaining = we.BonusRemaining });
+        Touch();
     }
 
     /// <summary>
@@ -461,6 +522,7 @@ public sealed partial class Session
         if (State.Phase != Phase.WhiteElephant || we is null || we.BonusRemaining <= 0 || we.BonusPending
             || we.Turn == WeTurnState.BonusDraw || BonusEligible().Count == 0)
             return false;
+        if (BonusLowest) return endOfExchange && !BonusWaitingForPrices();
         if (endOfExchange) return true;
         if (we.Gifts.Count(g => !g.Bonus) < we.BonusHoldUntilUnwraps) return false;
         int players = Math.Max(1, we.Order.Count);
@@ -469,25 +531,49 @@ public sealed partial class Session
         return we.Gifts.Count(g => !g.Bonus) >= threshold;
     }
 
-    /// <summary>Weighted draw: reveal the winner, then ask for the bonus unwrap photo (TickWhiteElephant).</summary>
+    /// <summary>Pick the next bonus winner and reveal them, then ask for the bonus unwrap photo
+    /// (TickWhiteElephant). Weighted mode draws by BonusWeights; lowest mode takes the eligible holder of
+    /// the cheapest exchanged gift (no usable estimate sorts last; ties go to the worse game rank, then
+    /// the more robbed).</summary>
     private void StartBonusDraw()
     {
         var we = We;
-        var weights = BonusWeights();
-        if (weights.Count == 0) { NextTurn(); return; }
-        double roll = NextRng().NextDouble() * weights.Values.Sum();
-        int winner = weights.Keys.Last();
-        foreach (var (id, w) in weights) { if ((roll -= w) < 0) { winner = id; break; } }
+        int winner;
+        if (BonusLowest)
+        {
+            var eligible = BonusEligible();
+            if (eligible.Count == 0) { NextTurn(); return; }
+            var ranking = Ranking();
+            double PriceKey(int id) => BonusPriceOf(id) is var p && p >= 0 ? p : double.MaxValue;
+            int RankKey(int id) => ranking.FindIndex(p => p.Id == id);
+            winner = eligible
+                .OrderBy(PriceKey)
+                .ThenByDescending(RankKey)
+                .ThenByDescending(id => we.TimesRobbed.GetValueOrDefault(id))
+                .ThenBy(id => we.Order.IndexOf(id))
+                .First();
+            we.BonusDrawWeights.Clear();
+            we.BonusDrawPrices = eligible.ToDictionary(id => id, BonusPriceOf);
+        }
+        else
+        {
+            var weights = BonusWeights();
+            if (weights.Count == 0) { NextTurn(); return; }
+            double roll = NextRng().NextDouble() * weights.Values.Sum();
+            winner = weights.Keys.Last();
+            foreach (var (id, w) in weights) { if ((roll -= w) < 0) { winner = id; break; } }
+            we.BonusDrawWeights = new Dictionary<int, double>(weights);
+            we.BonusDrawPrices.Clear();
+        }
         we.BonusRemaining--;
         we.BonusDropsDone++;
-        we.BonusDrawWeights = new Dictionary<int, double>(weights);
         we.BonusWinners.Add(winner);
         we.BonusWinnerId = winner;
         we.Current = winner;
         we.Turn = WeTurnState.BonusDraw;
         we.BonusTicks = SessionOptions.Ticks(BonusRevealSeconds);
         we.Log.Add(new WeLogEntry("bonus", winner, "", null));
-        Emit("bonusDraw", new { playerId = winner, remaining = we.BonusRemaining });
+        Emit("bonusDraw", new { playerId = winner, remaining = we.BonusRemaining, mode = State.Settings.BonusMode });
     }
 
     private void BeginBonusPhoto()
@@ -501,13 +587,18 @@ public sealed partial class Session
     }
 
     /// <summary>The pending bonus gift goes back into the sack (host cancel, or the winner quit).</summary>
-    private void ReturnBonusToSack()
+    private void ReturnBonusToSack(bool passed = false)
     {
         var we = We;
-        if (we.BonusWinnerId is { } winner) we.BonusWinners.Remove(winner);
+        if (we.BonusWinnerId is { } winner)
+        {
+            we.BonusWinners.Remove(winner);
+            if (passed && !we.BonusPassed.Contains(winner)) we.BonusPassed.Add(winner);
+        }
         we.BonusWinnerId = null;
         we.BonusPending = false;
         we.BonusDrawWeights.Clear();
+        we.BonusDrawPrices.Clear();
         we.BonusRemaining++;
         we.BonusDropsDone = Math.Max(0, we.BonusDropsDone - 1);
     }

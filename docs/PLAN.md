@@ -246,7 +246,11 @@ on unwrap, nervous during the jump-in countdown), pause/waiting (sleepy, idle va
   take their turn), and is marked with a gold star / BONUS badge on the TV, the phones, the finished screen and
   in history. The host can skip the reveal, or cancel the bonus photo (the gift returns to the sack and is not
   redrawn until after the next unwrap); a winner who quits is redrawn. Changing the count mid-exchange tops up
-  or trims the sack.
+  or trims the sack. The host menu also picks the distribution mode (`bonusMode`): `weighted` (default, above)
+  or `lowest` — no drops during the exchange; once it ends (waiting up to 120 s for pending price estimates,
+  the host can force the pick), the holders of the cheapest exchanged gifts take the bonus gifts in order,
+  cheapest first (no usable estimate sorts last; ties go to the worse rank, then the more robbed; phones show
+  the price ranking instead of odds). Cancelling a lowest-mode bonus photo passes that player.
 - TV: grid gallery of players and gifts; hovering a thumbnail opens a large preview panel on whichever side
   leaves the thumbnail visible and gives the bigger panel.
 - Phone: browse unwrapped gifts, zoom photos, and steal when it is your turn.

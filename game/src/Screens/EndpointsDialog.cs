@@ -30,7 +30,8 @@ public sealed partial class EndpointsDialog : Control
     }
 
     private readonly Dictionary<string, Card> _cards = new();
-    private Action<int> _banterSel = _ => { }, _researchSel = _ => { };
+    private Action<int> _banterSel = _ => { }, _researchSel = _ => { }, _giftSel = _ => { }, _giftEffortSel = _ => { };
+    private LineEdit _giftModel = null!;
     private Label _importNote = null!, _routeNote = null!;
     private ResearchRow _research = null!;
     private static string T(string k) => I18n.T(k);
@@ -78,6 +79,24 @@ public sealed partial class EndpointsDialog : Control
         m.Body.AddChild(Kit.H(16, Kit.Text(T("endpoints.banterBy"), 28, Pal.Ink, true), bRow, Kit.Spacer(24, 0), Kit.Text(T("endpoints.researchBy"), 28, Pal.Ink, true), rRow));
         _routeNote = Kit.Wrap("", 24, Pal.InkSoft);
         _research = new ResearchRow();
+        // gift price lookups: provider (Codex harness here, a text slot, or the online service), model, effort
+        var giftNames = new[] { T("endpoints.gift.codex"), T("endpoints.openai.name"), T("endpoints.anthropic.name"), T("endpoints.gift.online") };
+        var (gRow, gSel) = Widgets.Segmented(giftNames, 0, i => Store.Update(c => c with
+            { GiftPrice = c.GiftPrice with { Provider = GiftPriceProviders.All[Math.Clamp(i, 0, 3)] } }), 26);
+        _giftSel = gSel;
+        _giftModel = new LineEdit { MaxLength = 64, SelectAllOnFocus = true, PlaceholderText = T("endpoints.modelHint") }.Expand();
+        _giftModel.AddThemeFontSizeOverride("font_size", 24);
+        _giftModel.CustomMinimumSize = new Vector2(320, 0);
+        void SaveGiftModel() => Store.Update(c => c with { GiftPrice = c.GiftPrice with { Model = _giftModel.Text.Trim() } });
+        _giftModel.TextSubmitted += _ => SaveGiftModel();
+        _giftModel.FocusExited += SaveGiftModel;
+        var efforts = new[] { "minimal", "low", "medium", "high" };
+        var (eRow, eSel) = Widgets.Segmented([T("endpoints.gift.minimal"), T("endpoints.r.low"), T("endpoints.r.medium"), T("endpoints.r.high")], 1,
+            i => Store.Update(c => c with { GiftPrice = c.GiftPrice with { Effort = efforts[Math.Clamp(i, 0, 3)] } }), 26);
+        _giftEffortSel = eSel;
+        m.Body.AddChild(Kit.H(16, Kit.Text(T("endpoints.gift.by"), 28, Pal.Ink, true), gRow,
+            Kit.Text(T("endpoints.model"), 28, Pal.Ink, true), _giftModel, eRow));
+        m.Body.AddChild(Kit.Wrap(T("endpoints.gift.note"), 24, Pal.InkSoft));
         m.Body.AddChild(_routeNote);
         m.Body.AddChild(_research);
 
@@ -239,6 +258,9 @@ public sealed partial class EndpointsDialog : Control
             c.KeyState.Text = s.HasKey ? T("endpoints.keySet") : T("endpoints.keyNotSet");
             c.KeyState.AddThemeColorOverride("font_color", s.HasKey ? Pal.DeepPine : Pal.InkSoft);
         }
+        _giftSel(Math.Max(0, Array.IndexOf(GiftPriceProviders.All, cfg.GiftPrice.Provider)));
+        if (!_giftModel.HasFocus()) _giftModel.Text = cfg.GiftPrice.Model;
+        _giftEffortSel(Math.Max(0, Array.IndexOf(new[] { "minimal", "low", "medium", "high" }, cfg.GiftPrice.Effort)));
         _banterSel(cfg.BanterSlot == SlotIds.OpenAi ? 0 : 1);
         _researchSel(cfg.ResearchSlot == SlotIds.OpenAi ? 0 : 1);
         _routeNote.Text = cfg.BanterWriter() is null ? T("endpoints.banterNone") : T("endpoints.privacy");
