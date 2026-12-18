@@ -149,7 +149,7 @@ export function paintTalent(tal, dial, paint, extraKey = '') {
  */
 export function makeLandscape(root, over) {
   const pose = new UiPose(), grav = new GravitySource(env.isIOS), steering = new Steering();
-  let rot = 0, key = '', sm = null, lastUp = null, lastUpAt = 0;
+  let rot = 0, key = '', sm = null, lastUp = null, lastUpAt = 0, overTimer = 0;
   /** Up vector in viewport axes from the sensors (lightly smoothed), or null. */
   function sense(now) {
     const ori = motion.rawAt && now - motion.rawAt < 400 ? [motion.raw.beta, motion.raw.gamma] : null;
@@ -178,7 +178,12 @@ export function makeLandscape(root, over) {
       const dpr = Math.min(devicePixelRatio || 1, 2);
       const cw = Math.round(over.clientWidth * dpr), ch = Math.round(over.clientHeight * dpr);
       if (!cw) key = '';                                        // not in the page yet: again next frame
-      else if (over.width !== cw || over.height !== ch) { over.width = cw; over.height = ch; }
+      // small height-only changes (Safari toolbar): keep the overlay buffer, exact size after settle (rally3d.js resize)
+      else if (over.width === cw && Math.abs(ch - over.height) < over.height * 0.18 && ch !== over.height) {
+        clearTimeout(overTimer);
+        overTimer = setTimeout(() => { overTimer = 0; key = ''; }, 500);
+      }
+      else if (over.width !== cw || over.height !== ch) { clearTimeout(overTimer); overTimer = 0; over.width = cw; over.height = ch; }
     }
   }
   const api = {

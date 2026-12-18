@@ -23,7 +23,7 @@ body {
   font: 500 17px/1.4 var(--font); color: var(--ink); background-color: var(--cream);
   background-image: radial-gradient(circle, rgba(242, 54, 75, .08) 2.2px, transparent 2.8px), radial-gradient(circle, rgba(255, 201, 60, .16) 2.2px, transparent 2.8px);
   background-size: 28px 28px; background-position: 0 0, 14px 14px;
-  display: flex; flex-direction: column; height: 100dvh;
+  display: flex; flex-direction: column; height: 100dvh; height: 100svh; /* svh: stable while Safari toolbar shows/hides (dvh resized layout -> canvas realloc storm -> WebContent crash) */
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation;
   -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
 }

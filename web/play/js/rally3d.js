@@ -568,13 +568,24 @@ export function createRally3D(opts) {
   // road / arena, another graphics level), which must not be taken for lost
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (!destroyed && opts.onLost) opts.onLost(); });
 
-  function resize() {
+  let resizeTimer = 0;
+  function resize(settled = false) {
     // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
     const r = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (!r.width || !r.height) return;
     const dpr = opts.pixelRatio ? opts.pixelRatio(dprCap, res) : renderDpr(dprCap, res);     // opts.pixelRatio: the TV view's own resolution choice
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
-    if (w !== W || h !== H) { W = w; H = h; canvas.width = w; canvas.height = h; }
+    if (w === W && h === H) return;
+    // Safari toolbar show/hide changes only the height, repeatedly: reallocating the WebGL canvas each toggle churns
+    // GPU memory until WebContent crashes ("a problem repeatedly occurred"). Keep the buffer through small height-only
+    // changes and apply the exact size once it settles; width/orientation changes apply at once.
+    if (!settled && W && Math.abs(w - W) <= 2 && Math.abs(h - H) < H * 0.18) {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { resizeTimer = 0; if (!destroyed) resize(true); }, 500);
+      return;
+    }
+    clearTimeout(resizeTimer); resizeTimer = 0;
+    W = w; H = h; canvas.width = w; canvas.height = h;
   }
   /** The models switched to Low while playing (FrameWatch): the Low pixel-ratio cap from now on. */
   function lowerDpr() { if (dprCap > LOW_DPR) { dprCap = LOW_DPR; resize(); } }
@@ -971,7 +982,7 @@ export function createRally3D(opts) {
       models: full ? full.stats() : { mode: 'light' }, items: items.stats(), boost: boostFx.stats(), shadows: shadows.drawn, scenery: seen.scenery || null }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
-      destroyed = true; if (ro) ro.disconnect(); offRes();
+      destroyed = true; clearTimeout(resizeTimer); if (ro) ro.disconnect(); offRes();
       if (scen) scen.destroy();
       if (full) full.destroy();
       const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();

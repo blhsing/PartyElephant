@@ -142,11 +142,14 @@ export function onResolutionChange(f) { resListeners.add(f); return () => resLis
  * the turn prompt going away (turnprompt.js). Each view's ResizeObserver already follows its canvas's layout box; this is the second net
  * for what it cannot see (a turned layout of the same size, a pixel-ratio change) and a pass one frame later, once the layout has settled.
  */
-let vpRaf = 0;
+let vpTimer = 0;
 export function viewportChanged() {
-  const run = () => { for (const f of [...resListeners]) { try { f(resolutionPref()); } catch (e) { console.warn('resolution listener', e); } } };
-  run();
-  if (typeof requestAnimationFrame === 'function') { cancelAnimationFrame(vpRaf); vpRaf = requestAnimationFrame(() => { vpRaf = 0; run(); }); }
+  // Coalesce: Safari fires resize/visualViewport storms while its toolbar animates and the phone turns; running every
+  // listener per event reallocates every 3D canvas repeatedly (GPU churn, WebContent crash on iPhone). One pass 150 ms
+  // after the last event; ResizeObservers still follow layout boxes live.
+  if (typeof setTimeout !== 'function') return;
+  clearTimeout(vpTimer);
+  vpTimer = setTimeout(() => { vpTimer = 0; for (const f of [...resListeners]) { try { f(resolutionPref()); } catch (e) { console.warn('resolution listener', e); } } }, 150);
 }
 if (typeof window !== 'undefined' && window.addEventListener) {
   addEventListener('resize', viewportChanged);
