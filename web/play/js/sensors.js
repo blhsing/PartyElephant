@@ -33,7 +33,7 @@ function screenAngle() {
 }
 
 function onOrientation(e) {
-  if (e.beta == null || e.gamma == null) return;
+  if (!Number.isFinite(e.beta) || !Number.isFinite(e.gamma)) return;   // a NaN sample would poison tilt/steering for good
   gotOrientation = true;
   motion.raw.beta = e.beta; motion.raw.gamma = e.gamma; motion.rawAt = performance.now();
   if (!motion.calibrated) { zero = { beta: e.beta, gamma: e.gamma }; motion.calibrated = true; }
@@ -51,7 +51,7 @@ function onOrientation(e) {
 
 function onMotion(e) {
   const a = e.accelerationIncludingGravity;
-  if (!a || a.x == null) return;
+  if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y) || !Number.isFinite(a.z)) return;
   gotMotion = true;
   motion.acc = [a.x, a.y, a.z]; motion.accAt = performance.now();
   // Gravity estimate = slow low-pass of the raw reading. Its direction is "up" for the phone whatever the sign
@@ -101,15 +101,26 @@ function setStatus(s) {
  * Ask for motion access. On iOS this MUST run inside a tap handler (DeviceMotionEvent.requestPermission).
  * Resolves to the new status. Safe to call again.
  */
-export async function requestMotion() {
+let asking = null;   // the in-flight requestMotion(), so stacked enable buttons share one permission ask
+export function requestMotion() {
+  if (motion.status === 'granted') return Promise.resolve(motion.status);
+  if (!asking) asking = askMotion().finally(() => { asking = null; });
+  return asking;
+}
+async function askMotion() {
   if (!env.hasOrientation && !env.hasMotion) { setStatus('unavailable'); return motion.status; }
   if (env.needsMotionTap) {
+    // iOS: motion and orientation share one permission. Asking for both at once can stack a second
+    // native prompt (or reject the second ask), so ask once: motion where it exists, else orientation.
+    const ask = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function'
+      ? DeviceMotionEvent.requestPermission()
+      : DeviceOrientationEvent.requestPermission();
     try {
-      const asks = [DeviceMotionEvent.requestPermission()];
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') asks.push(DeviceOrientationEvent.requestPermission());
-      const res = await Promise.all(asks);
-      if (res.some((r) => r !== 'granted')) { setStatus('denied'); return motion.status; }
+      if (await ask !== 'granted') { setStatus('denied'); return motion.status; }
     } catch { setStatus('denied'); return motion.status; }
+    listen();
+    setStatus('granted');   // the player just granted it; sensor events may still be a moment away
+    return motion.status;
   }
   listen();
   if (gotOrientation || gotMotion) { setStatus('granted'); return motion.status; }
