@@ -8,6 +8,9 @@ import { KartSim, CARS } from '../play/js/rallykart.js';
 import { Predictor, frameDue } from '../play/js/rallydrive.js';
 import { sizeHolder } from '../play/js/gpucaps.js';
 import { modelOf, suiteByName, startOf } from './parity.mjs';
+import { V as POPV, F as POPF, modelOf as popModelOf } from './pop-parity.mjs';
+import { PopDyn } from '../play/js/popmodel.js';
+import { PopKartSim } from '../play/js/popkart.js';
 
 let passed = 0, failed = 0;
 function test(name, fn) { try { fn(); passed++; console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + (e && e.message)); } }
@@ -41,6 +44,18 @@ const ROAD = 0, ICE = 3, VERGE = 6;
     assert.ok(Number.isFinite(k.x)); if (still >= 60) stopped++;
   }
   test(`off the road with the gas held and no steering: ${stopped} of ${drives} drives end standing (at most 4 %)`, () => assert.ok(stopped <= drives * 0.04));
+}
+
+{ // Pop: the same for the big tree, the poles, the maze and the rocks (every kart that met the tree or a wall of the maze square on stayed there)
+  const m = popModelOf(POPV.suites.find((s) => s.name === 'p12')), zero = Object.fromEntries(POPF.map((k) => [k, 0])); let n = 0, held = 0;
+  for (const o of m.solids) for (let a = 0; a < 8; a++) for (const steer of [-1, 0, 1]) {
+    const h = a * Math.PI / 4, far = (o.r || Math.max(o.hx, o.hz)) + 4, x = o.x - Math.sin(h) * far, z = o.z + Math.cos(h) * far, dyn = new PopDyn(m), g = m.groundAt(x, z, 1.5, dyn);
+    if (!g.has) continue;
+    const k = new PopKartSim(m, dyn, 0); k.load({ ...zero, x, y: g.y, z, h, gr: 1, vx: Math.sin(h) * 8, vz: -Math.cos(h) * 8 }); k.clock = 0; n++; let still = 0;
+    for (let t = 0; t < 300 && k.state === 'alive' && still < 90; t++) { k.tick(still > 10 ? steer : 0, 1, 0, 0); still = Math.hypot(k.vx, k.vz) < 0.6 ? still + 1 : 0; }
+    if (still >= 90) held++;
+  }
+  test(`Pop: nothing solid holds a kart with the gas held (${n} cases)`, () => { assert.ok(n > 100); assert.equal(held, 0, held + ' held'); });
 }
 
 /** Unevenness (rms of drawn step / true step - 1) and frames a second of a drive over a simulated link. */

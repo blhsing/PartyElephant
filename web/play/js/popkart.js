@@ -17,6 +17,9 @@ import { KartBody, shapeFor, collideOwn, bodyKart, bodyKinematic, bodyCapsule, b
 export const SCENERY_MARGIN = 0.3, TRAIN_PAIR_MARGIN = 8, ARM_PAIR_MARGIN = 2, GREMLIN_MASS = 0.4;
 /** JinglePop.WallProbe, WallProbes, WallBounce and JingleRally.SlopePull (change both). */
 export const WALL = { probe: 0.6, probes: 8, bounce: 0.2 }, SLOPE_PULL = 0.6;
+/** JinglePop.LeadStep, LeadSpeed, LeadTicks: how fast (rad per contact) something solid turns the nose of a kart pressed against it, below what speed
+ *  (m/s), and for how many substeps the chosen side is kept. */
+export const LEAD = { step: 0.03, speed: 4, ticks: 30 };
 export const CARRY = { step: 0.25, tolerance: 0.02, steps: 40 };
 /** JinglePop.EmbedDepth, EmbedStep, EmbedRings, EmbedDirs (the safety net, _freeEmbedded) and GremlinStallSpeed, GremlinStallClear, GremlinStallTicks (change both). */
 export const EMBED = { depth: 0.15, step: 0.25, rings: 48, dirs: 16 }, GREMLIN_STALL = { speed: 1.5, clear: 5, ticks: 30 };
@@ -67,7 +70,7 @@ export class PopKartSim {
     this.stripMult = 1; this.stripTicks = 0; this.stripCd = 0;
     this.hazardCd = 0; this.padCd = 0; this.giftCount = 0; this.giftReady = {}; this.pressHit = {};
     this.balloons = 3; this.shieldTicks = 0; this.shakeTicks = 0;
-    this.dashTicks = 0; this.dashCd = 0; this.stallTicks = 0;
+    this.dashTicks = 0; this.dashCd = 0; this.stallTicks = 0; this.leadTicks = 0; this.leadSide = 0;
     this.steer = 0; this.accel = false; this.brake = false; this._prevBrake = false; this._prevAny = false;
     this.surface = 0; this.events = [];
     this.rinks = [];                            // [{x, y, z, owner}] ice rinks of the others (grip x0.25 inside 7.5 m)
@@ -387,7 +390,7 @@ export class PopKartSim {
         if (this.hazardCd === 0) this._hazardHit();
         continue;
       }
-      if (c.o && c.o.scenery) { if (this.drifting && c.aInto > 5) this._endDrift(false); if (c.aInto > 2.5) this.events.push('bump'); continue; }
+      if (c.o && c.o.scenery) { if (this.drifting && c.aInto > 5) this._endDrift(false); if (c.aInto > 2.5) this.events.push('bump'); this._leadAround(c.nx, c.nz); continue; }
       if (!c.o || c.o.trainLead) {
         if (c.o && (this.state === 'alive' || this.state === 'gremlin')) {
           const v = cowcatcher(c.o, this.x, this.z, pvx, pvz);
@@ -433,6 +436,7 @@ export class PopKartSim {
   }
 
   _step(dt) {
+    if (this.leadTicks > 0) this.leadTicks--;
     const m = this.m, grem = this.state === 'gremlin', car = grem ? GREMLIN : this.car;
     const fx = Math.sin(this.psi), fz = -Math.cos(this.psi), rx = -fz, rz = fx;
     let vf = this.vx * fx + this.vz * fz;
@@ -536,6 +540,20 @@ export class PopKartSim {
     if (!grem) this._bodyStep(wasGrounded, vx0, vz0, vyG0, dt);
   }
 
+  /** JinglePop.LeadAround: a kart pressed against something solid (normal nx, nz) on the gas turns its nose along it, to the side it is steered to,
+   *  else the side the nose already points to; at no speed it could not steer out. */
+  _leadAround(nx, nz) {
+    if (this.state !== 'alive' || !this.grounded || !this.accel || this.brake || this.spinTicks > 0 || this.turnTicks > 0 || this.vx * this.vx + this.vz * this.vz > LEAD.speed * LEAD.speed) return;
+    const fx = Math.sin(this.psi), fz = -Math.cos(this.psi);
+    if (fx * nx + fz * nz > -0.03) return;
+    const ax = nz, az = -nx, side = fx * ax + fz * az;       // (ax, az): to the kart's right when it faces the wall
+    if (Math.abs(this.steer) > 0.15) this.leadSide = Math.sign(this.steer);
+    else if (this.leadTicks === 0) this.leadSide = side < -0.05 ? -1 : 1;
+    this.leadTicks = LEAD.ticks;
+    const da = wrapAngle(Math.atan2(ax * this.leadSide, -az * this.leadSide) - this.psi);
+    this.psi += Math.min(LEAD.step, Math.max(-LEAD.step, da));
+  }
+
   /** JinglePop.WallStop: the move from (ox, oz) ran into a step or a slope too steep to drive up; the kart stays below it, slides along it if it can,
    *  the speed into it bounces back a little and the speed along it is scrubbed. */
   _wallStop(ox, oz) {
@@ -549,6 +567,7 @@ export class PopKartSim {
     if (l < 1e-3) { nx = -mx; nz = -mz; l = Math.sqrt(nx * nx + nz * nz); }
     if (l < 1e-6) { this.x = ox; this.z = oz; return; }
     nx /= l; nz /= l;
+    this._leadAround(nx, nz);
     this.x = ox; this.z = oz;
     const mn = mx * nx + mz * nz;
     if (mn < 0) {
@@ -631,6 +650,7 @@ export class PopKartSim {
       if (l2 > rim * rim) {
         const l = Math.sqrt(l2), nx = -this.x / l, nz = -this.z / l;
         this.x = -nx * rim; this.z = -nz * rim;
+        this._leadAround(nx, nz);
         const vn = this.vx * nx + this.vz * nz;
         if (vn < 0) {
           this.vx -= nx * vn * 1.15; this.vz -= nz * vn * 1.15;

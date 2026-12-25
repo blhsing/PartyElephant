@@ -128,6 +128,8 @@ public partial class JinglePop : SimBase, IKartGround
         public int Wound, DashTicks, DashCd, GremTarget = -1, GremWait;
         /// <summary>Ticks a gremlin has been stalled against something (JinglePop.GremlinStall).</summary>
         public int StallTicks;
+        /// <summary>The side (1 right, -1 left) a wall is turning the nose to, and the substeps left it is kept (JinglePop.LeadAround).</summary>
+        public int LeadSide, LeadTicks;
         public float FromX, FromY, FromZ, ToX, ToY, ToZ, ToPsi;
         public int Place;
         public RallySurface Surface;
@@ -865,6 +867,7 @@ public partial class JinglePop : SimBase, IKartGround
     private void StepDriving(int i, Kart k, float dt)
     {
         bool grem = k.State == KS.Gremlin;
+        if (k.LeadTicks > 0) k.LeadTicks--;
         var car = grem ? GremlinCar : k.Car;
         float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi), rx = -fz, rz = fx;
         float vf = k.Vx * fx + k.Vz * fz, vl = k.Vx * rx + k.Vz * rz;
@@ -1147,6 +1150,7 @@ public partial class JinglePop : SimBase, IKartGround
         if (l < 1e-3f) { nx = -mx; nz = -mz; l = MathF.Sqrt(nx * nx + nz * nz); }
         if (l < 1e-6f) { k.X = ox; k.Z = oz; return; }
         nx /= l; nz /= l;
+        LeadAround(k, nx, nz);
         k.X = ox; k.Z = oz;
         float mn = mx * nx + mz * nz;
         if (mn < 0f)
@@ -1163,6 +1167,27 @@ public partial class JinglePop : SimBase, IKartGround
         if (-vn > 2.5f && k.State == KS.Alive) Haptic(i, Haptics.Bump, Math.Clamp(-vn / 12f, 0.15f, 0.6f));
     }
 
+    /// <summary>How fast (rad per contact, 120 a second) something solid turns the nose of a kart pressed against it, the speed (m/s) it does so below,
+    /// and for how many substeps the chosen side is kept (in a corner the two walls would turn it to and fro).</summary>
+    public const float LeadStep = 0.03f, LeadSpeed = 4f;
+    public const int LeadTicks = 30;
+
+    /// <summary>A kart pressed against something solid (normal nx, nz) on the gas turns its nose along it: to the side it is steered to, else the side the
+    /// nose already points to. Without it a kart square against the tree or a wall of the maze stood there until it was reversed, because at no speed it
+    /// cannot steer (Jingle Rally's LeadAround). The phone has the same (popkart.js _leadAround).</summary>
+    private static void LeadAround(Kart k, float nx, float nz)
+    {
+        if (k.State != KS.Alive || !k.Grounded || !k.Accel || k.Brake || k.SpinTicks > 0 || k.TurnTicks > 0 || k.Vx * k.Vx + k.Vz * k.Vz > LeadSpeed * LeadSpeed) return;
+        float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
+        if (fx * nx + fz * nz > -0.03f) return;
+        float ax = nz, az = -nx, side = fx * ax + fz * az;         // (ax, az): to the kart's right when it faces the wall
+        if (MathF.Abs(k.Steer) > 0.15f) k.LeadSide = MathF.Sign(k.Steer);
+        else if (k.LeadTicks == 0) k.LeadSide = side < -0.05f ? -1 : 1;
+        k.LeadTicks = LeadTicks;
+        float da = RallyTrackModel.Wrap(MathF.Atan2(ax * k.LeadSide, -az * k.LeadSide) - k.Psi);
+        k.Psi += Math.Clamp(da, -LeadStep, LeadStep);
+    }
+
     // ---------------- the glass rim (the solids, raised ground and landmarks are PopScenery bodies in Collide) ----------------
 
     private void Rim(int i, Kart k)
@@ -1177,6 +1202,7 @@ public partial class JinglePop : SimBase, IKartGround
             {
                 float l = MathF.Sqrt(l2), nx = -k.X / l, nz = -k.Z / l;
                 k.X = -nx * rim; k.Z = -nz * rim;
+                LeadAround(k, nx, nz);
                 float vn = k.Vx * nx + k.Vz * nz;
                 if (vn < 0f)
                 {
@@ -1312,6 +1338,7 @@ public partial class JinglePop : SimBase, IKartGround
                 var ks = _k[a];
                 if (ks.Drifting && c.AInto > 5f) EndDrift(a, false);
                 if (c.AInto > 2.5f) { Haptic(a, Haptics.Bump, Math.Clamp(c.AInto / 12f, 0.15f, 0.6f)); }
+                LeadAround(ks, c.Nx, c.Nz);
                 continue;
             }
             if (bi >= N + nb)
