@@ -278,7 +278,9 @@ else {
         foreach ($p in (Invoke-RestMethod -Uri "$Scm/api/processes" -Headers $auth)) {
             if ($p.name -eq $processName) {
                 Write-Host "  stopping $processName (pid $($p.id))"
-                Invoke-RestMethod -Method Delete -Uri "$Scm/api/processes/$($p.id)" -Headers $auth | Out-Null
+                # it often exits by itself between the listing and this call (IIS stops it for the swapped web.config): gone is what we want
+                try { Invoke-RestMethod -Method Delete -Uri "$Scm/api/processes/$($p.id)" -Headers $auth | Out-Null }
+                catch { if ("$($_.ErrorDetails.Message) $($_.Exception.Message)" -notmatch 'is not running|404') { throw } }
             }
         }
         Start-Sleep 2
