@@ -14,6 +14,8 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File deploy\deploy-azure.ps1              # full deploy
 #   powershell -NoProfile -ExecutionPolicy Bypass -File deploy\deploy-azure.ps1 -StaticOnly  # web/play only, no restart
+# Only files that differ from the deployed ones are uploaded (their SHA-256 is read on the site first, in this app's own folder only), so the
+# game is off for seconds, also over a slow line; -AllFiles uploads everything (about 160 MB).
 #   ... -HostKey <key>   writes Cloud:HostKey (laptops must then send it: Transport:HostKey / PE_HOST_KEY)
 #
 # Party Elephant Online (src\PartyElephant.Cloud\Tunnel): a full deploy writes Tunnel:Key into appsettings.Local.json, read
@@ -42,6 +44,7 @@ param(
     [string]$Scm = "https://test-officialwebsite.scm.azurewebsites.net",
     [string]$PublicUrl = "https://test-officialwebsite.azurewebsites.net",
     [switch]$StaticOnly,
+    [switch]$AllFiles,           # upload every file, not only those whose content differs from the deployed ones
     [string]$HostKey,
     [string]$TunnelKeyRow = "PartyElephant prod internet tunnel key",
     [string]$CredentialsPath = 'D:\source\credentials\README.md',   # on room b
@@ -164,6 +167,27 @@ function Wait-OnlineMode([string]$mode) {
     return $false
 }
 
+# Removes from $dir (a staging folder) every file the site already has with the same content under site\$remoteDir. Reads only; throws when the
+# site's list cannot be read (before anything is stopped). web.config always stays: a full deploy swaps it to stop the app.
+function Remove-Unchanged([string]$dir, [string]$remoteDir) {
+    if ($AllFiles) { return }
+    Write-Host "== compare with the deployed files =="
+    $script = '$ProgressPreference="SilentlyContinue"; $r=(Get-Location).Path.TrimEnd("\")+"\"; Get-ChildItem -Recurse -File | ForEach-Object { $h=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256 -ErrorAction SilentlyContinue).Hash; if ($h) { [Console]::Out.WriteLine($h+" "+$_.FullName.Substring($r.Length)) } }'
+    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script))
+    $body = @{ command = "powershell -NoProfile -NonInteractive -EncodedCommand $enc"; dir = "site\$remoteDir" } | ConvertTo-Json
+    $r = Invoke-RestMethod -Method Post -Uri "$Scm/api/command" -Headers $auth -Body $body -ContentType "application/json" -TimeoutSec 300
+    $have = @{}
+    foreach ($line in ("$($r.Output)" -split "\r?\n")) { if ($line -match '^([0-9A-F]{64}) (.+)$') { $have[$Matches[2].ToLowerInvariant()] = $Matches[1] } }
+    if ($have.Count -lt 50) { throw "could not read the deployed files' hashes (got $($have.Count)); nothing was changed. -AllFiles uploads everything" }
+    $base = (Resolve-Path -LiteralPath $dir).Path.TrimEnd("\") + "\"; $kept = 0; $same = 0
+    foreach ($f in @(Get-ChildItem -LiteralPath $dir -Recurse -File)) {
+        $rel = $f.FullName.Substring($base.Length)
+        if ($rel -ne "web.config" -and $have[$rel.ToLowerInvariant()] -eq (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash) { Remove-Item -LiteralPath $f.FullName -Force; $same++ }
+        else { $kept++ }
+    }
+    Write-Host "  $kept files differ or are new, $same are already there"
+}
+
 Write-Host "== check neighbours before =="
 if (-not (Assert-Neighbours "before:")) { Write-Warning "a neighbour app is already unhealthy before this deploy" }
 
@@ -232,6 +256,7 @@ if ($StaticOnly) {
     # online mode's music, crowd and effects (web/play/js/online/gameaudio.js): web\online-audio -> play\audio\online
     $adst = Join-Path $stage "audio\online"; New-Item -ItemType Directory -Force -Path $adst | Out-Null
     Get-ChildItem -LiteralPath (Join-Path $repo "web\online-audio") -File | Where-Object { $_.Extension -in ".m4a", ".json" } | Copy-Item -Destination $adst
+    Remove-Unchanged $stage "$folder\play"
     $zip = Join-Path $repo "publish\partyelephant-static.zip"
     New-Zip $stage $zip
     Write-Host "== upload play/ (app keeps running) =="
@@ -262,9 +287,11 @@ else {
         # a deploy that writes no setting must not drop the deployed file: the zip extract leaves files it does not carry alone
         Write-Host "  appsettings.Local.json: the deployed file stays as it is"
     }
+    Remove-Unchanged $publish $folder
     $zip = Join-Path $repo "publish\partyelephant-azure.zip"
     New-Zip $publish $zip
     Write-Host ("zip: {0:N1} MB" -f ((Get-Item $zip).Length / 1MB))
+    if (-not $AllFiles -and (Get-Item $zip).Length -gt 25MB) { throw "more than 25 MB changed: the game would be off for the whole upload. Nothing was changed; run -StaticOnly first (the game keeps running), or -AllFiles" }
 
     Write-Host "== stop this app only =="
     # httpPlatformHandler ignores app_offline.htm: swap in a handler-less web.config (IIS stops the child process),
