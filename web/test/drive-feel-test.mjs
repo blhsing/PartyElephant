@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { KartSim, CARS } from '../play/js/rallykart.js';
 import { Predictor, frameDue } from '../play/js/rallydrive.js';
+import { sizeHolder } from '../play/js/gpucaps.js';
 import { modelOf, suiteByName, startOf } from './parity.mjs';
 
 let passed = 0, failed = 0;
@@ -79,4 +80,18 @@ test('ice still slides, and a kart that spins out slides on', () => {
   const a = Math.atan2(k.vx, -k.vz); k.spinTicks = 40; k.spinRate = 9; for (let t = 0; t < 12; t++) k.tick(0, 0, 0);
   assert.ok(Math.abs(wrap(k.psi - a)) * D - Math.abs(wrap(Math.atan2(k.vx, -k.vz) - a)) * D > 40, 'the nose spins well ahead of the path');
 });
+// 3. The canvas size (Rally, the drive screens' overlay). A view asks every frame; the wait used to start again each time, so a drawing view kept
+//    its old buffer, stretched, for good. And Safari's toolbar must not cost a new buffer per step (the WebContent crash on iPhones).
+{
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let W = 844, H = 390, box = [844, 390], sizes = 0;
+  const holder = sizeHolder(() => frame(true), 120);
+  function frame(settled = false) { const [w, h] = box; if (w === W && h === H) { holder.clear(); return; } if (!settled && holder.hold(W, H, w, h)) return; W = w; H = h; sizes++; }
+  const run = async (ms, each = () => {}) => { for (const t0 = Date.now(); Date.now() - t0 < ms;) { each(Date.now() - t0); frame(); await wait(8); } };
+  box = [844, 430]; await run(60); const early = H; await run(200);
+  test('the address bar hides while the game draws every frame: held for a moment, then the exact size', () => { assert.equal(early, 390); assert.equal(H, 430); assert.equal(sizes, 1); });
+  sizes = 0; await run(500, (t) => { box = [844, 390 + Math.round(20 + 20 * Math.sin(t / 25))]; }); const during = sizes; box = [844, 390]; await run(260);
+  test('a toolbar storm costs no new buffer until it stops', () => { assert.equal(during, 0, during + ' buffers during the storm'); assert.ok(sizes <= 1); assert.equal(H, 390); });
+  sizes = 0; box = [390, 844]; frame(); test('a turn of the phone is taken at once', () => { assert.equal(sizes, 1); assert.equal(W, 390); });
+}
 console.log(`drive-feel: ${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

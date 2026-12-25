@@ -18,7 +18,7 @@ import { WheelTracker, SnowSpray, SoftShadows } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES, critterCast } from './rallyworld.js';
 import { createFullModels, buildDriverGeo, LOW_DPR } from './models3d.js';
 import { itemBoxSpots, boxDown, boxScale, boxAngles, BOX_SPIN } from './rallyboxes.js';
-import { renderDpr, onResolutionChange, isIOSDevice } from './gpucaps.js';
+import { renderDpr, onResolutionChange, isIOSDevice, sizeHolder } from './gpucaps.js';
 import { createRallyItems3D } from './rallyitems3d.js';
 import { FX } from './rallyitems.js';
 import { createBoostFx, BSRC } from './boostfx.js';
@@ -568,23 +568,20 @@ export function createRally3D(opts) {
   // road / arena, another graphics level), which must not be taken for lost
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; if (!destroyed && opts.onLost) opts.onLost(); });
 
-  let resizeTimer = 0;
+  let boxAspect = 1;                      // width / height of the canvas on the page: the camera's, also while the buffer is held back
+  const holder = sizeHolder(() => { if (!destroyed) resize(true); });
   function resize(settled = false) {
     // layout size (before the drive screen's CSS rotation of its landscape UI; a bounding rect would be turned)
     const r = { width: canvas.clientWidth, height: canvas.clientHeight };
     if (!r.width || !r.height) return;
     const dpr = opts.pixelRatio ? opts.pixelRatio(dprCap, res) : renderDpr(dprCap, res);     // opts.pixelRatio: the TV view's own resolution choice
     const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
-    if (w === W && h === H) return;
+    boxAspect = r.width / r.height;
+    if (w === W && h === H) { holder.clear(); return; }
     // Safari toolbar show/hide changes only the height, repeatedly: reallocating the WebGL canvas each toggle churns
     // GPU memory until WebContent crashes ("a problem repeatedly occurred"). Keep the buffer through small height-only
     // changes and apply the exact size once it settles; width/orientation changes apply at once.
-    if (!settled && W && Math.abs(w - W) <= 2 && Math.abs(h - H) < H * 0.18) {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => { resizeTimer = 0; if (!destroyed) resize(true); }, 500);
-      return;
-    }
-    clearTimeout(resizeTimer); resizeTimer = 0;
+    if (!settled && holder.hold(W, H, w, h)) return;
     W = w; H = h; canvas.width = w; canvas.height = h;
   }
   /** The models switched to Low while playing (FrameWatch): the Low pixel-ratio cap from now on. */
@@ -698,7 +695,7 @@ export function createRally3D(opts) {
     const right0 = v3.norm(v3.cross(fwd, [0, 1, 0]));
     const up = v3.norm(v3.add(v3.scale(v3.cross(right0, fwd), Math.cos(roll)), v3.scale(right0, Math.sin(roll))));
     mLookAt(view, camPos, at, up);
-    mPersp(proj, cam.fov, W / H, 0.4, scen ? FAR_DIST + 50 : fogFar + 40);
+    mPersp(proj, cam.fov, boxAspect, 0.4, scen ? FAR_DIST + 50 : fogFar + 40);
     mMul(VP, proj, view);
     frustumPlanes(VP, planes);
     const cull = noCull ? null : planes;
@@ -982,7 +979,7 @@ export function createRally3D(opts) {
       models: full ? full.stats() : { mode: 'light' }, items: items.stats(), boost: boostFx.stats(), shadows: shadows.drawn, scenery: seen.scenery || null }),
     setDetail(d) { detail = Math.max(0, Math.min(2, d | 0)); },
     destroy() {
-      destroyed = true; clearTimeout(resizeTimer); if (ro) ro.disconnect(); offRes();
+      destroyed = true; holder.clear(); if (ro) ro.disconnect(); offRes();
       if (scen) scen.destroy();
       if (full) full.destroy();
       const x = gl.getExtension('WEBGL_lose_context'); if (x) x.loseContext();

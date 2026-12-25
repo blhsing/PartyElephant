@@ -121,6 +121,10 @@ for (const v of views) {
     await turnViewport(844, 430);
     await sleep(300);
     check(await drawn(page), `${tag}/no address bar: the view draws on`);
+    // Rally holds its buffer for half a second (gpucaps.js sizeHolder: Safari's toolbar), but its picture has the box's shape all the while
+    if (v === 'rally') { const h = await page.ev(MEASURE); check(Math.abs(h.persp - 844 / 430) < 0.02, `${tag}/no address bar: not stretched while the buffer is held`, { persp: h.persp, box: 844 / 430 }); }
+    await sleep(900);
+    check(await drawn(page), `${tag}/no address bar: the view draws on once settled`);
     await landscapeChecks(page, `${tag}/no address bar`, await page.ev(MEASURE));
     check(page.errors.length === 0, `${tag}: no page errors`, page.errors.slice(0, 2));
     await page.close();

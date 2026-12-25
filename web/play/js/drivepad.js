@@ -9,6 +9,7 @@
 import { env, h } from './base.js';
 import { motion } from './sensors.js';
 import { icon } from './widgets.js';
+import { sizeHolder } from './gpucaps.js';
 import { Steering, UiPose, GravitySource, rotVec, uiTransform, uiXOf } from './rallydrive.js';
 
 /** The browser's screen orientation angle in degrees (0, 90, 180, 270: the phone turned counter-clockwise from portrait). */
@@ -149,7 +150,8 @@ export function paintTalent(tal, dial, paint, extraKey = '') {
  */
 export function makeLandscape(root, over) {
   const pose = new UiPose(), grav = new GravitySource(env.isIOS), steering = new Steering();
-  let rot = 0, key = '', sm = null, lastUp = null, lastUpAt = 0, overTimer = 0;
+  let rot = 0, key = '', sm = null, lastUp = null, lastUpAt = 0, overNow = false;
+  const overHold = sizeHolder(() => { overNow = true; key = ''; });      // then the next frame's layout sizes the overlay
   /** Up vector in viewport axes from the sensors (lightly smoothed), or null. */
   function sense(now) {
     const ori = motion.rawAt && now - motion.rawAt < 400 ? [motion.raw.beta, motion.raw.gamma] : null;
@@ -179,11 +181,8 @@ export function makeLandscape(root, over) {
       const cw = Math.round(over.clientWidth * dpr), ch = Math.round(over.clientHeight * dpr);
       if (!cw) key = '';                                        // not in the page yet: again next frame
       // small height-only changes (Safari toolbar): keep the overlay buffer, exact size after settle (rally3d.js resize)
-      else if (over.width === cw && Math.abs(ch - over.height) < over.height * 0.18 && ch !== over.height) {
-        clearTimeout(overTimer);
-        overTimer = setTimeout(() => { overTimer = 0; key = ''; }, 500);
-      }
-      else if (over.width !== cw || over.height !== ch) { clearTimeout(overTimer); overTimer = 0; over.width = cw; over.height = ch; }
+      else if (over.width === cw && over.height === ch) { overHold.clear(); overNow = false; }
+      else if (overNow || !overHold.hold(over.width, over.height, cw, ch)) { overNow = false; over.width = cw; over.height = ch; }
     }
   }
   const api = {
@@ -206,7 +205,7 @@ export function makeLandscape(root, over) {
     uiX(clientX, clientY) { return uiXOf(rot, clientX, clientY); },
     /** CSS px per overlay canvas pixel. */
     overScale() { return over.width / (over.clientWidth || 1) || 1; },
-    destroy() { document.documentElement.classList.remove('rot90', 'rot270', 'rot180'); },
+    destroy() { overHold.clear(); document.documentElement.classList.remove('rot90', 'rot270', 'rot180'); },
   };
   return api;
 }

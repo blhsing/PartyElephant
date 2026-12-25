@@ -167,8 +167,27 @@ if (typeof window !== 'undefined' && window.addEventListener) {
   if (window.visualViewport) visualViewport.addEventListener('resize', viewportChanged);
   if (window.screen && screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', viewportChanged);
   // the device pixel ratio (a zoom, a display change): a media query on the current ratio, renewed after each change
-  const watchDpr = () => { if (!window.matchMedia) return; const m = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`); const on = () => { m.removeEventListener('change', on); viewportChanged(); watchDpr(); }; if (m.addEventListener) m.addEventListener('change', on); };
+  const watchDpr = () => { if (!window.matchMedia) return; const m = matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`); const on = () => { m.removeEventListener('change', on); viewportChanged(); watchDpr(); }; if (m.addEventListener) m.addEventListener('change', on); };
   watchDpr();
+}
+/**
+ * Holds a canvas's buffer through a phone browser's toolbar animation (only the height changes, by less than 18 %, over and over: giving a WebGL
+ * canvas a new buffer each time crashed Safari), then `apply`s once the wanted size has stayed the same for `ms`. `hold` is asked every frame:
+ * it must not start the wait again for the size it is already waiting for, or a view that keeps drawing never gets its size (and stays stretched).
+ */
+export function sizeHolder(apply, ms = 500) {
+  let want = '', timer = 0;
+  const clear = () => { clearTimeout(timer); timer = 0; want = ''; };
+  return {
+    clear,
+    /** True: keep the buffer of W x H for now, w x h comes later. False: take w x h at once (another width, a turn, the first size). */
+    hold(W, H, w, h) {
+      if (!W || !H || Math.abs(w - W) > 2 || Math.abs(h - H) >= H * 0.18) { clear(); return false; }
+      const k = w + 'x' + h;
+      if (k !== want) { clear(); want = k; timer = setTimeout(() => { clear(); apply(); }, ms); }
+      return true;
+    },
+  };
 }
 /** A 3D view's canvas pixel ratio: Auto = min(devicePixelRatio, cap) x the view's adaptive scale; otherwise the fixed choice. */
 export function renderDpr(cap, adaptive = 1) {
