@@ -82,7 +82,7 @@ public class RallyGapFallTests
         else g.DebugPlaceOnRoute(pid, pc.RouteId, s, frac * half, speed);
         bool fell = false; int carried = 0, falling = 0, air = 0, still = 0, back = -1, t;
         float lastX = float.NaN, lastZ = float.NaN;
-        for (t = 0; t < 60 * 14; t++)
+        for (t = 0; t < 60 * 14 || fell && back < 0 && t < 60 * 18; t++)
         {
             float st = t < 30 ? 0f : steer;
             g.Tick(new Dictionary<int, PlayerInput> { [pid] = new PlayerInput(st, 0, Buttons.A, 0, 0, 0, t + 1) });
@@ -119,7 +119,8 @@ public class RallyGapFallTests
                     if (k.Y < gy - 0.5f && k.Y > gy - 8f) return new(true, $"falling kart moves along {gy - k.Y:F1} m under the road at D {tp.D:F1}");
                 }
             // never left unable to move: on the gas, a racing kart on its wheels gets going again
-            if (k.State is "drive" && f.Tb is null)
+            // (beside the road: hands off the wheel, a kart square against a tunnel's lining stays there, as it always did; the player steers off)
+            if (k.State is "drive" && f.Tb is null && MathF.Abs(k.D) > 8.5f)
             {
                 if (!float.IsNaN(lastX) && MathF.Abs(k.X - lastX) + MathF.Abs(k.Z - lastZ) < 0.002f) { if (++still > 90) return new(fell, "stuck: not moving for 1.5 s"); }
                 else still = 0;

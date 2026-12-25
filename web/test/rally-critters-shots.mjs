@@ -52,14 +52,14 @@ const toJpg = (b64) => evalJs(`(async () => { const b = await (await fetch('data
   return await new Promise((res) => { r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); }); })()`, sessionId);
 const shot = [];
 for (const kind of kinds) {
-  await call('Page.navigate', { url: `${base}/test/rally-critters.html?kind=${kind}&w=${VW}&h=${VH}${extra ? '&' + extra : ''}` }, sessionId);
+  await call('Page.navigate', { url: `${base}/test/rally-critters.html?${kind.startsWith('at=') ? kind : 'kind=' + kind}&w=${VW}&h=${VH}${extra ? '&' + extra : ''}` }, sessionId);
   let ok = false;
   for (let i = 0; i < 90 && !ok; i++) { await sleep(500); ok = await evalJs('!!globalThis.__ready', sessionId).catch(() => false); }
   if (!ok) { console.error(kind + ': the harness did not get ready'); continue; }
   const st = await evalJs('JSON.stringify(__viewStats())', sessionId);
   await sleep(100);
   const png = await call('Page.captureScreenshot', { format: 'png' }, sessionId);
-  fs.writeFileSync(path.join(out, kind + ext), Buffer.from(jpg ? await toJpg(png.data) : png.data, 'base64'));
+  fs.writeFileSync(path.join(out, kind.replace(/[^\w.=-]/g, '_') + ext), Buffer.from(jpg ? await toJpg(png.data) : png.data, 'base64'));
   shot.push(kind);
   console.log(kind, st);
 }

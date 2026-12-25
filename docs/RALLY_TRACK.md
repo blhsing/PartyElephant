@@ -25,7 +25,7 @@ any track back out, which is the quickest way to see a complete real file.
 | `version` | always `1` |
 | `id`, `nameZh`, `nameEn` | `id`: letters, digits, `-`, `_`. Names are for the UI |
 | `points[]` | the centreline: `x`, `y` (height, default 0), `z`, `w` (full road width, default 12), `bank` (radians, positive raises the right edge; the TV tilts the road with it, the physics ignores it) |
-| `vergeMaxDistance` | distance from the centreline (m) where every verge ends (default 18, 8 to 40); beyond it the land (`RallyLand`, up to 10 m, baked, not data), past that the kart is out of bounds and carried back |
+| `vergeMaxDistance` | distance from the centreline (m) where every verge ends (default 18, 8 to 40); beyond it the land (`RallyLand`, to about 20 m beside the road, or a snow bank; baked, not data), past that the kart is out of bounds and carried back |
 | `sections[]` | consecutive pieces of the lap: `id`, `nameZh`, `nameEn`, `u0`, `u1`, `surface` (default `road`), `leftEdge`, `rightEdge` (**`verge` default**, `open`, and the old `wall`, `shoulder`), `vergeLimit` (m from the centreline; overrides `vergeMaxDistance` for the section), `vergeGround` (`snow` default, `grass`, `frozen`, `rock`: for the renderer), `dressing[]` (scenery hints, below), `shoulderWidth` (default 6 m, only for the old `shoulder` edge) |
 | `surfaceZones[]` | patches that override the section surface: `u0`, `u1`, `surface`, `latMin`, `latMax` (default -1..1); none may close the whole road (rule 27) |
 | `startU`, `grid` | the start/finish line, and the grid behind it: `columns` (1..4, default 3), `rowSpacing` (7.5), `columnSpacing` (5.5), `firstRowGap` (6) |

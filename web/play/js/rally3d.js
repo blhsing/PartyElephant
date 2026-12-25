@@ -12,7 +12,9 @@
 //   host.append(v.el);  v.render(state, dtSec);  v.tags  // projected kart tags of the last frame
 import { buildSleighGeo, buildDeerPairGeo, buildRudolphGeo, buildStrapGeo, buildGiftGeo, buildChuteGeo, drawSanta } from './santa3d.js';
 import { DEG, hex, mIdent, mMul, mTRS, mPersp, mLookAt, qAxis, qMul, v3, Geo, ATTR, compile, geoMesh, slotColors, frustumPlanes, sphereVisible, chunkGeo } from './gl3d.js';
-import { wrapAngle, SURF } from './rallytrack.js';
+import { wrapAngle, SURF, BANK_HEIGHT } from './rallytrack.js';
+/** The snow bank's profile (RallyTrackScene.SnowBank): metres before the ground's end, share of the height. */
+const BANK_PROFILE = [[1.75, 0], [1.4, 0.5], [1.0, 0.86], [0.55, 1], [0.1, 0.88], [-0.4, -0.3]];
 const SURF_IDX_OF = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 import { WheelTracker, SnowSpray, SoftShadows } from './kartfx.js';
 import { addTunnels, addElementsGeo, addLandmarks, elementDraws, ELEMENT_MESHES, critterCast } from './rallyworld.js';
@@ -278,6 +280,7 @@ function addPiece(g, model, isMain, detail, pg = g, skin = false) {
     }
     return skin ? lay(c, layer) : c;
   };
+  const bankDrawn = (k, sgn) => (model.landFlags(k, sgn) & 5) === 1;      // a snow bank, not another deck's side
   for (let k = 0; k < lastK; k++) {
     const k2 = (k + 1) % M;
     const sMid = model.S[k] + ds / 2, inTrap = (lat) => traps.some((e) => sMid >= e.s0 && sMid <= e.s1 && lat >= e.latMin - 0.01 && lat <= e.latMax + 0.01);
@@ -317,6 +320,20 @@ function addPiece(g, model, isMain, detail, pg = g, skin = false) {
           quad(sgn < 0 ? B : A, sgn < 0 ? A : B, sgn < 0 ? E : C, sgn < 0 ? C : E, UP, color);
         };
         const shade2 = 1 + 0.03 * (k % 2);
+        if (bankDrawn(k, sgn)) {
+          // the snow bank at the end of the land (RallyLand; the TV's SnowBank): the kart is stopped at its face
+          const lump = (s) => 1 + 0.13 * Math.sin(s * 0.55) + 0.09 * Math.sin(s * 1.31 + 1), bc = skin ? K('vergeSnow', VERGE_COL.snow) : VERGE_COL.snow;
+          const b0 = bankDrawn(k - 1, sgn) ? BANK_HEIGHT * lump(model.S[k]) : 0.05, b1 = bankDrawn(k + 1, sgn) ? BANK_HEIGHT * lump(model.S[k2]) : 0.05;
+          // where the ground really ends, also where the strip stops short for another road's own strip
+          const g0 = model.vergeLimit(model.section[k], h0) + model.landAt(k, sgn), g1 = model.vergeLimit(model.section[k2], h1) + model.landAt(k2, sgn);
+          for (let q = 0; q + 1 < BANK_PROFILE.length; q++) {
+            const [d0, a0] = BANK_PROFILE[q], [d1, a1] = BANK_PROFILE[q + 1], sh = [0.86, 0.93, 1, 1, 0.92][q];
+            const up = (p, y) => [p[0], p[1] + y, p[2]];
+            const A = up(posG(k, sgn * (g0 - d0)), a0 * b0), B = up(posG(k, sgn * (g0 - d1)), a1 * b0), C = up(posG(k2, sgn * (g1 - d1)), a1 * b1), E = up(posG(k2, sgn * (g1 - d0)), a0 * b1);
+            const slope = (a1 - a0) * BANK_HEIGHT / (d0 - d1), nl = Math.hypot(1, slope), nx = -slope * sgn * -model.Tz[k] / nl, nz = -slope * sgn * model.Tx[k] / nl;
+            quad(sgn < 0 ? B : A, sgn < 0 ? A : B, sgn < 0 ? E : C, sgn < 0 ? C : E, [nx, 1 / nl, nz], skin ? lay(shade(bc, sh), bc) : shade(bc, sh));
+          }
+        }
         q4(h0, h1, rim0, rim1, skin ? lay(shade(vc, shade2), vc) : shade(vc, shade2));
         q4(rim0, rim1, lim0, lim1, skin ? lay(shade(vc, 0.9), vc) : shade(vc, 0.9));          // the last metres darken: the end of the ground
         const a = posG(k, sgn * lim0), b = posG(k2, sgn * lim1), dn = skin ? 3.2 : 2.2;     // textured: the cornice reaches down into the terrain's snow

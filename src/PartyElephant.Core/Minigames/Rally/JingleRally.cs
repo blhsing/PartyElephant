@@ -740,7 +740,7 @@ public partial class JingleRally : SimBase, IKartGround
             else
             {
                 // driven past the land beside the verge: out of bounds, picked up and put back on the road (no fall through the snow)
-                if (m.OutOfBounds(tp2) && !OtherGroundNear(k, m)) { OutOfBoundsReset(i, k); return; }
+                if (m.OutOfBounds(tp2) && !OtherGroundNear(k, m) && !AnotherPieceBelow(k, m)) { OutOfBoundsReset(i, k); return; }
                 k.Grounded = false; k.Vy = k.VyG * car.JumpLift; k.AirTicks = 0; k.TrickCharge = 0;
                 if (k.Drifting) EndDrift(i, false);
             }
@@ -1114,6 +1114,30 @@ public partial class JingleRally : SimBase, IKartGround
         k.X += nx * pen; k.Z += nz * pen;
         tp.D += (nx * tp.Nx + nz * tp.Nz) * pen;
         WallResponse(i, k, nx, nz);
+        if (MathF.Abs(tp.D) > tp.Half && k.Grounded && k.Accel && !k.Brake && m.EdgeAt(tp, tp.D > 0) == RallyEdge.Verge && m.BankAt(tp.Seg, tp.D > 0 ? 1 : -1)) LeadAlong(k, tp, nx, nz, false);
+    }
+
+    /// <summary>How fast (rad per contact, 120 a second) a snow bank, or the rock beside a tunnel's mouth, turns the nose of a kart that drives into it.</summary>
+    public const float BankTurnStep = 0.016f;
+
+    /// <summary>The snow bank at the end of the land beside the road (<see cref="RallyLand"/>) leads a kart along itself: while it is driven into, the nose
+    /// is turned toward the way along the bank it already points to (the way of the race when it is square on). Without it a kart held against the
+    /// bank on the gas ground to a stop, and at no speed it cannot steer out. The rock beside a tunnel's mouth (<paramref name="rock"/>), square to the
+    /// land that runs up to it, leads toward the road the same way.</summary>
+    private static void LeadAlong(Kart k, in TrackPos tp, float nx, float nz, bool rock)
+    {
+        float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
+        if (fx * nx + fz * nz > -0.03f) return;                    // already along it (or away from it)
+        float sg = fx * tp.Tx + fz * tp.Tz < -0.1f ? -1f : 1f, wx = tp.Tx * sg, wz = tp.Tz * sg;
+        if (rock)
+        {
+            // along the face: toward the road where it runs across the land, else the way the nose points
+            float ax = -nz, az = nx, inward = -(ax * tp.Nx + az * tp.Nz) * MathF.Sign(tp.D);
+            float side = MathF.Abs(inward) > 0.3f ? inward : ax * wx + az * wz;
+            wx = side < 0f ? -ax : ax; wz = side < 0f ? -az : az;
+        }
+        float da = RallyTrackModel.Wrap(MathF.Atan2(wx, -wz) - k.Psi);
+        k.Psi += Math.Clamp(da, -BankTurnStep, BankTurnStep);
     }
 
     /// <summary>A kart pushed out of a wall or a trunk along (nx, nz): bounce off it (restitution 0.2), scrub the speed along it, swing the nose,
@@ -1193,6 +1217,7 @@ public partial class JingleRally : SimBase, IKartGround
                 k.X += nx * depth; k.Z += nz * depth;
                 tp.D += (nx * tp.Nx + nz * tp.Nz) * depth;
                 WallResponse(i, k, nx, nz);
+                if (MathF.Abs(tp.D) > tp.Half && k.Grounded && k.Accel && !k.Brake) LeadAlong(k, tp, nx, nz, true);
                 any = true;
             }
             if (!any) break;

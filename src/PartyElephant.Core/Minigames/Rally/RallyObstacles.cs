@@ -430,7 +430,7 @@ public sealed class RallyObstacles
         float u = UAtS(m, s);
         if (!m.HasGroundAtU(u) || !m.HasGroundAtU(UAtS(m, s - 8f)) || !m.HasGroundAtU(UAtS(m, s + 8f))) return;
         var pl = m.PositionAt(s, 0);
-        float half = pl.Half, lat = half + dist, lim = m.VergeLimit(si, half);
+        float half = pl.Half, lat = half + dist, lim = m.VergeLimit(si, half) + m.LandAtS(s, sgn);      // the verge and the land beyond it (RallyLand)
         var (r, ch) = Collider(kind, height);
         if (lat > lim - 0.8f - r) return;                                    // beyond the drivable verge: the TV's
         if (m.Data.Sections[si].Trail != "" && dist < TrailClear + r) return;   // a trail's own logs, stones and fences line its edge
@@ -438,6 +438,7 @@ public sealed class RallyObstacles
         var tp = m.Project(p.X, p.Z, -1, p.Y);
         if (!m.HasGround(tp)) return;
         float y = m.GroundHeight(tp);
+        if (lat > m.VergeLimit(si, half) - 0.8f - r && !OnAnyDrivable(c.Main, p.X, y, p.Z, 0f)) return;      // out on the land, near where its edge moves
         // clear of every road: the stretch near any road on the same deck, and other levels' roads (slab below, air above)
         int cx = (int)MathF.Floor(p.X / 24f), cz = (int)MathF.Floor(p.Z / 24f);
         for (int gx = -2; gx <= 2; gx++)
