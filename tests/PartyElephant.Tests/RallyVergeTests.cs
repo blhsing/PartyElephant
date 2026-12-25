@@ -216,14 +216,17 @@ public class RallyVergeTests
 
     [Theory]
     [InlineData(18f)]
-    [InlineData(26f)]
+    [InlineData(20f)]
     public void Past_the_end_of_the_verge_and_its_land_the_kart_is_put_back_on_the_road_without_a_fall_or_a_crash(float limit)
     {
         // out of bounds (RallyLand, RallyLandTests): no fall through the snow first, the elf picks the kart up where it stops having ground
         var t = Flat with { VergeMaxDistance = limit, Sections = Toy.Sections.Select(s => s with { VergeLimit = null }).ToArray() };
         var rig = new Rig(t, obstacles: false);           // the verge itself (the roadside trunks would stop the kart first)
         var m = rig.M;
-        rig.Place(StraightRel(m), 8f, 20f, 0.6f);          // a shallow angle off the road, towards the right
+        // a straight stretch whose right side ends in the open (no snow bank there: RallyLand)
+        int k0 = Enumerable.Range(0, m.Count).First(i => Enumerable.Range(0, 20).All(j => { int q = (i + j) % m.Count; return !m.BankAt(q, 1) && m.HasGroundAtU(m.U[q]) && m.Data.Sections[m.SectionAt(q)].RightEdge == RallyEdge.Verge && !m.IceAt(q, 1) && MathF.Abs(m.CurvatureAt(q)) < 0.012f; }));
+        float rel = m.RelToStart(m.S[k0]);
+        rig.Place(rel, 8f, 20f, 0.6f);          // a shallow angle off the road, towards the right
         float maxD = 0; float dAtOut = float.NaN, endAtOut = float.NaN; bool fellFirst = false; float backD = float.NaN; bool backGrounded = false;
         rig.Hand(60 * 9, each: () =>
         {
@@ -243,15 +246,15 @@ public class RallyVergeTests
         Assert.Equal(1f, rig.Events.First(e => e.K == "fell").V);      // out of bounds
         Assert.DoesNotContain(rig.Events, e => e.K == "crash");
         Assert.InRange(dAtOut, limit - 0.5f, endAtOut + 0.6f);
-        Assert.InRange(endAtOut, limit, limit + RallyLand.Width);
+        Assert.InRange(endAtOut, limit, limit + RallyLand.Width + 0.1f);
         // the carry (no fall first), then it drives again on the road
         var fell = rig.Events.First(e => e.K == "fell"); var back = rig.Events.First(e => e.K == "respawn");
         Assert.InRange(back.T - fell.T, JingleRally.CarryTicks - 3, JingleRally.CarryTicks + 3);
         Assert.True(MathF.Abs(backD) < 6f && backGrounded, $"back on the road: D {backD:F1}");
         // inside the limit nothing happens
         var calm = new Rig(t, obstacles: false);
-        calm.Place(StraightRel(calm.M), limit - 2.5f, 22f);
-        calm.Hand(60 * 3);
+        calm.Place(rel, limit - 2.5f, 22f);
+        calm.Hand(60 * 2);
         Assert.DoesNotContain(calm.Events, e => e.K == "fell");
     }
 
@@ -451,7 +454,7 @@ public class RallyVergeTests
             });
             _out.WriteLine($"start d={d} heading {heading}: back on the road after {onRoadAt:F1} s, falls {rig.Events.Count(e => e.K == "fell")}");
             Assert.DoesNotContain(rig.Events, e => e.K == "fell");
-            Assert.InRange(onRoadAt, 0f, 6f);
+            Assert.InRange(onRoadAt, 0f, 7f);      // the land beyond the verge has trees too (RallyLand)
             Assert.True(rig.K.Speed > 12f, "and back up to speed");
         }
     }

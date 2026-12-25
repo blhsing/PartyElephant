@@ -59,14 +59,17 @@ static string PhoneJson(RallyTrack t)
         }
     }
     n["vergeDraw"] = vd;
-    // the land beyond the verge (RallyLand): [piece, sample, side -1 left / 1 right, metres past the verge limit]; samples without land are left out
+    // the land beyond the verge (RallyLand): [piece, sample, side -1 left / 1 right, metres past the verge limit]; and 1 (a snow bank ends it) + 2 (ice past a frozen shore) + 4 (the bank is not drawn: another deck's side); samples with neither are left out
     var land = new JsonArray();
     for (int p = 0; p < model.Pieces.Length; p++)
     {
         var pc = model.Pieces[p];
         for (int k = 0; k < pc.Count; k++)
             for (int sgn = -1; sgn <= 1; sgn += 2)
-                if (pc.LandAt(k, sgn) > 0f) land.Add(new JsonArray(p, k, sgn, pc.LandAt(k, sgn)));
+            {
+                int flags = (pc.BankAt(k, sgn) ? 1 : 0) + (pc.IceAt(k, sgn) ? 2 : 0) + (pc.BankAt(k, sgn) && !pc.BankDrawnAt(k, sgn) ? 4 : 0);
+                if (pc.LandAt(k, sgn) != 0f || flags != 0) land.Add(new JsonArray(p, k, sgn, pc.LandAt(k, sgn), flags));
+            }
     }
     n["land"] = land;
     return n.ToJsonString(new JsonSerializerOptions { WriteIndented = false });

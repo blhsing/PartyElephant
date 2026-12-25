@@ -20,6 +20,8 @@ export const STEP_UP = 0.42;
 /** JingleRally.ArmRestitution: a kart leaves an arm at the arm's speed plus this share of its speed into it. */
 const ARM_RESTITUTION = 0;
 
+/** JingleRally.BankTurnStep: how fast (rad per contact) a snow bank turns the nose of a kart driven into it. */
+const BANK_TURN_STEP = 0.016;
 export const K = {
   gravity: 22, tyreGrip: 18, kartRadius: 0.85, brakeDecel: 24, reverseAccel: 10, reverseMax: 9, yawResponse: 14,
   driftMinSpeed: 10, driftEndSpeed: 7, driftTierSeconds: [0.8, 1.6, 2.6], driftBoostSeconds: [0.55, 1.0, 1.6],
@@ -297,7 +299,7 @@ export class KartSim {
         } else { this.vyG = (gy - this.y) / dt; this.y = gy; }
       } else {
         // driven past the land beside the verge: out of bounds, the server picks the kart up and puts it back (JingleRally.OutOfBoundsReset)
-        if (m.outOfBounds(tp2) && !this._otherGroundNear(m, t)) { this._fall(true); return; }
+        if (m.outOfBounds(tp2) && !this._otherGroundNear(m, t) && !this._anotherPieceBelow(m, t)) { this._fall(true); return; }
         this.grounded = false; this.vy = this.vyG * car.jumpLift; this.airTicks = 0; this.trickCharge = 0;
         if (this.drifting) this._endDrift(false);
       }
@@ -690,6 +692,22 @@ export class KartSim {
     this.x += nx * pen; this.z += nz * pen;
     tp.d += (nx * tp.nx + nz * tp.nz) * pen;
     this._wallResponse(nx, nz);
+    if (Math.abs(tp.d) > tp.half && this.grounded && this.accel && !this.brake && this.m.edgeAt(tp, tp.d > 0) === 'verge' && this.m.landFlags(tp.seg, tp.d > 0 ? 1 : -1) & 1) this._leadAlong(tp, nx, nz, false);
+  }
+
+  /** JingleRally.LeadAlong: the snow bank at the end of the land leads a kart that drives into it along itself (it would grind to a stop there); the
+   *  rock beside a tunnel's mouth leads it toward the road. */
+  _leadAlong(tp, nx, nz, rock) {
+    const fx = Math.sin(this.psi), fz = -Math.cos(this.psi);
+    if (fx * nx + fz * nz > -0.03) return;
+    const sg = fx * tp.tx + fz * tp.tz < -0.1 ? -1 : 1;
+    let wx = tp.tx * sg, wz = tp.tz * sg;
+    if (rock) {
+      const ax = -nz, az = nx, inward = -(ax * tp.nx + az * tp.nz) * Math.sign(tp.d), side = Math.abs(inward) > 0.3 ? inward : ax * wx + az * wz;
+      wx = side < 0 ? -ax : ax; wz = side < 0 ? -az : az;
+    }
+    const da = wrapAngle(Math.atan2(wx, -wz) - this.psi);
+    this.psi += Math.min(BANK_TURN_STEP, Math.max(-BANK_TURN_STEP, da));
   }
 
   /** JingleRally.TrunkCollide: the kart's footprint against the roadside trunks and posts (rallytrack.js obstacles), pushed out and bounced like off a wall. */
@@ -762,6 +780,7 @@ export class KartSim {
         this.x += mf.nx * mf.depth; this.z += mf.nz * mf.depth;
         tp.d += (mf.nx * tp.nx + mf.nz * tp.nz) * mf.depth;
         this._wallResponse(mf.nx, mf.nz);
+        if (Math.abs(tp.d) > tp.half && this.grounded && this.accel && !this.brake) this._leadAlong(tp, mf.nx, mf.nz, true);
         any = true;
       }
       if (!any) break;

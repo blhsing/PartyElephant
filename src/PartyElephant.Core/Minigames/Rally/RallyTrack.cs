@@ -695,7 +695,7 @@ public static partial class RallyTrackValidator
                 if (chord >= arc - RallyVerge.CutMarginMetres) continue;      // cannot win even with no slowdown at all
                 // walk the chord
                 int steps = Math.Max(2, (int)(chord / 3f));
-                float time = 0, prevX = lineX[ia], prevZ = lineZ[ia];
+                float time = 0, prevX = lineX[ia], prevZ = lineZ[ia], prevS = m.S[ia];
                 bool valid = true;
                 for (int i = 1; i <= steps && valid; i++)
                 {
@@ -705,6 +705,10 @@ public static partial class RallyTrackValidator
                     float rel = m.WrapS(p.S - m.S[ia]);
                     if (rel > (n + 8) * (L / M) && rel < L - 20f) { valid = false; break; }     // the chord strays near another stretch of road
                     if (!m.HasGround(p)) { valid = false; break; }
+                    var (wl, wr) = m.WallLimits(p);
+                    if (p.D < wl || p.D > wr) { valid = false; break; }              // a snow bank ends the land there
+                    float jump = MathF.Abs(p.S - prevS); prevS = p.S;
+                    if (MathF.Min(jump, L - jump) > 40f) { valid = false; break; }   // over the bank between two stretches
                     var sec = t.Sections[p.Section];
                     bool off = MathF.Abs(p.D) > p.Half;
                     if (off)
@@ -713,7 +717,7 @@ public static partial class RallyTrackValidator
                         if (edge != RallyEdge.Verge) { valid = false; break; }      // wall, shoulder or open: not ia way across
                     }
                     float seg = MathF.Sqrt((px - prevX) * (px - prevX) + (pz - prevZ) * (pz - prevZ));
-                    time += off ? seg / speedFactor : seg;
+                    time += off ? seg / (m.SurfaceAt(p) == RallySurface.Ice ? 1f : speedFactor) : seg;
                     prevX = px; prevZ = pz;
                 }
                 if (!valid) continue;

@@ -102,7 +102,7 @@ export function createRally2D(opts) {
       const sec = pc.data.sections[pc.section[k]];
       for (const sgn of [-1, 1]) {        // the soft verge beside the road, out to the limit where the ground ends
         if ((sgn < 0 ? sec.leftEdge : sec.rightEdge) !== 'verge') continue;
-        const l1 = pc.vergeLimit(pc.section[k], hl), l2 = pc.vergeLimit(pc.section[k2], h2);
+        const l1 = pc.groundLimitAt(k, sgn), l2 = pc.groundLimitAt(k2, sgn);      // with the land beyond the verge (RallyLand)
         const P = (kk, d) => toScr(pc.X[kk] - pc.Tz[kk] * d, pc.Z[kk] + pc.Tx[kk] * d);
         const a = P(k, sgn * hl), b = P(k, sgn * l1), c = P(k2, sgn * l2), d2 = P(k2, sgn * h2);
         ctx.fillStyle = '#F4F9FF'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d2[0], d2[1]); ctx.closePath(); ctx.fill();

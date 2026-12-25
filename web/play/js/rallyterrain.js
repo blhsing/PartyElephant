@@ -34,6 +34,16 @@ export function trackSeed(id) {
   return a & 0x7fffffff;
 }
 
+/** RallyTerrainField.PitHalf: the ravine under a gap is as wide as the ground on both sides of it (the land too). */
+function pitHalf(p, sa, sb, half) {
+  let w = half + 7.5;
+  for (let i = 0; i < p.count; i++) {
+    if (Math.min(Math.abs(p.S[i] - sa), Math.abs(p.S[i] - sb)) > 4 || p.data.gaps.some((g) => p.U[i] > g.u0 && p.U[i] < g.u1)) continue;
+    w = Math.max(w, Math.max(p.groundLimitAt(i, -1), p.groundLimitAt(i, 1)) + 1);
+  }
+  return w;
+}
+
 const KIND = { grass: K_GRASS, frozen: K_FROZEN, rock: K_ROCK };
 
 export class TerrainField {
@@ -55,7 +65,7 @@ export class TerrainField {
         const pa = p.positionAt(p.sAtU(g.u0), 0), pb = p.positionAt(p.sAtU(g.u1), 0);
         const len = Math.hypot(pb.x - pa.x, pb.z - pa.z);
         if (len < 0.5) continue;
-        this.pits.push({ cx: (pa.x + pb.x) / 2, cz: (pa.z + pb.z) / 2, tx: (pb.x - pa.x) / len, tz: (pb.z - pa.z) / len, hl: len / 2, hw: Math.max(pa.half, pb.half) + 7.5, floor: Math.min(pa.y, pb.y) - 24 });
+        this.pits.push({ cx: (pa.x + pb.x) / 2, cz: (pa.z + pb.z) / 2, tx: (pb.x - pa.x) / len, tz: (pb.z - pa.z) / len, hl: len / 2, hw: pitHalf(p, p.sAtU(g.u0), p.sAtU(g.u1), Math.max(pa.half, pb.half)), floor: Math.min(pa.y, pb.y) - 24 });
       }
     }
     this.minX = x0; this.maxX = x1; this.minZ = z0; this.maxZ = z1;
@@ -95,7 +105,7 @@ export class TerrainField {
         const e = Math.max(0, d - sLim), ry = this.refY(m, x, z);
         const cap = ry - CORNICE + 0.38 * e;
         if (cap < h) { h = cap; capped = true; }
-        if (m.ground && d <= sLim) drive = Math.min(drive, ry - 0.3);
+        if (m.ground && d <= sLim + 6) drive = Math.min(drive, ry - 0.35 + 0.2 * e);
         if (m.ground && d <= sLim + 60) {
           const ey = ry - CORNICE - 0.62 * e - 0.0035 * e * e;
           if (ey > h - 0.02) emb.push([ey, i]);

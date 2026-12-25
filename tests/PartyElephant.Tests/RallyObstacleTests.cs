@@ -25,7 +25,7 @@ public class RallyObstacleTests(ITestOutputHelper output)
         {
             if (o.Kind is RallyObstacleKind.LandmarkTrunk or RallyObstacleKind.ElementPost or RallyObstacleKind.CritterFixture) continue;      // a landmark's trunk, an arm's hub post, a critter's fixed part: placed by those
             if (o.Kind is RallyObstacleKind.TrailFence or RallyObstacleKind.TrailMarker) continue;        // a trail's own fence and marker poles line its edge (RallyTrailProps; RallyLoosePropTests)
-            Assert.InRange(o.R, 0.25f, 1.4f);
+            Assert.InRange(o.R, 0.25f, o.Kind is RallyObstacleKind.Snowman or RallyObstacleKind.GiftPile ? 4f : 1.4f);      // the giant snowmen of the Toyland land are 10 m tall
             Assert.True(o.Top > o.Y + 0.3f, $"{o.Kind} collider {o.Top - o.Y:F2} m tall");
             if (o.Kind is RallyObstacleKind.Fir or RallyObstacleKind.SmallFir or RallyObstacleKind.CandyCane) Assert.InRange(o.R, 0.3f, 0.6f);
             Assert.True(RallyObstacles.OnAnyDrivable(m, o.X, o.Y, o.Z, 0f), $"{o.Kind} at ({o.X:F1}, {o.Z:F1}) is not on drivable ground");

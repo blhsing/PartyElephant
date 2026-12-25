@@ -62,11 +62,25 @@ public sealed class RallyTerrainField
                 float len = MathF.Sqrt((pb.X - pa.X) * (pb.X - pa.X) + (pb.Z - pa.Z) * (pb.Z - pa.Z));
                 if (len < 0.5f) continue;
                 float tx = (pb.X - pa.X) / len, tz = (pb.Z - pa.Z) / len;
-                _pits.Add(new Pit { Cx = (pa.X + pb.X) / 2, Cz = (pa.Z + pb.Z) / 2, Tx = tx, Tz = tz, HL = len / 2, HW = Math.Max(pa.Half, pb.Half) + 7.5f, Floor = Math.Min(pa.Y, pb.Y) - 24f });
+                _pits.Add(new Pit { Cx = (pa.X + pb.X) / 2, Cz = (pa.Z + pb.Z) / 2, Tx = tx, Tz = tz, HL = len / 2, HW = PitHalf(piece, sa, sb, Math.Max(pa.Half, pb.Half)), Floor = Math.Min(pa.Y, pb.Y) - 24f });
             }
         }
         for (int i = 0; i < _s.Count; i++) { var k = Key(_s[i].X, _s[i].Z); if (!_grid.TryGetValue(k, out var l)) _grid[k] = l = new(); l.Add(i); }
         _cx = (MinX + MaxX) / 2; _cz = (MinZ + MaxZ) / 2; _rx = (MaxX - MinX) / 2 + rim; _rz = (MaxZ - MinZ) / 2 + rim;
+    }
+
+    /// <summary>Half width of the ravine under a gap: as wide as the ground on both sides of it (the land too), so a kart that comes to the gap out on the
+    /// land falls into a hole it sees, not through the snow beside it.</summary>
+    private static float PitHalf(RallyTrackModel p, float sa, float sb, float half)
+    {
+        float w = half + 7.5f;
+        for (int i = 0; i < p.Count; i++)
+        {
+            float a = Math.Abs(p.S[i] - sa), b = Math.Abs(p.S[i] - sb);
+            if (Math.Min(a, b) > 4f || !p.HasGroundAtU(p.U[i])) continue;
+            w = MathF.Max(w, MathF.Max(p.GroundLimitAt(i, -1), p.GroundLimitAt(i, 1)) + 1f);
+        }
+        return w;
     }
 
     /// <summary>The height of the sim's ground (the banked plane, flat past half + 8 m) at a world position, seen from sample <paramref name="s"/>.</summary>
@@ -152,7 +166,7 @@ public sealed class RallyTerrainField
                     float ry = RefY(s, x, z);                   // the drivable surface here: banked plane, then flat; the snow stays below it
                     float cap = ry - Cornice + 0.38f * e;
                     if (cap < h) { h = cap; capped = true; }
-                    if (s.Ground && d <= sLim) drive = Math.Min(drive, ry - 0.3f);
+                    if (s.Ground && d <= sLim + 6f) drive = Math.Min(drive, ry - 0.35f + 0.2f * e);      // and just past its edge (the 4 m mesh reaches in)
                     if (s.Ground && d <= sLim + 60f)
                     {
                         // embankment: the ground climbs to the road edge in a rounded 1 : 1.6 slope, so a raised road sits on solid snow, not on legs

@@ -376,6 +376,9 @@ public sealed partial class RallyTrackScene
 
     private void Place(RallyTrackModel m, int si, RallySection sec, RallyDressing h, string kind, int sgn, float s, float dist, bool roadside, bool low, float hMin, float hMax, float spacing, Random rng, int row)
     {
+        // spectators stand behind the ground a kart can reach (the verge and the land, or its snow bank): nobody drives through them
+        if (kind == "crowd" && (sgn < 0 ? sec.LeftEdge : sec.RightEdge) == RallyEdge.Verge)
+            dist = m.VergeLimit(si, m.PositionAt(s, 0).Half) + m.LandAtS(s, sgn) - m.PositionAt(s, 0).Half + 2.4f + (dist % 4f) * 0.7f;
         if (!Spot(m, si, s, sgn, dist, roadside, out var pos, out float tx, out float tz, out bool onDeck, out float roadY, out float half)) return;
         float yawAlong = MathF.Atan2(-tz, tx);                         // local +X along the road
         var toRoad = new Vector3(-tz * -sgn, 0, tx * -sgn);            // unit vector from the prop to the road (the right normal is (-tz, tx))

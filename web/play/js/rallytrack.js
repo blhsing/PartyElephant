@@ -12,8 +12,9 @@ import { buildElement, isTimedGround, deckDown, trapOpen, platformCentre, platfo
 export const SURF = { road: 0, snow: 1, deepSnow: 2, ice: 3, icing: 4, boost: 5, verge: 6, mud: 7, slush: 8, oil: 9, jelly: 10, trail: 11 };
 /** Constants of RallyVerge (RallyTrack.cs): the soft ground beside the road, no wall. */
 export const VERGE = { grip: 0.55, speedCap: 0.62, drag: 0.6, minWidth: 6, defaultMaxDistance: 18 };
-/** RallyLand.Width: the most land (m) past the verge limit. The land itself comes with the track JSON (`land`, baked by the server). */
-export const LAND_WIDTH = 10;
+/** RallyLand: the most land (m) past the verge limit, and the snow bank at its end where something blocks it (inset of its face, height, thickness).
+ *  The land itself comes with the track JSON (`land`, baked by the server). */
+export const LAND_WIDTH = 14, BANK_INSET = 1.2, BANK_HEIGHT = 1.1, BANK_THICKNESS = 1.2;
 const SURF_IDX = (s) => (typeof s === 'number' ? s : SURF[s] ?? 0);
 export const surfaceGrip = (s) => [1, 0.72, 0.62, 0.28, 0.4, 1, VERGE.grip, 0.55, 0.5, 0.18, 0.45, 0.86][s] ?? 1;
 export const surfaceCap = (s) => [1, 0.8, 0.5, 1, 0.95, 1, VERGE.speedCap, 0.58, 0.72, 1, 0.5, 0.95][s] ?? 1;
@@ -104,7 +105,7 @@ export function mirrorTrack(t) {
     loose: (t.loose || []).map(mirrorLooseRow),
     rocks: (t.rocks || []).map((o) => [-o[0], o[1], -o[2], o[3], o[4], o[5], o[6]]),
     vergeDraw: (t.vergeDraw || []).map((v) => [v[0], v[1], -v[2], v[3]]),
-    land: (t.land || []).map((v) => [v[0], v[1], -v[2], v[3]]),
+    land: (t.land || []).map((v) => [v[0], v[1], -v[2], v[3], v[4]]),
   };
 }
 
@@ -122,8 +123,12 @@ export class TrackModel {
       this.loose = new LooseProps(track.loose);      // the loose props (logs, stones, presents) the server moves: their spots and the poses from the views
       // where the renderer stops a verge short (RallyVergeDraw): [piece, sample, side (-1 left, 1 right), metres from the centreline]
       this.vergeDraw = new Map((track.vergeDraw || []).map((v) => [`${v[0]}:${v[1]}:${v[2]}`, v[3]]));
-      // the land beyond the verge (RallyLand): [piece, sample, side (-1 left, 1 right), metres past the verge limit]
-      this.land = new Map((track.land || []).map((v) => [`${v[0]}:${v[1]}:${v[2]}`, v[3]]));
+      // the land beyond the verge (RallyLand): [piece, sample, side (-1 left, 1 right), metres past the verge limit, 1 snow bank + 2 ice]
+      this.land = [];
+      for (const v of track.land || []) {
+        const l = this.land[v[0]] || (this.land[v[0]] = { m: [[], []], f: [[], []] }), i = v[2] < 0 ? 0 : 1;
+        l.m[i][v[1]] = v[3]; l.f[i][v[1]] = v[4] | 0;
+      }
     }
     this.routeId = route ? route.id : '';
     const open = this.isOpen = !!track.open;
@@ -263,7 +268,7 @@ export class TrackModel {
   project(x, z, hint = -1, y = NaN) {
     if (hint >= 0) {
       const b = this._search(x, z, hint - 3, 14);
-      if (b.dist <= Math.max(b.half + 14, this.maxVerge + 2)) return b;
+      if (b.dist <= Math.max(b.half + 14, this.maxVerge + LAND_WIDTH + 2)) return b;
     }
     const useY = Number.isFinite(y);
     let bestK = 0, bd = Infinity;
@@ -322,7 +327,10 @@ export class TrackModel {
   }
 
   surfaceAt(p) {
-    if (Math.abs(p.d) > p.half) return this.edgeAt(p, p.d > 0) === 'verge' ? SURF.verge : SURF.deepSnow;
+    if (Math.abs(p.d) > p.half) {
+      if (this.edgeAt(p, p.d > 0) !== 'verge') return SURF.deepSnow;
+      return Math.abs(p.d) > this.vergeLimit(p.section, p.half) && (this.landFlags(p.seg, p.d > 0 ? 1 : -1) & 2) ? SURF.ice : SURF.verge;      // the ice past a frozen shore
+    }
     const lat = p.d / p.half, zs = this.data.surfaceZones;
     for (let i = zs.length - 1; i >= 0; i--) {
       const z = zs[i];
@@ -341,7 +349,21 @@ export class TrackModel {
   /** Metres of land (RallyLand) past the verge limit at sample k on side sgn (-1 left, 1 right): RallyTrackModel.LandAt. */
   landAt(k, sgn) {
     const n = this.count; k = this.isOpen ? Math.min(Math.max(k, 0), n - 1) : ((k % n) + n) % n;
-    return (this.parent || this).land?.get(`${this.pieceIndex}:${k}:${sgn}`) ?? 0;
+    return (this.parent || this).land?.[this.pieceIndex]?.m[sgn < 0 ? 0 : 1][k] ?? 0;
+  }
+  /** The land's flags at sample k on side sgn: 1 a snow bank ends it (BankAt), 2 ice past a frozen shore's verge (IceAt), 4 the bank is
+   *  not drawn (another deck's side is the stop: BankDrawnAt). */
+  landFlags(k, sgn) {
+    const n = this.count; k = this.isOpen ? Math.min(Math.max(k, 0), n - 1) : ((k % n) + n) % n;
+    return (this.parent || this).land?.[this.pieceIndex]?.f[sgn < 0 ? 0 : 1][k] ?? 0;
+  }
+  /** RallyTrackModel.BankFace: the face of the snow bank beside the position (m from the centreline), or Infinity. */
+  bankFace(p, right) {
+    const d = right ? p.d : -p.d;
+    if (d <= p.half || !(this.landFlags(p.seg, right ? 1 : -1) & 1)) return Infinity;
+    for (const g of this.data.gaps) if (p.u > g.u0 && p.u < g.u1) return Infinity;
+    const face = this.groundLimit(p, right) - BANK_INSET;
+    return d > face + BANK_THICKNESS ? Infinity : face;
   }
   /** RallyTrackModel.LandAtS: the land at arc length s (interpolated between the samples, as positionAt). */
   landAtS(s, sgn) {
@@ -383,8 +405,8 @@ export class TrackModel {
   /** Lateral limits of what a kart centre may reach (negative left, positive right); infinite where the side is open. */
   wallLimits(p) {
     const s = this.data.sections[p.section];
-    const l = s.leftEdge === 'wall' ? -p.half : s.leftEdge === 'shoulder' ? -(p.half + s.shoulderWidth) : -Infinity;
-    const r = s.rightEdge === 'wall' ? p.half : s.rightEdge === 'shoulder' ? p.half + s.shoulderWidth : Infinity;
+    const l = s.leftEdge === 'wall' ? -p.half : s.leftEdge === 'shoulder' ? -(p.half + s.shoulderWidth) : s.leftEdge === 'verge' ? -this.bankFace(p, false) : -Infinity;
+    const r = s.rightEdge === 'wall' ? p.half : s.rightEdge === 'shoulder' ? p.half + s.shoulderWidth : s.rightEdge === 'verge' ? this.bankFace(p, true) : Infinity;
     return [l, r];
   }
 

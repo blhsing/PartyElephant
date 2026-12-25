@@ -276,8 +276,8 @@ public sealed class RallyTunnelRock
                     bool bore = p.Data.Sections[si].Ceiling > 0;
                     var sec = p.Data.Sections[si];
                     // how far out a kart can be: the verge limit (an open or walled side: the road edge plus a little)
-                    float reach = MathF.Max(sec.LeftEdge == RallyEdge.Verge ? p.VergeLimit(si, p.Half[i]) : p.Half[i] + 0.8f,
-                                            sec.RightEdge == RallyEdge.Verge ? p.VergeLimit(si, p.Half[i]) : p.Half[i] + 0.8f);
+                    float reach = MathF.Max(sec.LeftEdge == RallyEdge.Verge ? p.GroundLimitAt(i, -1) : p.Half[i] + 0.8f,
+                                            sec.RightEdge == RallyEdge.Verge ? p.GroundLimitAt(i, 1) : p.Half[i] + 0.8f);
                     var k = GKey(p.X[i], p.Z[i]);
                     if (!_grid.TryGetValue(k, out var l)) _grid[k] = l = new();
                     l.Add(_roads.Count);

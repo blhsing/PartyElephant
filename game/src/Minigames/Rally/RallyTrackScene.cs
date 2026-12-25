@@ -275,6 +275,8 @@ public sealed partial class RallyTrackScene
                 {
                     float lim0 = m.VergeLimit(secIx, h0) + m.LandAt(i, side), lim1 = m.VergeLimit(secIx, h1) + m.LandAt(i + 1, side);      // the verge and the land beyond it (RallyLand)
                     var dl = side < 0 ? drawL : drawR;
+                    // the bank stands where the ground really ends, also where the strip stops short for another road's own strip
+                    if (m.BankDrawnAt(i, side)) SnowBank(mesh, m, s0, s1, side, lim0, lim1, bias, m.BankDrawnAt(i - 1, side), m.BankDrawnAt(i + 1, side), sec.VergeGround == "rock" ? "snow" : sec.VergeGround, i);
                     lim0 = Math.Min(lim0, dl[i]); lim1 = Math.Min(lim1, dl[(i + 1) % m.Count]);
                     var vc = Verge(sec.VergeGround, i);
                     var yb = up * (bias - 0.02f);
@@ -292,7 +294,9 @@ public sealed partial class RallyTrackScene
                     // mesh is met at its own drawn height, so no graphics setting opens a gap)
                     float slab0 = c0.Y - (slab - 0.55f), slab1 = c1.Y - (slab - 0.55f);
                     var out0 = P(m, s0, side * (lim0 + 0.85f)); var out1 = P(m, s1, side * (lim1 + 0.85f));
-                    if (Terrain.Field.SkirtEdge(out0.X, out0.Z, slab0, out1.X, out1.Z, slab1, out float b0, out float b1))
+                    // (not beside a gap: the ravine's side falls away there, and a skirt down it is a thin spike)
+                    bool lip = !m.HasGroundAtU(m.U[Math.Min(i + 2, m.Count - 1)]) || !m.HasGroundAtU(m.U[Math.Min(i + 1, m.Count - 1)]) || !m.HasGroundAtU(m.U[Math.Max(i - 1, 0)]);
+                    if (!lip && Terrain.Field.SkirtEdge(out0.X, out0.Z, slab0, out1.X, out1.Z, slab1, out float b0, out float b1))
                     {
                         var k0 = new Vector3(out0.X, b0, out0.Z); var k1 = new Vector3(out1.X, b1, out1.Z);
                         var sc = sec.VergeGround == "rock" ? vc.Darkened(0.12f) : vc.Darkened(0.07f);
@@ -332,6 +336,26 @@ public sealed partial class RallyTrackScene
         var a0 = P(m, s, -oL); var c0 = P(m, s, oR);
         mesh.Quad(a0 + up * -0.0f, c0, c + up * 0f, a, Icing, false, fwd);
         mesh.Quad(a, c, c - up * (slab - 0.55f), a - up * (slab - 0.55f), DeckBrown, false, fwd);
+    }
+
+    /// <summary>The snow bank at the end of the land beside the road (RallyLand): a rounded berm the sim stops the karts at; it sinks to nothing where it ends.</summary>
+    private void SnowBank(MgMesh mesh, RallyTrackModel m, float s0, float s1, int side, float lim0, float lim1, float bias, bool before, bool after, string ground, int i)
+    {
+        var up = Vector3.Up;
+        mesh.Surf = RallySurfaces.Snow;
+        var c = Verge(ground, i);
+        float Lump(float s) => 1f + 0.13f * MathF.Sin(s * 0.55f) + 0.09f * MathF.Sin(s * 1.31f + 1f);
+        float h0 = before ? RallyLand.BankHeight * Lump(s0) : 0.05f, h1 = after ? RallyLand.BankHeight * Lump(s1) : 0.05f;
+        // the profile: metres before the ground's end, share of the height
+        ReadOnlySpan<(float D, float H)> prof = [(1.75f, 0f), (1.4f, 0.5f), (1.0f, 0.86f), (0.55f, 1f), (0.1f, 0.88f), (-0.4f, -0.3f)];
+        for (int q = 0; q + 1 < prof.Length; q++)
+        {
+            var (d0, a0) = prof[q]; var (d1, a1) = prof[q + 1];
+            var p00 = P(m, s0, side * (lim0 - d0)) + up * (bias - 0.02f + a0 * h0); var p01 = P(m, s0, side * (lim0 - d1)) + up * (bias - 0.02f + a1 * h0);
+            var p10 = P(m, s1, side * (lim1 - d0)) + up * (bias - 0.02f + a0 * h1); var p11 = P(m, s1, side * (lim1 - d1)) + up * (bias - 0.02f + a1 * h1);
+            var n = (p01 - p00).Cross(p10 - p00).Normalized(); if (n.Y < 0) n = -n;
+            mesh.Quad(p00, p01, p11, p10, q == 0 ? c.Darkened(0.1f) : q == 1 ? c.Darkened(0.05f) : c, false, n);
+        }
     }
 
     private void LegacyWall(RallyTrackModel m, float s0, float s1, float h0, float h1, int side, RallyEdge edge, RallySection sec, int k)

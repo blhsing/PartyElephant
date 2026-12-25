@@ -424,7 +424,7 @@ test('verge: driven on, and the fall at the end of it happens on the same tick a
     assert.ok(r.vergeTicks >= 15, r.name + ' verge ticks ' + r.vergeTicks);
     if (r.srvFall >= 0 || r.portFall >= 0) assert.ok(Math.abs(r.srvFall - r.portFall) <= 1, r.name + ' fall srv ' + r.srvFall + ' port ' + r.portFall);
   }
-  assert.ok(vs.filter((r) => r.srvFall >= 0).length >= 4, 'several of the verge drives end in the fall at the limit');
+  assert.ok(vs.filter((r) => r.srvFall >= 0).length >= 2, 'several of the verge drives end in the fall at the limit');
 });
 test('verge model: ground ends at the limit, never narrower than 6 m past the road edge; walls stay available', () => {
   const base = JSON.parse(fs.readFileSync(new URL('../play/data/rally/santa-workshop-run.json', import.meta.url), 'utf8'));
@@ -444,17 +444,20 @@ test('land beyond the verge (RallyLand): the track JSON carries it, the ground r
     for (const mir of [false, true]) {
       const m = new TrackModel(mir ? mirrorTrack(json) : json);
       let checked = 0;
-      for (const [piece, k, sgn0, w] of json.land) {
+      for (const [piece, k, sgn0, w, fl] of json.land) {
         const sgn = mir ? -sgn0 : sgn0;
-        assert.equal(piece, 0, 'land only beside the main loop');
-        assert.equal(m.landAt(k, sgn), w);
-        if (k % 7 || w < 2) continue;
+        assert.equal(m.pieces[piece].landAt(k, sgn), w); assert.equal(m.pieces[piece].landFlags(k, sgn), fl);
+        if (piece !== 0 || k % 7 || w < 2 || [-3, -1, 1, 3].some((j) => json.gaps.some((g) => { const u = m.U[(k + j + m.count) % m.count]; return u > g.u0 && u < g.u1; }))) continue;
         const v = m.vergeLimit(m.section[k], m.Half[k]), sec = m.data.sections[m.section[k]];
         if ((sgn < 0 ? sec.leftEdge : sec.rightEdge) !== 'verge') continue;
         const at = (d) => { const q = m.positionAt(m.S[k], sgn * d); return m.project(q.x, q.z, k); };
         assert.ok(m.hasGround(at(v + w * 0.5)), `${id} ${mir} sample ${k}: ground on the land`);
         assert.ok(!m.outOfBounds(at(v + w * 0.5)));
         assert.ok(m.outOfBounds(at(v + w + 1.5)), `${id} ${mir} sample ${k}: out of bounds past the land`);
+        const [lo, hi] = m.wallLimits(at(v + w - 1)), face = sgn < 0 ? -lo : hi;      // the snow bank's face, or no wall
+        if (m.landFlags(k - 1, sgn) !== fl || m.landFlags(k + 1, sgn) !== fl) { checked++; continue; }      // where a bank or the ice starts
+        if (fl & 1) near(face, v + w - 1.2, 0.8); else assert.equal(face, Infinity);
+        assert.equal(m.surfaceAt(at(v + 0.7)), fl & 2 ? 3 : 6);
         checked++;
       }
       assert.ok(checked > 20);

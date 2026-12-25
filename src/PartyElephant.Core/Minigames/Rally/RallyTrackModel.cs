@@ -52,7 +52,7 @@ public sealed class RallyTrackModel
     /// <summary>Arc length of the start line (0 for a shortcut).</summary>
     public float StartS { get; }
     public float GridLength { get; }
-    /// <summary>The widest verge limit (m from the centreline) anywhere on the track (the land beyond it, <see cref="RallyLand"/>, lies only beside the main loop, clear of every other road).</summary>
+    /// <summary>The widest verge limit (m from the centreline) anywhere on the track (without the land beyond it, <see cref="RallyLand"/>, which lies clear of every other road).</summary>
     public float MaxVerge { get; }
 
     /// <summary>True for a shortcut: an open spline from its first to its last point.</summary>
@@ -88,8 +88,8 @@ public sealed class RallyTrackModel
     public readonly float[] RespawnS;
 
     // the land beyond the verge of every piece (RallyLand; lazy, on the main model)
-    private readonly Lazy<(float[] Left, float[] Right)[]>? _land;
-    private (float[] Left, float[] Right) Land => Pieces[0]._land!.Value[PieceIndex];
+    private readonly Lazy<(RallyLand.Side Left, RallyLand.Side Right)[]>? _land;
+    private RallyLand.Side LandSide(bool right) { var l = Pieces[0]._land!.Value[PieceIndex]; return right ? l.Right : l.Left; }
 
     // racing line (lazy)
     private float[]? _lineD, _lineCurv, _lineLock, _lineLo, _lineHi, _lineFree;
@@ -331,7 +331,7 @@ public sealed class RallyTrackModel
         if (hint >= 0)
         {
             best = Search(x, z, hint - 3, 14);
-            if (best.Dist <= MathF.Max(best.Half + 14f, MaxVerge + 2f)) return best;
+            if (best.Dist <= MathF.Max(best.Half + 14f, MaxVerge + RallyLand.Width + 2f)) return best;
         }
         // global search on a coarse grid, then refine
         bool useY = float.IsFinite(y);
@@ -410,7 +410,11 @@ public sealed class RallyTrackModel
     public RallySurface SurfaceAt(in TrackPos p)
     {
         float a = MathF.Abs(p.D);
-        if (a > p.Half) return EdgeAt(p, p.D > 0) == RallyEdge.Verge ? RallySurface.Verge : RallySurface.DeepSnow;
+        if (a > p.Half)
+        {
+            if (EdgeAt(p, p.D > 0) != RallyEdge.Verge) return RallySurface.DeepSnow;
+            return a > VergeLimit(p.Section, p.Half) && LandSide(p.D > 0).Ice[p.Seg] ? RallySurface.Ice : RallySurface.Verge;      // the ice past a frozen shore
+        }
         float lat = p.D / p.Half;
         var zones = Data.SurfaceZones;
         for (int i = zones.Length - 1; i >= 0; i--)
@@ -429,9 +433,20 @@ public sealed class RallyTrackModel
     public (float Left, float Right) WallLimits(in TrackPos p)
     {
         var s = Data.Sections[p.Section];
-        float l = s.LeftEdge switch { RallyEdge.Wall => -p.Half, RallyEdge.Shoulder => -(p.Half + s.ShoulderWidth), _ => float.NegativeInfinity };
-        float r = s.RightEdge switch { RallyEdge.Wall => p.Half, RallyEdge.Shoulder => p.Half + s.ShoulderWidth, _ => float.PositiveInfinity };
+        float l = s.LeftEdge switch { RallyEdge.Wall => -p.Half, RallyEdge.Shoulder => -(p.Half + s.ShoulderWidth), RallyEdge.Verge => -BankFace(p, false), _ => float.NegativeInfinity };
+        float r = s.RightEdge switch { RallyEdge.Wall => p.Half, RallyEdge.Shoulder => p.Half + s.ShoulderWidth, RallyEdge.Verge => BankFace(p, true), _ => float.PositiveInfinity };
         return (l, r);
+    }
+
+    /// <summary>The face of the snow bank at the end of the land beside the position (m from the centreline), or infinity: no bank, the kart is not near
+    /// it, or it is already well past it (a kart from another road is not pulled through).</summary>
+    private float BankFace(in TrackPos p, bool right)
+    {
+        float d = right ? p.D : -p.D;
+        if (d <= p.Half || !LandSide(right).Bank[p.Seg]) return float.PositiveInfinity;
+        foreach (var g in Data.Gaps) if (p.U > g.U0 && p.U < g.U1) return float.PositiveInfinity;
+        float face = GroundLimit(p, right) - RallyLand.BankInset;
+        return d > face + RallyLand.BankThickness ? float.PositiveInfinity : face;
     }
 
     /// <summary>Distance from the centreline (m) where the verge of section <paramref name="section"/> ends, at a road half width of
@@ -440,7 +455,13 @@ public sealed class RallyTrackModel
         MathF.Max(Data.Sections[section].VergeLimit ?? Data.VergeMaxDistance, half + RallyVerge.MinWidth);
 
     /// <summary>Metres of land (<see cref="RallyLand"/>) past the verge limit at sample <paramref name="k"/> on side <paramref name="sgn"/> (-1 left, 1 right).</summary>
-    public float LandAt(int k, int sgn) { var l = Land; return (sgn < 0 ? l.Left : l.Right)[Ix(k)]; }
+    public float LandAt(int k, int sgn) => LandSide(sgn > 0).Land[Ix(k)];
+    /// <summary>A snow bank ends the ground of the stretch from sample <paramref name="k"/> on side <paramref name="sgn"/> (<see cref="RallyLand"/>).</summary>
+    public bool BankAt(int k, int sgn) => LandSide(sgn > 0).Bank[Ix(k)];
+    /// <summary>The bank of <see cref="BankAt"/> is drawn (not one that is another deck's side, <see cref="RallyLand.Side.Hidden"/>).</summary>
+    public bool BankDrawnAt(int k, int sgn) => BankAt(k, sgn) && !LandSide(sgn > 0).Hidden[Ix(k)];
+    /// <summary>The land past the verge at sample <paramref name="k"/> on side <paramref name="sgn"/> is ice (a frozen shore).</summary>
+    public bool IceAt(int k, int sgn) => LandSide(sgn > 0).Ice[Ix(k)];
 
     /// <summary><see cref="LandAt"/> at arc length <paramref name="s"/> (interpolated between the samples, as <see cref="PositionAt"/>).</summary>
     public float LandAtS(float s, int sgn)
@@ -461,7 +482,7 @@ public sealed class RallyTrackModel
     /// the land, interpolated between the samples. Past it the kart is out of bounds (<see cref="OutOfBounds"/>).</summary>
     public float GroundLimit(in TrackPos p, bool right)
     {
-        var l = right ? Land.Right : Land.Left;
+        var l = LandSide(right).Land;
         float a = l[p.Seg], b = l[Nx(p.Seg)];
         return VergeLimit(p.Section, p.Half) + a + (b - a) * p.T;
     }

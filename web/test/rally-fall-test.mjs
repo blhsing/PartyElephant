@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { KartSim, HZ } from '../play/js/rallykart.js';
 import { Predictor } from '../play/js/rallydrive.js';
+import { Obstacles } from '../play/js/rallytrack.js';
 import { modelOf } from './parity.mjs';
 import fs from 'node:fs';
 
@@ -13,6 +14,7 @@ let passed = 0, failed = 0;
 const test = (name, fn) => { try { fn(); passed++; console.log('  ok  ' + name); } catch (e) { failed++; console.log('FAIL  ' + name + '\n      ' + (e.stack || e.message)); } };
 const SANTA = JSON.parse(fs.readFileSync(new URL('./rally-vectors.json', import.meta.url), 'utf8')).suites.find((s) => s.name === 'santa-workshop-run');
 const model = modelOf(SANTA);
+model.obstacles = new Obstacles([]);      // the kart runs hands off the wheel: no tree beside the road in its way
 const DT = 1000 / HZ, UP = 3, DOWN = 2;
 const r2 = (v) => Math.round(v * 100) / 100;
 const viewOf = (k) => { const v = k.view(); return { x: r2(v.x), y: r2(v.y), z: r2(v.z), h: v.h, vx: r2(v.vx), vy: r2(v.vy), vz: r2(v.vz), om: r2(v.om), gr: v.gr, dr: v.dr, bo: v.bo, sf: v.sf, s: v.s, rt: v.rt, car: 0 }; };
