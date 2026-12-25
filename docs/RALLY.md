@@ -140,6 +140,7 @@ The user's control scheme, the same in Jingle Rally and Jingle Pop:
 | `Gravity` | 22 m/s² | arcade jumps; air time of the ski jump about 1.1 s |
 | `TyreGrip` | 18 m/s² | lateral grip of a grip-1 car on road; lower = slower corners, longer laps |
 | `TurnGrip` | 1.3 | the tyres hold this much more in a steered turn (as fast as the nose can turn), so a full-lock corner on ordinary ground does not slide and ends when the wheel is straight; fades out below surface grip 0.55 (ice stays slippery), not while spinning out. `CornerScrub` keeps the speed a hard corner costs. Same in Jingle Pop. |
+| `TrunkTurnStep`, `TrunkTurnSpeed`, `PinTicks` | 0.03 rad, 4 m/s, 30 | a kart pressed against a trunk on the gas (slower than 4 m/s) turns its nose around it, to the side it is steered to, or toward the road where the tree stands at the snow bank; walls and tunnel rock lead a slow kart along themselves the same way. Without it a kart that met a tree square on stood there until it was reversed. |
 | `BrakeDecel` | 24 m/s² | braking |
 | `DriftTierSeconds` | 0.8 / 1.6 / 2.6 s | drift charge for tier 1 (blue), 2 (gold), 3 (red); scaled by the car's drift rate and by how hard you steer into the drift |
 | `DriftBoostSeconds`, `DriftBoostStrength` | 0.55 / 1.0 / 1.6 s at 0.7 / 0.85 / 1.0 | boost by tier; strength 1 = +30 % top speed (`BoostTopFactor`) and `BoostAccel` 22 |

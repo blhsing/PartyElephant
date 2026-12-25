@@ -22,6 +22,27 @@ function field(surface) {
 const row = (car) => ({ ...st0, y: 0, vx: 0, vz: 0, vy: 0, gr: 1, car, s: 0 });
 const ROAD = 0, ICE = 3, VERGE = 6;
 
+{ // 3. A tree beside the road holds nobody: pressed square against a trunk with the gas held, a kart turns around it to the side it is steered to
+  //    (at no speed it cannot steer, so it stood there until it was reversed: 334 of 810 drives off the road ended like that).
+  const items = base.pieces[0].obstacles.items; let n = 0, wrong = 0, held = 0;
+  for (let i = 0; i < items.length; i += 9) for (const steer of [-1, 1]) {
+    const o = items[i], h = i * 0.7, far = o.r + 3, x = o.x - Math.sin(h) * far, z = o.z + Math.cos(h) * far, k = new KartSim(base, 0);
+    k.load({ ...st0, x, z, y: o.y, h, vx: 0, vz: 0, vy: 0, gr: 1, car: 0, s: 0 }); let hit = NaN, turn = 0;
+    for (let t = 0; t < 240 && k.state === 'racing' && Math.abs(turn) < 0.5; t++) { k.tick(hit === hit ? steer : 0, 1, 0); if (hit !== hit && k.onTrunk > 0) hit = k.psi; if (hit === hit) turn = wrap(k.psi - hit); }
+    if (hit !== hit) continue;
+    n++; if (Math.abs(turn) < 0.3) held++; else if (Math.sign(turn) !== steer && k.onBank === 0) wrong++;
+  }
+  test(`a kart pressed against a trunk turns around it, the way it is steered (${n} cases)`, () => { assert.ok(n > 100); assert.equal(held, 0, held + ' held'); assert.equal(wrong, 0, wrong + ' the other way'); });
+  let drives = 0, stopped = 0;
+  for (let s = 5; s < base.length; s += 25) for (const side of [-1, 1]) for (const ang of [0.35, 0.8, 1.4]) {
+    const p = base.positionAt(s, 0), h = Math.atan2(p.tx, -p.tz) + side * ang, k = new KartSim(base, 0); let still = 0; drives++;
+    k.load({ ...st0, x: p.x, y: p.y, z: p.z, h, vx: Math.sin(h) * 18, vz: -Math.cos(h) * 18, vy: 0, gr: 1, car: 0, s: 0 });
+    for (let t = 0; t < 420 && k.state === 'racing' && still < 60; t++) { k.tick(0, 1, 0); still = Math.hypot(k.vx, k.vz) < 0.5 ? still + 1 : 0; }
+    assert.ok(Number.isFinite(k.x)); if (still >= 60) stopped++;
+  }
+  test(`off the road with the gas held and no steering: ${stopped} of ${drives} drives end standing (at most 4 %)`, () => assert.ok(stopped <= drives * 0.04));
+}
+
 /** Unevenness (rms of drawn step / true step - 1) and frames a second of a drive over a simulated link. */
 function drawn(hz, rtt, jit) {
   let rnd = 5; const rand = () => (rnd = (rnd * 1664525 + 1013904223) >>> 0) / 4294967296;

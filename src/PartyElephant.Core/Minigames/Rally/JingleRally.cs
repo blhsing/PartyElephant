@@ -219,6 +219,7 @@ public partial class JingleRally : SimBase, IKartGround
         public bool Drifting; public int DriftDir; public float DriftCharge; public int DriftTier;
         public int BoostTicks; public float BoostStr;
         public int SpinTicks; public float SpinRate;
+        public int OnBank, OnTrunk;          // substeps left since the last touch of the snow bank / of a trunk (PinTicks)
         public int GhostTicks;
         public float Tot, PrevS;
         public int LapsDone, NextCp;
@@ -1088,6 +1089,8 @@ public partial class JingleRally : SimBase, IKartGround
 
     private void WallCollide(int i, Kart k, RallyTrackModel m, ref TrackPos tp)
     {
+        if (k.OnBank > 0) k.OnBank--;
+        if (k.OnTrunk > 0) k.OnTrunk--;
         var (lo, hi) = m.WallLimits(tp);
         float r = KartRadius;
         // a tunnel: the bore's lining stands at the road edge, a wall from both sides (a kart that was outside it, beside a mouth or on a
@@ -1114,7 +1117,9 @@ public partial class JingleRally : SimBase, IKartGround
         k.X += nx * pen; k.Z += nz * pen;
         tp.D += (nx * tp.Nx + nz * tp.Nz) * pen;
         WallResponse(i, k, nx, nz);
-        if (MathF.Abs(tp.D) > tp.Half && k.Grounded && k.Accel && !k.Brake && m.EdgeAt(tp, tp.D > 0) == RallyEdge.Verge && m.BankAt(tp.Seg, tp.D > 0 ? 1 : -1)) LeadAlong(k, tp, nx, nz, false);
+        bool bank = MathF.Abs(tp.D) > tp.Half && m.EdgeAt(tp, tp.D > 0) == RallyEdge.Verge && m.BankAt(tp.Seg, tp.D > 0 ? 1 : -1);
+        if (bank) k.OnBank = PinTicks;
+        if (k.Grounded && k.Accel && !k.Brake && (bank || Pressed(k)) && !(k.OnTrunk > 0 && Pressed(k))) LeadAlong(k, tp, nx, nz, false);
     }
 
     /// <summary>How fast (rad per contact, 120 a second) a snow bank, or the rock beside a tunnel's mouth, turns the nose of a kart that drives into it.</summary>
@@ -1133,7 +1138,7 @@ public partial class JingleRally : SimBase, IKartGround
         {
             // along the face: toward the road where it runs across the land, else the way the nose points
             float ax = -nz, az = nx, inward = -(ax * tp.Nx + az * tp.Nz) * MathF.Sign(tp.D);
-            float side = MathF.Abs(inward) > 0.3f ? inward : ax * wx + az * wz;
+            float side = MathF.Abs(tp.D) > tp.Half && MathF.Abs(inward) > 0.3f ? inward : ax * wx + az * wz;
             wx = side < 0f ? -ax : ax; wz = side < 0f ? -az : az;
         }
         float da = RallyTrackModel.Wrap(MathF.Atan2(wx, -wz) - k.Psi);
@@ -1191,7 +1196,34 @@ public partial class JingleRally : SimBase, IKartGround
             k.X += nx * depth; k.Z += nz * depth;
             tp.D += (nx * tp.Nx + nz * tp.Nz) * depth;
             WallResponse(i, k, nx, nz);
+            LeadAround(k, tp, nx, nz);
         }
+    }
+
+    /// <summary>How fast (rad per contact, 120 a second) a trunk turns the nose of a kart pressed against it, and the speed (m/s) it does so below.</summary>
+    public const float TrunkTurnStep = 0.03f, TrunkTurnSpeed = 4f;
+    /// <summary>For how many substeps (120 a second) a touch of the bank or of a trunk counts: a kart wedged between the two touches them in turn, and
+    /// the trunk decides there (toward the road).</summary>
+    public const int PinTicks = 30;
+
+    /// <summary>Slow enough that a kart in contact is held there, not glancing off.</summary>
+    private static bool Pressed(Kart k) => k.Vx * k.Vx + k.Vz * k.Vz < TrunkTurnSpeed * TrunkTurnSpeed;
+
+    /// <summary>A kart pressed against a trunk on the gas turns its nose around it: toward the road where the tree stands against the snow bank, else to the side it is steered to, else the side the nose already
+    /// points to, else toward the road. Without it a kart that met a tree square on stood there until it was reversed, because at no speed it cannot
+    /// steer. The hit itself (above <see cref="TrunkTurnSpeed"/>) is unchanged.</summary>
+    private static void LeadAround(Kart k, in TrackPos tp, float nx, float nz)
+    {
+        if (!k.Grounded || !k.Accel || k.Brake || !Pressed(k)) return;
+        float fx = MathF.Sin(k.Psi), fz = -MathF.Cos(k.Psi);
+        if (fx * nx + fz * nz > 0.3f) return;       // the trunk is behind it
+        k.OnTrunk = PinTicks;
+        if (k.OnBank == 0 && fx * nx + fz * nz > -0.03f) return;      // already past it (in the corner with the bank: along it may still be into the bank)
+        float ax = nz, az = -nx, side = fx * ax + fz * az;         // (ax, az) is to the kart's right when it faces the trunk
+        float sg = k.OnBank > 0 ? ((ax * tp.Nx + az * tp.Nz) * tp.D > 0f ? -1f : 1f) : MathF.Abs(k.Steer) > 0.15f ? MathF.Sign(k.Steer) : MathF.Abs(side) > 0.05f ? MathF.Sign(side) : (ax * tp.Nx + az * tp.Nz) * tp.D > 0f ? -1f : 1f;
+        float da = RallyTrackModel.Wrap(MathF.Atan2(ax * sg, -az * sg) - k.Psi);
+        if (MathF.Abs(da) > 2.4f) da = fx * nz - fz * nx > 0f ? 1f : -1f;    // the nose points the wrong way: round by the free side, never a toss-up at 180 degrees
+        k.Psi += Math.Clamp(da, -TrunkTurnStep, TrunkTurnStep);
     }
 
     /// <summary>The kart's footprint against the tunnel rock around it (<see cref="RallyTunnelRock"/>: headwalls, wing walls, rock faces and
@@ -1217,7 +1249,7 @@ public partial class JingleRally : SimBase, IKartGround
                 k.X += nx * depth; k.Z += nz * depth;
                 tp.D += (nx * tp.Nx + nz * tp.Nz) * depth;
                 WallResponse(i, k, nx, nz);
-                if (MathF.Abs(tp.D) > tp.Half && k.Grounded && k.Accel && !k.Brake) LeadAlong(k, tp, nx, nz, true);
+                if (k.Grounded && k.Accel && !k.Brake && (MathF.Abs(tp.D) > tp.Half || Pressed(k))) LeadAlong(k, tp, nx, nz, true);
                 any = true;
             }
             if (!any) break;

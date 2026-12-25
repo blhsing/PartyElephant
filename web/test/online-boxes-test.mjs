@@ -176,7 +176,7 @@ try {
         if (t.serverDownBefore) continue;
         const sh = boxDown(st.boxes.shown(), t.i), sv = boxDown(st.ib, t.i);
         if (sh && t.shownAt == null) t.shownAt = now;
-        if (sv && t.serverAt == null) t.serverAt = now;
+        if (sv && t.serverAt == null && now - t.at < 2500) t.serverAt = now;   // later: somebody else's take of a box that had come back
         if (!sh && t.shownAt != null && t.backAt == null) t.backAt = now;
       }
       const it = st.serverMe && st.serverMe.it;
