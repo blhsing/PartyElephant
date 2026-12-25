@@ -15,7 +15,7 @@ import { motion, requestMotion, probeMotion } from './sensors.js';
 import { SantaState } from './santa.js';
 import { play, vibrate, flash, confetti } from './fx.js';
 import { onGraphicsChange } from './gpucaps.js';
-import { TouchSteer, packButtons, BTN } from './rallydrive.js';
+import { TouchSteer, packButtons, frameDue, BTN } from './rallydrive.js';
 import { makeLandscape, holdArea, tapArea, makeItemCluster, paintTalent, setItemName, resumeWatch } from './drivepad.js';
 import { turnPrompt } from './turnprompt.js';
 import { parsePopView, PopOthers, makePopPredictor, applyWorld, makePopWorld, itemKey, talentKey, ITEM_IDS, meStatus, rivalState, slotButtons, popTalent } from './popdrive.js';
@@ -539,22 +539,23 @@ export function makePop(mg, helpers = {}) {
     st.frames++;
     if (now - st.t0 > 2000 && !st.fpsDecided) { st.fpsMeasured = (st.frames * 1000) / (now - st.t0); st.fpsDecided = true; if (!env.qs.get('fps') && st.fpsMeasured < 40) st.fps = 30; }
     const wantFps = Number(env.qs.get('fps')) || st.fps;
-    if (now - lastRender < 1000 / wantFps - 3) return;
+    if (!frameDue(now, lastRender, wantFps, env.qs.has('fps'))) return;
     const dt = Math.min(0.1, (now - lastRender) / 1000 || 0.016); lastRender = now;
     if (now - st.lastHud > 90) { st.lastHud = now; hud(now); }
     if (!st.renderer || !pr || !pr.have || !st.model) { if (!st.model && !st.loadErr) diag.textContent = diag.textContent || t('rally.loading'); drawOverlay(now); return; }
     if (diag.textContent === t('rally.loading')) diag.textContent = '';
     const k = pr.kart, sm = st.serverMe;
     if (pr.serverOwned && sm) {                  // falling, carried back, knocked out: the server's kart, eased
-      if (!st.shown) st.shown = { x: sm.x, y: sm.y, z: sm.z, psi: sm.h };
-      const e = 0.3; st.shown.x += (sm.x - st.shown.x) * e; st.shown.y += (sm.y - st.shown.y) * e; st.shown.z += (sm.z - st.shown.z) * e;
+      if (!st.shown) st.shown = st.drawn && Math.hypot(sm.x - st.drawn.x, sm.z - st.drawn.z) < 6 ? { ...st.drawn } : { x: sm.x, y: sm.y, z: sm.z, psi: sm.h };
+      const e = 1 - Math.exp(-dt * 21); st.shown.x += (sm.x - st.shown.x) * e; st.shown.y += (sm.y - st.shown.y) * e; st.shown.z += (sm.z - st.shown.z) * e;
       let dp = sm.h - st.shown.psi; dp = Math.atan2(Math.sin(dp), Math.cos(dp)); st.shown.psi += dp * e;
-    } else st.shown = null;
-    const sh = st.shown, sp = Math.hypot(k.vx, k.vz);
+    } else { if (st.shown) pr.easeFrom(st.shown); st.shown = null; }
+    const at = st.shown || pr.pose(); st.drawn = { x: at.x, y: at.y, z: at.z, psi: at.psi };
+    const sp = Math.hypot(k.vx, k.vz);
     const pitchT = k.grounded ? 0 : Math.atan2(k.vy, Math.max(sp, 1)) * 0.6;
-    st.pitch += (pitchT - st.pitch) * 0.25;
+    st.pitch += (pitchT - st.pitch) * (1 - Math.exp(-dt * 17));
     const sCode = pr.serverOwned && sm ? sm.s : k.state === 'gremlin' ? 7 : !k.grounded ? 2 : k.drifting ? 1 : 0;
-    const me = { x: sh ? sh.x : k.x, y: sh ? sh.y : k.y, z: sh ? sh.z : k.z, psi: sh ? sh.psi : k.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode, surf: k.surface,
+    const me = { x: at.x, y: at.y, z: at.z, psi: at.psi, pitch: st.pitch, vx: k.vx, vz: k.vz, car: k.carIndex, tier: k.drifting ? k.driftTier : 0, boost: k.boostTicks / 60, s: sCode, surf: k.surface,
       ...meStatus(sm), id: -1 };
     const om = st.others.sample(now, 100), list = [];
     for (const [id, o] of om) { const r = rivalState(id, o, slotOf(id)); r.paint = paintOf(id); r.d = (o.x - me.x) ** 2 + (o.z - me.z) ** 2; list.push(r); }

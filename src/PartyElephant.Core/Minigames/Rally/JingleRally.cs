@@ -168,6 +168,26 @@ public partial class JingleRally : SimBase, IKartGround
     /// the kart is not driven onto (the kart stays on its own road) and a flying kart lower than this under it does not land on it. The validator keeps
     /// the mouths flush within it. Jingle Pop's <see cref="PopArenaModel.StepUp"/>.</summary>
     public const float StepUp = PopArenaModel.StepUp;
+    /// <summary>How much more than the plain grip the tyres hold in a steered turn. The nose turns at up to this times what the grip allows
+    /// (<c>yawMax</c>), so with the plain grip alone every full-lock corner slid 12 to 16 degrees and the kart went on turning for a third of a
+    /// second after the wheel was straight ("the driving still doesn't feel natural"). Now the path follows the nose on ordinary ground.</summary>
+    public const float TurnGrip = 1.3f;
+    /// <summary>The surface grip from which <see cref="TurnGrip"/> applies in full; below it fades, so ice, oil and icing stay slippery.</summary>
+    public const float TurnGripSurface = 0.55f;
+
+    /// <summary>Lateral grip (m/s²) for a kart turning with lateral acceleration <paramref name="need"/> (yaw rate x speed): the plain grip
+    /// (what a knocked kart recovers with), up to <see cref="TurnGrip"/> times it as far as its own steering needs (none while it spins out: it slides). Jingle Pop uses it too.</summary>
+    public static float CornerGrip(float aGrip, float gripS, float need)
+    {
+        float s = MathF.Min(1f, gripS / TurnGripSurface);
+        return Math.Clamp(MathF.Abs(need) * 1.05f, aGrip, aGrip * (1f + (TurnGrip - 1f) * s * s));
+    }
+
+    /// <summary>Speed (m/s) lost this tick to a hard corner: from nothing at the plain grip's worth of lateral pull (<paramref name="plain"/>) to
+    /// 12 % of it at full lock, what the slide used to cost, so corners are not faster than they were.</summary>
+    public static float CornerScrub(float lateral, float plain) =>
+        plain <= 0f ? 0f : 0.12f * plain * Math.Clamp((lateral / plain - 0.95f) / 0.05f, 0f, 1f);
+
     /// <summary>Banked bend: extra lateral grip share per unit of tan(bank) when turning into the raised outside (a little; "banks matter a bit").</summary>
     public const float BankGrip = 1.1f;
     /// <summary>Seconds of "trick" (brake held in the air) that earn the landing boost, and the trick boost.</summary>
@@ -658,7 +678,7 @@ public partial class JingleRally : SimBase, IKartGround
                 // yaw
                 float ramp = Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f);
                 float aGrip = gripS * TyreGrip * car.RallyGrip * BankFactor(k, tp);
-                float yawMax = MathF.Min(car.Yaw * ramp, 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f));
+                float yawMax = MathF.Min(car.Yaw * ramp, TurnGrip * aGrip / MathF.Max(MathF.Abs(vf), 5f));
                 yawMax = MathF.Max(yawMax, 0.3f * car.Yaw * ramp);
                 float target = k.SpinTicks > 0 ? k.SpinRate : k.Steer * yawMax * (vf < -0.5f ? -1f : 1f);
                 k.Om += (target - k.Om) * MathF.Min(1f, YawResponse * dt);
@@ -668,10 +688,10 @@ public partial class JingleRally : SimBase, IKartGround
                 float nfx = MathF.Sin(k.Psi), nfz = -MathF.Cos(k.Psi), nrx = -nfz, nrz = nfx;
                 float wx = vf * fx + vl * rx, wz = vf * fz + vl * rz;       // velocity before turning (world, with updated vf)
                 float nvf = wx * nfx + wz * nfz, nvl = wx * nrx + wz * nrz;
-                float maxD = aGrip * dt;
+                float maxD = CornerGrip(aGrip, gripS, k.SpinTicks > 0 ? 0f : k.Om * vf) * dt;
                 float dl = Math.Clamp(-nvl, -maxD, maxD);
                 nvl += dl;
-                if (MathF.Abs(dl) >= maxD * 0.999f) nvf -= MathF.Sign(nvf) * MathF.Min(MathF.Abs(nvf), 0.12f * maxD);  // scrub when sliding
+                nvf -= MathF.Sign(nvf) * MathF.Min(MathF.Abs(nvf), CornerScrub(MathF.Abs(dl), aGrip * dt));
                 k.Vx = nfx * nvf + nrx * nvl; k.Vz = nfz * nvf + nrz * nvl;
             }
             // little drag on rough ground

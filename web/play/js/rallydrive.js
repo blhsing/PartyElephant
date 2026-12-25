@@ -344,6 +344,11 @@ const RESYNC_MS = 120;
 /** A view arriving this long (ms) after the last frame ran the prediction means the page was frozen (screen off) and is waking up: the views
  *  that piled up meanwhile come now, before the page's own resume (visibilitychange) runs, so the predictor resumes by itself. */
 const AWAY_MS = 1000;
+/** The drawn kart eases a correction out with this time constant (ms); a jump longer than DRAW_CUT metres is a cut (a respawn), not eased. */
+const DRAW_EASE_MS = 110, DRAW_CUT = 6;
+/** Whether a frame at `now` is drawn. At the full rate every display frame is (60 and 90 Hz phones), on 120 Hz every second one; a slow phone
+ *  (`fps` 30, or ?fps=) keeps its cap. Skipping by "1000 / 60 - 3" drew every second frame of a 90 Hz phone: 45 a second, unevenly. */
+export const frameDue = (now, last, fps, forced = false) => now - last >= (fps >= 50 && !forced ? 9.5 : 1000 / fps - 3);
 const snapOf = (k, tick) => ({ tick, x: k.x, y: k.y, z: k.z, psi: k.psi, vx: k.vx, vy: k.vy, vz: k.vz, om: k.om, gr: k.grounded ? 1 : 0, dr: k.drifting ? k.driftTier * k.driftDir : 0, df: k.drifting ? 1 : 0, bo: k.boostTicks > 0 ? 1 : 0 });
 export class Predictor {
   /** @param model TrackModel */
@@ -351,6 +356,7 @@ export class Predictor {
     this.make = make; this.owned = owned;
     this.m = model; this.kart = make(model, 0); this.shadow = make(model, 0); this.scratch = make(model, 0);
     this.have = false; this.acc = 0; this.lastNow = 0; this.hist = []; this.ring = []; this.ticks = 0;
+    this.drawOff = { x: 0, y: 0, z: 0, psi: 0 };      // what is left of the last corrections in the drawn kart (pose)
     this.rttMs = 40;                      // round trip phone -> laptop -> phone; set from the link
     this.snapDist = 4;                    // a miss larger than this (m) snaps instead of blending
     this.followUntil = 0; this.followMin = 0; this.snapTicks = [];  // pinned in a pile of karts: follow the server for a second instead of fighting it
@@ -369,7 +375,26 @@ export class Predictor {
   identity(seed, playerId) { for (const k of [this.kart, this.shadow, this.scratch, this.probe]) if (k) { k.seed = seed | 0; k.playerId = playerId | 0; } this.seed = seed | 0; this.playerId = playerId | 0; }
   reset() { this.lostAt = null; this.followUntil = 0; this.snapTicks = []; this.have = false; this.hist.length = 0; this.ring.length = 0; this.serverOwned = false; this.acc = 0; this.lastNow = 0; }
   /** Seconds on the server's element clock of the shown kart (the clock its inputs are applied at): for drawing the moving parts of the track. */
-  elementClock() { return Math.max(0, this.ticks + this.clockOff + this.oneWayTicks) / HZ; }
+  elementClock() { return Math.max(0, this.ticks + (this.frozen ? 0 : this.acc * HZ / 1000) + this.clockOff + this.oneWayTicks) / HZ; }
+
+  /**
+   * Where to draw the own kart this frame. The sim runs in 60 Hz ticks and the server's corrections move it at once; drawn as it is, the
+   * kart (and with it the camera and the whole world) advanced by 0, 1 or 2 ticks a frame on any display not locked to 60 Hz, and twitched
+   * with every view. So: carried on by the part of a tick that has passed (no added delay), plus what is left of the last corrections, which
+   * fades out. Only the picture: the sim, its contacts and what is sent are untouched.
+   */
+  pose() {
+    const k = this.kart, a = this.frozen || this.serverOwned ? 0 : Math.min(this.acc, 1000 / HZ) / 1000, e = this.drawOff;
+    const vy = k.grounded ? k.vyG : k.vy;
+    return { x: k.x + k.vx * a + e.x, y: k.y + (Number.isFinite(vy) ? vy : 0) * a + e.y, z: k.z + k.vz * a + e.z, psi: k.psi + k.om * a + e.psi };
+  }
+  /** The kart was last drawn at `from` (x, y, z, psi): ease from there to where it is now. */
+  easeFrom(from) {
+    const e = this.drawOff; e.x = e.y = e.z = e.psi = 0;
+    const p = this.pose(), dx = from.x - p.x, dy = from.y - p.y, dz = from.z - p.z;
+    if (Math.hypot(dx, dy, dz) > DRAW_CUT) return;
+    e.x = dx; e.y = dy; e.z = dz; e.psi = wrapAngle(from.psi - p.psi);
+  }
   /** The trip one way in ticks. The round trip is capped at MAX_RTT_MS: a measurement that spans a page freeze (screen off) is seconds long, and
    *  a shadow kart that many ticks behind (with only INPUT_HISTORY inputs kept) made every server view a miss: snap, replay, snap back. */
   get oneWayTicks() { return Math.max(0, Math.round(Math.min(MAX_RTT_MS, this.rttMs || 0) * 0.5 / (1000 / HZ))); }
@@ -414,6 +439,7 @@ export class Predictor {
     let dt = nowMs - this.lastNow; this.lastNow = nowMs;
     if (dt > 250) dt = 250; if (dt < 0) dt = 0;
     this.acc += dt;
+    { const f = Math.exp(-dt / DRAW_EASE_MS), e = this.drawOff; e.x *= f; e.y *= f; e.z *= f; e.psi *= f; }
     const step = 1000 / HZ;
     let n = 0;
     while (this.acc >= step - 1e-6 && n < 15) {
@@ -489,6 +515,11 @@ export class Predictor {
 
   /** The server's own-kart view `me` (tick `serverTick` of the server) arrived at `nowMs`. */
   onServer(me, serverTick = null, nowMs = 0) {
+    const was = this.have && !this.serverOwned ? this.pose() : null;
+    this._onServer(me, serverTick, nowMs);
+    if (was && this.have && !this.serverOwned) this.easeFrom(was);
+  }
+  _onServer(me, serverTick, nowMs) {
     if (this.frozen && this.have) { this._frozenView = { me, tick: serverTick }; return; }
     // waking up from a frozen page (no frame for a second, then the socket's backlog): the backlog is not compared with the prediction from
     // before the freeze (its last views are fresh enough to pass the stale check and snapped the kart to an old place); start over from it.

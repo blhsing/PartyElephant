@@ -7,7 +7,7 @@
 // Not predicted (the server decides, the phone snaps or blends to it): hits from other karts and items, falls and carries, the ice plate counter, gates.
 // Constants below are copies of the C# ones: change both.
 import { surfaceGrip, surfaceCap, surfaceDrag, wrapAngle, SURF } from './rallytrack.js';
-import { PLAIN_CARS as CARS, K, HZ, DT, BUMP_RESTITUTION, trait } from './rallykart.js';      // the plain stat tables (Pop has no Rally scales)
+import { PLAIN_CARS as CARS, K, HZ, DT, BUMP_RESTITUTION, trait, TURN_GRIP, cornerGrip, cornerScrub } from './rallykart.js';      // the plain stat tables (Pop has no Rally scales)
 import { inCircle, discVelocity, ball, icicleState, stripDirMatches, stripStepSpeed, stripTouch, stripCode, STRIP } from './rallyelements.js';
 import { PE, contains, pressStamping, trainCarAngles, armHitsOf, armAngleOf, armRateOf, armRadius, armCount, STEP_UP, DROP_OFF, LAND_REACH } from './popmodel.js';
 
@@ -481,7 +481,7 @@ export class PopKartSim {
         vf = stripStepSpeed(this, vf, topBase, dt);
         const ramp = Math.min(1, Math.max(0, Math.abs(vf) / 5));
         const aGrip = gripS * K.tyreGrip * car.grip;
-        let yawMax = Math.min(car.yaw * ramp, 1.3 * aGrip / Math.max(Math.abs(vf), 5));
+        let yawMax = Math.min(car.yaw * ramp, TURN_GRIP * aGrip / Math.max(Math.abs(vf), 5));
         yawMax = Math.max(yawMax, 0.3 * car.yaw * ramp);
         const target = this.turnTicks > 0 ? Math.PI / 0.4 : this.spinTicks > 0 ? this.spinRate : this.steer * yawMax * (vf < -0.5 ? -1 : 1);
         this.om += (target - this.om) * Math.min(1, P.yawResponse * dt);
@@ -489,10 +489,10 @@ export class PopKartSim {
         const nfx = Math.sin(this.psi), nfz = -Math.cos(this.psi), nrx = -nfz, nrz = nfx;
         const wx = vf * fx + vl * rx, wz = vf * fz + vl * rz;
         let nvf = wx * nfx + wz * nfz, nvl = wx * nrx + wz * nrz;
-        const maxD = aGrip * dt;
+        const maxD = cornerGrip(aGrip, gripS, this.spinTicks > 0 || this.turnTicks > 0 ? 0 : this.om * vf) * dt;
         const dl = Math.min(maxD, Math.max(-maxD, -nvl));
         nvl += dl;
-        if (Math.abs(dl) >= maxD * 0.999) nvf -= Math.sign(nvf) * Math.min(Math.abs(nvf), 0.12 * maxD);
+        nvf -= Math.sign(nvf) * Math.min(Math.abs(nvf), cornerScrub(Math.abs(dl), aGrip * dt));
         this.vx = nfx * nvf + nrx * nvl; this.vz = nfz * nvf + nrz * nvl;
       }
       if (surf === SURF.deepSnow) { const dr = 1 - 0.4 * dt; this.vx *= dr; this.vz *= dr; }

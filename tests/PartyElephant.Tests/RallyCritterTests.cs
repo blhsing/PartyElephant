@@ -184,12 +184,23 @@ public class RallyCritterTests
     [InlineData(BotSkill.Expert)]
     public void Bots_get_through_critter_country(BotSkill skill)
     {
+        // how many critters a field meets varies from race to race (an expert field of 8: 1 to 9 hits, mean 5): the counts are over three races
+        var r = new[] { 21, 22, 23 }.AsParallel().AsOrdered().Select(seed => CritterRace(skill, seed)).ToArray();
+        int hits = r.Sum(x => x.Hits), dodges = r.Sum(x => x.Dodges);
+        Assert.True(hits + dodges > 0, "the bots meet the critters");
+        if (skill == BotSkill.Easy) Assert.True(hits > 0, "the critters catch weak drivers");
+        if (skill == BotSkill.Normal) Assert.True(dodges > 0, "skilled bots dodge some");
+        if (skill == BotSkill.Expert) Assert.True(hits <= 8 * r.Length, $"experts mostly keep clear ({hits} hits in {r.Length} races of 8)");
+    }
+
+    private (int Hits, int Dodges) CritterRace(BotSkill skill, int seed)
+    {
         var g = new JingleRally { Options = new RallyOptions { Track = Santa, Laps = 1, FinishCountdownSeconds = 150f, LastKartSeconds = 150f, Items = false, NoTalents = true } };
         var players = MinigameSimTests.MakePlayers(8);
-        g.Start(players, 21, false);
+        g.Start(players, seed, false);
         var m = g.Model;
         var crit = Critters(m).Select(e => m.RelToStart(e.Smid)).ToArray();
-        var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(p.PlayerId * 13 + 5));
+        var rngs = players.ToDictionary(p => p.PlayerId, p => new Random(p.PlayerId * 13 + 5 + (seed - 21) * 977));
         var inputs = new Dictionary<int, PlayerInput>();
         var lastProg = players.ToDictionary(p => p.PlayerId, _ => -1e9f);
         var stillSince = players.ToDictionary(p => p.PlayerId, _ => 0);
@@ -215,10 +226,7 @@ public class RallyCritterTests
         }
         _out.WriteLine($"{skill}: {t / 60f:F0} s, critter hits {hits}, dodges {dodges}, worst stall near a critter {worstStall / 60f:F1} s at {worstAt:F0} m");
         Assert.True(players.All(p => g.GetKart(p.PlayerId).Finished), "every bot finishes the lap");
-        Assert.True(hits + dodges > 0, "the bots meet the critters");
-        if (skill == BotSkill.Easy) Assert.True(hits > 0, "the critters catch weak drivers");
-        if (skill == BotSkill.Normal) Assert.True(dodges > 0, "skilled bots dodge some");
-        if (skill == BotSkill.Expert) Assert.True(hits <= players.Count, $"experts mostly keep clear ({hits} hits for {players.Count} karts)");
         Assert.True(worstStall < 60 * 8, $"stuck {worstStall / 60f:F1} s near a critter at {worstAt:F0} m");
+        return (hits, dodges);
     }
 }

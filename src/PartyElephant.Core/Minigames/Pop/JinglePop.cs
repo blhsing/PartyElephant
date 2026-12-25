@@ -926,7 +926,7 @@ public partial class JinglePop : SimBase, IKartGround
 
                 float ramp = Math.Clamp(MathF.Abs(vf) / 5f, 0f, 1f);
                 float aGrip = gripS * TyreGrip * car.Grip;
-                float yawMax = MathF.Min(car.Yaw * ramp, 1.3f * aGrip / MathF.Max(MathF.Abs(vf), 5f));
+                float yawMax = MathF.Min(car.Yaw * ramp, JingleRally.TurnGrip * aGrip / MathF.Max(MathF.Abs(vf), 5f));
                 yawMax = MathF.Max(yawMax, 0.3f * car.Yaw * ramp);
                 float target = k.TurnTicks > 0 ? MathF.PI / 0.4f : k.SpinTicks > 0 ? k.SpinRate : k.Steer * yawMax * (vf < -0.5f ? -1f : 1f);
                 k.Om += (target - k.Om) * MathF.Min(1f, YawResponse * dt);
@@ -935,10 +935,10 @@ public partial class JinglePop : SimBase, IKartGround
                 float nfx = MathF.Sin(k.Psi), nfz = -MathF.Cos(k.Psi), nrx = -nfz, nrz = nfx;
                 float wx = vf * fx + vl * rx, wz = vf * fz + vl * rz;
                 float nvf = wx * nfx + wz * nfz, nvl = wx * nrx + wz * nrz;
-                float maxD = aGrip * dt;
+                float maxD = JingleRally.CornerGrip(aGrip, gripS, k.SpinTicks > 0 || k.TurnTicks > 0 ? 0f : k.Om * vf) * dt;
                 float dl = Math.Clamp(-nvl, -maxD, maxD);
                 nvl += dl;
-                if (MathF.Abs(dl) >= maxD * 0.999f) nvf -= MathF.Sign(nvf) * MathF.Min(MathF.Abs(nvf), 0.12f * maxD);
+                nvf -= MathF.Sign(nvf) * MathF.Min(MathF.Abs(nvf), JingleRally.CornerScrub(MathF.Abs(dl), aGrip * dt));
                 k.Vx = nfx * nvf + nrx * nvl; k.Vz = nfz * nvf + nrz * nvl;
             }
             if (surf == RallySurface.DeepSnow) { float dr = 1f - 0.4f * dt; k.Vx *= dr; k.Vz *= dr; }

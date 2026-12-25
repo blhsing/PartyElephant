@@ -55,6 +55,11 @@ const ticksOf = (s) => Math.floor(s * HZ + 1e-6);
 const _critBodies = [];                       // scratch for the critter bodies of one element
 const _critBeings = [];                       // scratch for the beings of one critter (the standing ones' bodies)
 
+/** JingleRally.CornerGrip / CornerScrub: the tyres follow the nose in a steered turn on ordinary ground (Pop too). */
+export const TURN_GRIP = 1.3;
+export function cornerGrip(aGrip, gripS, need) { const s = Math.min(1, gripS / 0.55); return Math.min(aGrip * (1 + (TURN_GRIP - 1) * s * s), Math.max(aGrip, Math.abs(need) * 1.05)); }
+export const cornerScrub = (lateral, plain) => (plain <= 0 ? 0 : 0.12 * plain * Math.min(1, Math.max(0, (lateral / plain - 0.95) / 0.05)));
+
 export class KartSim {
   constructor(model, car = 0) {
     this.main = model; this.m = model; this.clock = 0;           // clock: server tick of the state (the elements are functions of it)
@@ -247,7 +252,7 @@ export class KartSim {
 
         const ramp = Math.min(1, Math.max(0, Math.abs(vf) / 5));
         const aGrip = gripS * K.tyreGrip * car.grip * this._bankFactor(tp);
-        let yawMax = Math.min(car.yaw * ramp, 1.3 * aGrip / Math.max(Math.abs(vf), 5));
+        let yawMax = Math.min(car.yaw * ramp, TURN_GRIP * aGrip / Math.max(Math.abs(vf), 5));
         yawMax = Math.max(yawMax, 0.3 * car.yaw * ramp);
         const target = this.spinTicks > 0 ? this.spinRate : this.steer * yawMax * (vf < -0.5 ? -1 : 1);
         this.om += (target - this.om) * Math.min(1, K.yawResponse * dt);
@@ -256,10 +261,10 @@ export class KartSim {
         const nfx = Math.sin(this.psi), nfz = -Math.cos(this.psi), nrx = -nfz, nrz = nfx;
         const wx = vf * fx + vl * rx, wz = vf * fz + vl * rz;
         let nvf = wx * nfx + wz * nfz, nvl = wx * nrx + wz * nrz;
-        const maxD = aGrip * dt;
+        const maxD = cornerGrip(aGrip, gripS, this.spinTicks > 0 ? 0 : this.om * vf) * dt;
         const dl = Math.min(maxD, Math.max(-maxD, -nvl));
         nvl += dl;
-        if (Math.abs(dl) >= maxD * 0.999) nvf -= Math.sign(nvf) * Math.min(Math.abs(nvf), 0.12 * maxD);
+        nvf -= Math.sign(nvf) * Math.min(Math.abs(nvf), cornerScrub(Math.abs(dl), aGrip * dt));
         this.vx = nfx * nvf + nrx * nvl; this.vz = nfz * nvf + nrz * nvl;
       }
       if (surf === SURF.deepSnow) { const dr = 1 - 0.4 * dt; this.vx *= dr; this.vz *= dr; }
